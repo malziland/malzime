@@ -93,8 +93,20 @@ const T1_NORMAL = {
      Aufrufe je Minute (x-ratelimit-limit-req-minute, gemessen 31.10.2026).
      Das sind 15 Analysen je Minute = 0,25 je Sekunde; 0,2 hält wieder ein
      Fünftel Abstand (12 je Minute, 24 Aufrufe). Mit 0,1 bliebe die höhere
-     Parallelität wirkungslos. */
-  queueRatePerSekunde: 0.2,
+     Parallelität wirkungslos.
+
+     0,5 SEIT 01.12.2026: neue Mistral-Stufe zum Monatswechsel. Die Kopfzeilen
+     melden 75 Aufrufe je Minute und 1.000.000 Token je Minute
+     (x-ratelimit-limit-req-minute / -tokens-minute, gemessen 01.12.2026 07:14
+     am EU-Zugang). Das sind 37,5 Analysen je Minute = 0,625 je Sekunde; 0,5
+     hält wieder ein Fünftel Abstand (30 je Minute, 60 Aufrufe). Token: rund
+     16.000 je Analyse (geschätzt aus rund 11.000 Auftrag, 2.800 Antwort und
+     dem Werbe-Aufruf) mal 30 = rund 480.000 je Minute, unter der Grenze.
+     Jetzt bremst meist `parallelitaet`: 15 zugleich bei rund 40 s je
+     Analyse sind rund 22 je Minute. Kostendeckel bleibt das Stundenlimit
+     (500 je Stunde; die Rate schickt bis zu 1.800 je Stunde los).
+     Rückweg bei wieder 30 je Minute: 0,2 und tokenAbstandGrossMs 2500. */
+  queueRatePerSekunde: 0.5,
 
   /* EINLASSGRENZE OHNE MESSUNG: 100, bewusst eine runde Zahl (Festlegung
      11.09.2026; bis dahin 155). Gilt nur, wenn keine gemessene Dauer vorliegt
@@ -102,8 +114,8 @@ const T1_NORMAL = {
      Datenbank hakt. Sonst rechnet warteschlangen-rechnung.js laufend aus den
      letzten 20 Analysen: 30 Minuten Browser-Geduld / Dauer je Analyse
      (80-Perzentil) × parallelitaet × 0,8 Abstand — hoechstens aber, was
-     queueRatePerSekunde in 30 Minuten losschickt (× 0,8; bei 0,2 je Sekunde
-     288). Zum Vergleich mit derselben Formel und 6 parallel (seit
+     queueRatePerSekunde in 30 Minuten losschickt (× 0,8; bei 0,5 je Sekunde
+     720). Zum Vergleich mit derselben Formel und 6 parallel (seit
      31.10.2026): 40 s (Median, gemessen 30.08.2026) ergaeben 216; rund 63 s
      ergaeben 137 (80-Perzentil des Mistral-Aufrufs ueber 567 Analysen vom
      12.08. bis 10.09.2026: 59 s, dazu geschaetzt 4 s fuer den Werbe-Aufruf).
@@ -131,11 +143,11 @@ const T1_NORMAL = {
   drosselWartelimitMs: 360000,
 
   /* MINDESTABSTAND ZWISCHEN KI-AUFRUFEN, gemessen 30.08.2026. Hier standen
-     800 ms, dann bis 31.10.2026 4000. Seither 2500 = 24 Aufrufe je Minute,
-     passend zur gemessenen Grenze. Wirkt nur innerhalb einer Instanz und die
+     800 ms, dann bis 31.10.2026 4000, bis 01.12.2026 2500 (24 Aufrufe je
+     Minute). Seither 1000 = 60 Aufrufe je Minute, passend zur Grenze von 75. Wirkt nur innerhalb einer Instanz und die
      traegt bei concurrency 1 nur einen Auftrag, praktisch also keine Bremse.
      Die verlässliche Bremse ist `queueRatePerSekunde`. */
-  tokenAbstandGrossMs: 2500,
+  tokenAbstandGrossMs: 1000,
 
   /* DAS NETZ UNTER DER BREMSE (08.09.2026). Lehnt Mistral ab (429) oder ist
      kurz weg (502/503/504), wartet der Auftrag 10, 20, 40, 80 Sekunden und

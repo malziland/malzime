@@ -547,21 +547,22 @@ und `queueRatePerSekunde` im Einstellungssatz neu rechnen — vorher ins
 Mistral-Dashboard sehen. Kein Deploy nötig; die `satzWache` überträgt die Werte in
 die Queue.
 
-**Warum die Dosierung so steht, wie sie steht (Stand 31.10.2026):** Mistral
-meldet in den Kopfzeilen jeder Antwort **30 Aufrufe je Minute** (gemessen
-31.10.2026, `x-ratelimit-limit-req-minute`). Jede Analyse macht zwei Aufrufe
-(Analyse + Beast-Werbung), also wären 15 Analysen je Minute die Kante. Die Queue
-schickt höchstens **0,2 Analysen pro Sekunde** los (12 je Minute, 24 Aufrufe) —
+**Warum die Dosierung so steht, wie sie steht (Stand 01.12.2026):** Mistral
+meldet in den Kopfzeilen jeder Antwort **75 Aufrufe je Minute** und 1.000.000
+Token je Minute (gemessen 01.12.2026, `x-ratelimit-limit-req-minute`,
+`x-ratelimit-limit-tokens-minute`). Jede Analyse macht zwei Aufrufe (Analyse +
+Beast-Werbung), also wären 37,5 Analysen je Minute die Kante. Die Queue
+schickt höchstens **0,5 Analysen pro Sekunde** los (30 je Minute, 60 Aufrufe) —
 ein Fünftel Abstand — bei einer Parallelität von **15** (seit 01.11.2026). Bei
-rund 40 s je Analyse (Large 3, wieder seit 19.11.2026) bremst die Rate; im
-Mittel laufen dann rund 8 Analysen zugleich. Der
-Anfangsschub (die Queue lässt bis zu 10 Aufträge sofort durch) kann kurz an die
-Grenze stoßen. Lehnt Mistral trotzdem ab, wartet der Auftrag und versucht es
-erneut (Abschnitt „Mistral überlastet“); Ablehnungen sind dadurch längere
-Wartezeit, kein Fehler. Die Mistral-Stufe ändert sich nur monatlich: Nach einem
-Monatswechsel die Kopfzeile nachlesen, bei 15 je Minute sofort zurück auf 4 und
-0,1. Das Stundenlimit kann bei rund einer Stunde Dauerlast nun greifen, das ist
-als Kostenbremse gewollt.
+rund 40 s je Analyse (Large 3, wieder seit 19.11.2026) bremst seither meist die
+Parallelität: rund 22 Analysen je Minute. Der Anfangsschub (die Queue lässt bis
+zu 10 Aufträge sofort durch) bleibt weit unter der Grenze. Lehnt Mistral
+trotzdem ab, wartet der Auftrag und versucht es erneut (Abschnitt „Mistral
+überlastet“); Ablehnungen sind dadurch längere Wartezeit, kein Fehler. Die
+Mistral-Stufe ändert sich nur monatlich: Nach einem Monatswechsel die Kopfzeile
+nachlesen — bei 30 je Minute zurück auf 0,2 (`tokenAbstandGrossMs` 2500), bei
+15 je Minute auf 4 und 0,1. Das Stundenlimit ist der Kostendeckel; es greift
+bei rund 20 Minuten Dauerlast.
 
 Die Geschichte der Zahl: 7 (65 s je Analyse angenommen); ab 30.08.2026 4 und
 0,125 — exakt am Limit, und bei Ablehnung nur ein Versuch nach 2 s. Am
@@ -578,7 +579,8 @@ dem Wechsel auf Large 4 am 01.11.2026 stehen 15 gleichzeitig (Lasttest am
 31.10.2026 mit 30 Fotos, 30 von 30 fertig in rund vier Minuten, 30 von 30 mit
 Werbeliste; mit 30 gleichzeitig scheiterten 3 von 30). Die 15 bleiben seit der
 Rückkehr auf Large 3 am 19.11.2026 stehen, weil die Rate bremst und der Satz so
-für beide Modelle gilt (Abschnitt 3c).
+für beide Modelle gilt (Abschnitt 3c). Am 01.12.2026 hob Mistral die Grenze
+von 30 auf 75 Aufrufe je Minute; die Rate stieg von 0,2 auf 0,5.
 Rückweg: `git revert` der Änderung, dann `node scripts/betriebsprofil-anlegen.js
 --ausfuehren --ueberschreiben`.
 

@@ -4,6 +4,15 @@ Alle relevanten Aenderungen an malziME werden hier dokumentiert.
 
 Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [Unveröffentlicht]
+
+### Geändert
+
+- **Schneller bei vielen Fotos zugleich.** Mistral erlaubt seit dem 01.12.2026 75 statt
+  30 Aufrufe je Minute. Die Warteschlange schickt deshalb bis zu 30 statt 12 Analysen je
+  Minute los; bei rund 40 Sekunden je Analyse und 15 gleichzeitig sind rund 22 je Minute
+  fertig. Eine Klasse mit 30 Fotos ist damit in rund zwei statt drei Minuten durch.
+
 ## [5.6.1] — 2026-11-21
 
 ### Sicherheit

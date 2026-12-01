@@ -80,7 +80,7 @@ abgelehnt — es gibt nichts, womit sich das fehlende Feld ersetzen ließe.
 | Feld | heute | Bedeutung |
 |---|---|---|
 | `parallelitaet` | 15 | Wie viele Analysen gleichzeitig laufen |
-| `queueRatePerSekunde` | 0.2 | Wie schnell die Warteschlange Aufträge losschickt |
+| `queueRatePerSekunde` | 0.5 | Wie schnell die Warteschlange Aufträge losschickt |
 | `warteschlangeTiefe` | 100 | Ab wie vielen Wartenden abgelehnt wird, wenn keine gemessene Dauer vorliegt |
 | `durchschnittsdauerSekunden` | 80 | Ausgangswert der Wartezeit-Ansage, gemessen an Large 4; je Modell mal `dauerFaktor` (`config.js`: Large 3 0,5, Large 4 1), nur solange keine gemessene Dauer vorliegt |
 | `stundenlimit` | 500 | Analysen pro Zeitfenster |
@@ -101,7 +101,7 @@ abgelehnt — es gibt nichts, womit sich das fehlende Feld ersetzen ließe.
 |---|---|---|
 | `drosselMaxParallel` | 15 | Gleichzeitige Aufrufe an Mistral |
 | `drosselWartelimitMs` | 360000 | Wie lange ein Aufruf auf seinen Platz wartet |
-| `tokenAbstandGrossMs` | 2500 | Mindestabstand zwischen zwei KI-Aufrufen (je Server-Instanz) |
+| `tokenAbstandGrossMs` | 1000 | Mindestabstand zwischen zwei KI-Aufrufen (je Server-Instanz) |
 | `ueberlastWarteMs` | 10000 | Wartezeit vor der ersten Wiederholung, wenn Mistral ablehnt oder kurz weg ist; jede weitere verdoppelt sich |
 | `ueberlastVersuche` | 4 | Wie oft wiederholt wird, bevor der Auftrag als blockiert endet |
 

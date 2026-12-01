@@ -33,9 +33,9 @@ beforeEach(() => {
 });
 
 /* Messmittel-Kontrolle: Der ausgelieferte Satz und seine Rechnung. */
-test("der ausgelieferte Satz: 15 gleichzeitig, 0,2 Auftraege je Sekunde", () => {
+test("der ausgelieferte Satz: 15 gleichzeitig, 0,5 Auftraege je Sekunde", () => {
   expect(T1_NORMAL.parallelitaet).toBe(15);
-  expect(T1_NORMAL.queueRatePerSekunde).toBe(0.2);
+  expect(T1_NORMAL.queueRatePerSekunde).toBe(0.5);
 });
 
 describe("Einlassgrenze: was in 30 Minuten zu schaffen ist, mit 20 % Abschlag", () => {

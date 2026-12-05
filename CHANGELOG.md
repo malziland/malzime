@@ -19,7 +19,8 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
   kritische und sieben hohe Meldungen, u. a. GHSA-v674-7268-hvqh, GHSA-mxfr-rg9v-vp3c),
   `minimatch` 11.0.5 → 11.0.10 (GHSA-cf2h-pxjq-68xw, hoch) und `glob` 14.0.4 → 14.0.7
   (GHSA-qxr8-q827-836c). Alle drei kommen über `firebase-admin`; `websocket-driver` gehört
-  zu dessen Echtzeit-Datenbank, die malziME nicht nutzt. Dazu `firebase-admin` 14.5.1.
+  zu dessen Echtzeit-Datenbank, die malziME nicht nutzt; mit ihm kommt `websocket-extensions`
+  0.1.4 → 0.3.0. Dazu `firebase-admin` 14.5.1.
 
 ## [5.6.1] — 2026-11-21
 

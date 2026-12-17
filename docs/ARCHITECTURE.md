@@ -222,6 +222,7 @@ Für Google Cloud Tasks gibt es keinen Emulator. Im Lokal-Modus (`QUEUE_LOCAL=1`
 | `handle-admin.js` | Admin-Endpunkte: Boost und Reset per Bearer-Secret oder per Knopf aus der Benachrichtigung (HMAC-Link → Bestätigungsseite → POST mit Einmal-Nonce); Maintenance nur per Bearer-Secret |
 | `handle-errors.js` | Anonymes Client-Error-Logging (whitelist-validiert, längenbegrenzt; severity ERROR → Log-Bucket `client-diagnostics`) |
 | `handle-telemetry.js` | Anonyme Success-/Performance-Telemetrie (Gegenstück zu `handle-errors.js`, severity INFO, eigener Endpoint; verwirft Geräteangaben und Vorgangsnummer) |
+| `einreichung.js` | Dasselbe Foto bei einem Neu-Versuch nur einmal: Auftragsnummer aus der Zufallszahl `einreichung`, vorhandenen Auftrag zurückgeben, Verlierer zweier gleichzeitiger Versuche zurücknehmen |
 | `handle-enqueue.js` | Queue-Annahme: prüfen, Stundenlimit zählen, Job anlegen, Bild in den Bucket, Platz bestätigen, Task einreihen |
 | `handle-process-job.js` | Queue-Worker: claimt den Job, ruft die Mistral-Pipeline, schreibt das Ergebnis |
 | `handle-job-status.js` | Queue: Status-Polling für den Client + Liveness-Herzschlag (`GET`); Abmelden eines noch wartenden Auftrags, nur mit Abhol-Ticket (`DELETE`) |

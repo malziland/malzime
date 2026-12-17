@@ -19,7 +19,7 @@
    - wenn das Geraet meldet, dass es offline ist (dafuer gibt es eine eigene,
      passendere Meldung). */
 
-import { sleep } from "./netz-hilfen.js";
+import { sleep, fetchWithTimeout } from "./netz-hilfen.js";
 
 /* Pausen vor dem zweiten und dritten Versuch. Zwei Eintraege = hoechstens
    zwei Wiederholungen (freigegeben 17.12.2026: „bis zu zweimal neu“). */
@@ -69,10 +69,28 @@ export async function einreichenMitWiederholung({
    getRandomValues; gibt es auch das nicht, geht der Upload ohne Zahl — der
    Server vergibt die Nummer dann wie frueher, nur ohne Doppel-Schutz. */
 export function neueEinreichung() {
-  const c = typeof crypto !== "undefined" ? crypto : null;
+  const c = globalThis.crypto || null;
   if (c && typeof c.randomUUID === "function") return c.randomUUID();
   if (c && typeof c.getRandomValues === "function") {
     return Array.from(c.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
   }
   return null;
+}
+
+/* Der Einreih-Aufruf selbst (bis 17.12.2026 in api.js): ein POST mit dem
+   vorbereiteten Rumpf und der Zufallszahl, je Versuch mit Zeitgrenze. */
+export function reiheEin({ url, rumpf, zeitgrenzeMs, abbruch, beiWiederholung }) {
+  const einreichung = neueEinreichung();
+  const body = JSON.stringify(einreichung ? { ...rumpf, einreichung } : rumpf);
+  return einreichenMitWiederholung({
+    abbruch,
+    beiWiederholung,
+    senden: () =>
+      fetchWithTimeout(
+        url,
+        { method: "POST", headers: { "Content-Type": "application/json" }, body },
+        zeitgrenzeMs,
+        abbruch
+      ),
+  });
 }

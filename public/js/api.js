@@ -21,7 +21,7 @@ import { PROFIL_FERTIG } from "./beast-lockruf.js";
 import { generateTraceId } from "./client-context.js";
 import { apiUrl } from "./api-basis.js";
 import { sleep, fetchWithTimeout } from "./netz-hilfen.js";
-import { einreichenMitWiederholung, neueEinreichung } from "./einreichen.js";
+import { reiheEin } from "./einreichen.js";
 import { pollJob, JOB_STATUS_URL, MAX_POLL_DURATION_MS } from "./auftrag-abfrage.js";
 import { vorschauAusErgebnisFallsNoetig, showPhotoDeletedNotice } from "./foto-vorschau.js";
 import { meldeFotoFehler } from "./foto-fehler.js";
@@ -590,42 +590,28 @@ async function analyzeImageQueued() {
       startGeocoding(prepared.gps.latitude, prepared.gps.longitude);
     }
 
-    /* ── Job einreihen ──
-       Reisst die Verbindung ab, versucht es die Seite bis zu zweimal still
-       neu (js/einreichen.js); das Kind sieht derweil nur einen Satz unter
-       dem Auge. `einreichung` ist bei jedem Versuch dieselbe — so nimmt der
-       Server dasselbe Foto nie zweimal an. */
+    /* ── Job einreihen ── (reisst die Verbindung ab: bis zu zwei stille
+       Wiederholungen, dasselbe Foto nie doppelt — js/einreichen.js) */
     const enqueueStart = Date.now();
     state.currentAbortController = abbruch;
-    const einreichung = neueEinreichung();
-    const { antwort: enqueueResp } = await einreichenMitWiederholung({
+    const { antwort: enqueueResp } = await reiheEin({
+      url: ENQUEUE_URL,
+      zeitgrenzeMs: ENQUEUE_TIMEOUT_MS,
       abbruch,
       beiWiederholung: () => {
         if (state.requestId === myId) textSetzen(elements.scanText, t("scan.verbindungWackelt"));
       },
-      senden: () =>
-        fetchWithTimeout(
-          ENQUEUE_URL,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              imageBase64: prepared.imageBase64,
-              exif: prepared.exif,
-              /* BUG-2026-08-19-01: Hier standen feste Werte. Der Canvas liefert
-                 nicht immer JPEG (siehe public/js/exif.js) — die feste Behauptung
-                 brachte am 19.08. zwei Uploads mit HTTP 400 zu Fall. Gemeldet wird
-                 jetzt, was tatsaechlich herauskam. */
-              mimeType: prepared.mimeType || "image/jpeg",
-              filename: prepared.dateiname || "upload.jpg",
-              lang: getLanguage(),
-              traceId,
-              ...(einreichung ? { einreichung } : {}),
-            }),
-          },
-          ENQUEUE_TIMEOUT_MS,
-          abbruch
-        ),
+      rumpf: {
+        imageBase64: prepared.imageBase64,
+        exif: prepared.exif,
+        /* BUG-2026-08-19-01: Hier standen feste Werte. Der Canvas liefert
+           nicht immer JPEG (siehe public/js/exif.js) — gemeldet wird, was
+           tatsaechlich herauskam (am 19.08. zwei Uploads mit HTTP 400). */
+        mimeType: prepared.mimeType || "image/jpeg",
+        filename: prepared.dateiname || "upload.jpg",
+        lang: getLanguage(),
+        traceId,
+      },
     });
     timings.enqueueMs = Date.now() - enqueueStart;
     /* Der Upload ist durch — ab hier gibt es nichts mehr abzubrechen. */

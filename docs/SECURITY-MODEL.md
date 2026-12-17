@@ -2210,7 +2210,7 @@ bei Mistral bezahlt, und der erste läge verwaist.
 noch protokolliert; im Protokoll steht nur, DASS eine Wiederholung beantwortet
 wurde (`step: "enqueue"`, `status: "wiederholung"` bzw.
 `"wiederholung-beendet"`). Die Datenschutzerklärung nennt sie seit dem 17.12.2026
-(Vorgabe des Inhabers: erst der Text, dann das Feld). Welche Felder der Upload
+(Vorgabe: erst der Text, dann das Feld). Welche Felder der Upload
 schickt, hält `public/__tests__/api.test.js` fest („genau die Felder, die die
 Datenschutzerklaerung nennt“). Bewusst NICHT genommen wurde die vorhandene
 Zufallsnummer des Durchgangs: Sie steht in den Fehlermeldungen des Browsers samt

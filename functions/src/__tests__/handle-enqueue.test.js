@@ -966,7 +966,7 @@ describe("Nachricht „Stundenlimit erreicht“ wird abgewartet", () => {
    `einreichung`. Kam der erste Versuch doch an, darf weder ein zweiter
    Auftrag entstehen noch ein zweiter Platz im Stundenlimit gezaehlt werden. */
 describe("Wiederholung desselben Fotos", () => {
-  const { auftragsNummerFuer } = require("../handle-enqueue");
+  const { auftragsNummerFuer } = require("../einreichung");
   const statistik = require("../statistik");
   const EINREICHUNG = "3f2b9c1e-8a4d-4c6e-9b7a-1d2e3f4a5b6c";
   const NUMMER = auftragsNummerFuer(EINREICHUNG);

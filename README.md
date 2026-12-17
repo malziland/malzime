@@ -69,6 +69,7 @@ functions/src/              Firebase Cloud Functions (2nd Gen, Node 24, europe-w
   handle-errors.js          Anonymes Client-Fehler-Logging (whitelist-validiert, keine PII, severity ERROR)
   handle-telemetry.js       Anonyme Success-/Performance-Telemetrie (ohne Geraeteangaben, severity INFO)
   meldungs-annahme.js       Gemeinsame Pruefungen der zwei Annahmestellen fuer Meldungen des Browsers
+  einreichung.js            Queue: dasselbe Foto bei einem Neu-Versuch nur einmal annehmen
   handle-enqueue.js         Queue: Job anlegen, Bild ablegen, in Cloud Tasks einreihen
   handle-process-job.js     Queue: Worker — claimt Job, ruft Mistral, schreibt Ergebnis
   handle-job-status.js      Queue: Status-Polling + Liveness-Herzschlag; Abmelden eines wartenden Auftrags

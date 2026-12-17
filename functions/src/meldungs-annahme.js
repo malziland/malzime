@@ -63,8 +63,7 @@ async function rumpfAnnehmen(req, res) {
   return { body };
 }
 
-/* BLEIBT IM CODE — der erste Versuch und die zwei stillen Wiederholungen von
-   public/js/einreichen.js (WIEDERHOLUNGS_PAUSEN_MS hat zwei Eintraege). */
+/* BLEIBT IM CODE — Versuch + 2 Wiederholungen (public/js/einreichen.js) */
 const HOECHSTE_VERSUCHE = 3;
 
 /**
@@ -93,14 +92,7 @@ function einfacheFelder(body, ziel, { texte, zahlen, wahrheitswerte, kleinsteZah
   for (const key of wahrheitswerte) {
     if (typeof body[key] === "boolean") ziel[key] = body[key];
   }
-  /* versuche (17.12.2026): nur, was der Browser schicken kann — gerundet 1 bis
-     HOECHSTE_VERSUCHE, ganzzahlig (Abnahme 17.12.2026, Fund c). */
-  if (
-    "versuche" in ziel &&
-    !(Number.isInteger(ziel.versuche) && ziel.versuche >= 1 && ziel.versuche <= HOECHSTE_VERSUCHE)
-  ) {
-    delete ziel.versuche;
-  }
+  if (!(ziel.versuche >= 1 && ziel.versuche <= HOECHSTE_VERSUCHE)) delete ziel.versuche; /* nur 1 bis 3 (Fund c) */
 }
 
 /**

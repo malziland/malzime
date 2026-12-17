@@ -125,8 +125,7 @@ function nachmeldenBeimLoeschen(job) {
  * @param {boolean} [params.zaehlerNachtrag] true = der Worker traegt die Marke nach
  */
 async function createJob({ lang, imagePath, exif, resultToken, zaehlerStempel, zaehlerNachtrag, jobId }) {
-  /* Feste Nummer (17.12.2026, einreichung.js): ANLEGEN, nie ueberschreiben —
-     gibt es sie schon, Code 6 (ALREADY_EXISTS). Ohne: Firestore vergibt eine. */
+  /* Feste Nummer (17.12.2026, einreichung.js): anlegen, nie ueberschreiben (Code 6). */
   const ref = jobId ? jobsRef().doc(jobId) : jobsRef().doc();
   const now = Date.now();
   await ref[jobId ? "create" : "set"]({
@@ -177,8 +176,7 @@ async function createJob({ lang, imagePath, exif, resultToken, zaehlerStempel, z
   return ref.id;
 }
 
-/* Vermerk "steht in Cloud Tasks" fuer Wiederholungen (17.12.2026, Begruendung
-   in einreichung.js). Wirft nie. */
+/* Vermerk "steht in Cloud Tasks" fuer Wiederholungen (einreichung.js). Wirft nie. */
 async function alsEingereihtMarkieren(jobId) {
   const warnen = (err) => ({ warning: "eingereiht-vermerk-fehlgeschlagen", code: err?.code ?? null });
   await Promise.resolve()

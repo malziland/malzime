@@ -599,9 +599,7 @@ async function analyzeImageQueued() {
       url: ENQUEUE_URL,
       zeitgrenzeMs: ENQUEUE_TIMEOUT_MS,
       abbruch,
-      beiWiederholung: () => {
-        if (state.requestId === myId) textSetzen(elements.scanText, t("scan.verbindungWackelt"));
-      },
+      beiWiederholung: () => state.requestId === myId && textSetzen(elements.scanText, t("scan.verbindungWackelt")),
       rumpf: {
         imageBase64: prepared.imageBase64,
         exif: prepared.exif,

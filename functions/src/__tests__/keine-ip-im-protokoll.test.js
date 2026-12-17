@@ -58,6 +58,7 @@ jest.mock("../jobs", () => ({
   platzBestaetigen: jest.fn(),
   getJob: jest.fn(),
   abandonJob: jest.fn(),
+  alsEingereihtMarkieren: jest.fn(async () => {}),
   meldeGescheiterteAnalyse: jest.fn(),
   verbraucheRcTicket: jest.fn(),
 }));

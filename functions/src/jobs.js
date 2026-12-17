@@ -125,10 +125,8 @@ function nachmeldenBeimLoeschen(job) {
  * @param {boolean} [params.zaehlerNachtrag] true = der Worker traegt die Marke nach
  */
 async function createJob({ lang, imagePath, exif, resultToken, zaehlerStempel, zaehlerNachtrag, jobId }) {
-  /* Feste Nummer (17.12.2026, handle-enqueue.js "DASSELBE FOTO NUR EINMAL"):
-     Kommt sie mit, wird ANGELEGT statt geschrieben — gibt es den Auftrag
-     schon, scheitert der Aufruf (Firestore ALREADY_EXISTS, Code 6), statt
-     ihn zu ueberschreiben. Ohne Nummer vergibt Firestore eine wie bisher. */
+  /* Feste Nummer (17.12.2026, einreichung.js): ANLEGEN, nie ueberschreiben —
+     gibt es sie schon, Code 6 (ALREADY_EXISTS). Ohne: Firestore vergibt eine. */
   const ref = jobId ? jobsRef().doc(jobId) : jobsRef().doc();
   const now = Date.now();
   await ref[jobId ? "create" : "set"]({
@@ -179,18 +177,13 @@ async function createJob({ lang, imagePath, exif, resultToken, zaehlerStempel, z
   return ref.id;
 }
 
-/* Merkt am Auftrag, dass er in Cloud Tasks steht (17.12.2026,
-   einreichung.js): Nur so unterscheidet eine Wiederholung desselben Fotos
-   einen eingereihten Auftrag von einem, dessen Einlass zwischen Anlegen und
-   Einreihen starb. Wirft nie — scheitert der Vermerk, gilt nach der
-   Laufzeitgrenze des Einlasses nur die Wiederholung als beendet, der Auftrag
-   selbst laeuft normal. */
+/* Vermerk "steht in Cloud Tasks" fuer Wiederholungen (17.12.2026, Begruendung
+   in einreichung.js). Wirft nie. */
 async function alsEingereihtMarkieren(jobId) {
-  try {
-    await jobsRef().doc(jobId).update({ eingereihtAm: Date.now() });
-  } catch (err) {
-    console.log(JSON.stringify({ warning: "eingereiht-vermerk-fehlgeschlagen", code: (err && err.code) || null }));
-  }
+  const warnen = (err) => ({ warning: "eingereiht-vermerk-fehlgeschlagen", code: err?.code ?? null });
+  await Promise.resolve()
+    .then(() => jobsRef().doc(jobId).update({ eingereihtAm: Date.now() }))
+    .catch((err) => console.log(JSON.stringify(warnen(err))));
 }
 
 /**

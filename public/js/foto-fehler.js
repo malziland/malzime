@@ -61,7 +61,7 @@ export function meldeFotoFehler(err, kontext) {
        Auswahl (beides exif.js) — nur beim Lesefehler, feste Woerter. */
     dateizeit: err.dateizeit,
     /* 17.12.2026: wie oft das Hochladen versucht wurde (einreichen.js), 1 bis 3. */
-    versuche: err.versuche,
+    versuche: err.versuche ?? kontext.versuche,
     zeitsprung: err.message === "read_failed" ? state.zeitsprung : undefined,
   });
 }

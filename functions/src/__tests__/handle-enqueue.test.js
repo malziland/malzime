@@ -1025,6 +1025,33 @@ describe("Wiederholung desselben Fotos", () => {
     expect(res.body).not.toHaveProperty("resultToken");
     expect(counter.checkAndIncrement).not.toHaveBeenCalled();
     expect(statistik.zaehleAbweisung).not.toHaveBeenCalled();
+    /* Fund a: beendet, damit ein Nachzuegler des ersten Versuchs nichts mehr anstoesst */
+    expect(jobs.abandonJob).toHaveBeenCalledWith(NUMMER);
+  });
+
+  test("Wiederholung, Auftrag wartet noch im Einlass (juenger als die Grenze): nicht beendet", async () => {
+    jobs.getJob.mockImplementation(async (id) => ({ id, status: "queued", resultToken: "t", createdAt: Date.now() }));
+    const res = makeRes();
+    await handleEnqueue(jsonReq({ einreichung: EINREICHUNG }), res, SECRETS);
+    expect(res.statusCode).toBe(200);
+    expect(jobs.abandonJob).not.toHaveBeenCalled();
+  });
+
+  test("der Vermerk haelt den Einlass hoechstens VERMERK_HOECHSTENS_MS auf (Fund b)", async () => {
+    const einreichung = require("../einreichung");
+    jest.useFakeTimers();
+    try {
+      jobs.alsEingereihtMarkieren.mockImplementationOnce(() => new Promise(() => {})); /* Firestore haengt */
+      let fertig = false;
+      const lauf = einreichung.alsEingereihtMarkieren("x").then(() => (fertig = true));
+      await jest.advanceTimersByTimeAsync(einreichung.VERMERK_HOECHSTENS_MS - 1);
+      expect(fertig).toBe(false);
+      await jest.advanceTimersByTimeAsync(1);
+      await lauf;
+      expect(fertig).toBe(true);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   test("Wiederholung, Auftrag eingereiht und alt: derselbe Auftrag zurueck", async () => {

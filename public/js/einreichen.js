@@ -12,7 +12,7 @@
 
    Doppelt angenommen wird dabei nichts: Jeder Versuch traegt dieselbe Zahl
    `einreichung`, der Server gibt fuer sie immer denselben Auftrag zurueck
-   (functions/src/handle-enqueue.js, „DASSELBE FOTO NUR EINMAL“).
+   (functions/src/einreichung.js, „DASSELBE FOTO NUR EINMAL“).
 
    Nicht neu versucht wird,
    - wenn der Aufrufer abgebrochen hat (anderes Foto gewaehlt),

@@ -50,6 +50,7 @@ jest.mock("../jobs", () => ({
   platzBestaetigen: jest.fn(async () => true),
   getJob: jest.fn(async (id) => ({ id, status: "queued", createdAt: 1 })),
   abandonJob: jest.fn(async () => true),
+  alsEingereihtMarkieren: jest.fn(async () => {}),
   meldeGescheiterteAnalyse: jest.fn(),
 }));
 jest.mock("../queue-storage", () => ({

@@ -592,8 +592,7 @@ async function analyzeImageQueued() {
       startGeocoding(prepared.gps.latitude, prepared.gps.longitude);
     }
 
-    /* ── Job einreihen ── (reisst die Verbindung ab: bis zu zwei stille
-       Wiederholungen, dasselbe Foto nie doppelt — js/einreichen.js) */
+    /* ── Job einreihen ── (Abriss: still neu versuchen, nie doppelt — js/einreichen.js) */
     const enqueueStart = Date.now();
     state.currentAbortController = abbruch;
     const { antwort: enqueueResp, versuche } = await reiheEin({
@@ -704,6 +703,7 @@ async function analyzeImageQueued() {
         requestId: String(myId),
         traceId,
         httpStatus: enqueueResp.status,
+        versuche,
         durationMs: Date.now() - analyzeStartTime,
       });
       return;
@@ -811,6 +811,7 @@ async function analyzeImageQueued() {
     }
     meldeFotoFehler(err, {
       phase,
+      versuche: timings.versuche /* Abbruch nach dem Hochladen: die Zahl von dort */,
       durationMs: Date.now() - analyzeStartTime,
       requestId: String(myId),
       traceId,

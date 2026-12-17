@@ -2205,9 +2205,13 @@ er eingereiht in der Warteschlange (`eingereihtAm`, gesetzt erst nach dem
 Einreihen), bekommt der Browser ihn samt Abhol-Ticket zurück; nichts wird neu
 gezählt, gespeichert oder eingereiht. Ein Auftrag, der angelegt, aber nicht
 eingereiht ist, gilt nur bis zur Laufzeitgrenze des Einlasses (60 Sekunden) als
-unterwegs; danach ist sein Einlass gestorben, und die Wiederholung bekommt eine
-Fehlerantwort statt eines Tickets, auf das der Browser bis zu 30 Minuten warten
-würde. Ist der Auftrag beendet, bekommt die Wiederholung dieselbe Meldung wie
+unterwegs. Danach antwortet der erste Versuch nicht mehr; sein Code kann auf
+Cloud Run aber noch weiterlaufen. Die Wiederholung beendet deshalb einen solchen
+Auftrag (`abandonJob`) und bekommt eine Fehlerantwort statt eines Tickets, auf
+das der Browser bis zu 30 Minuten warten würde. Reiht der Nachzügler danach doch
+noch ein, nimmt die Verarbeitung den Auftrag nicht mehr an (`claimJob` nur bei
+`queued`): kein Aufruf an Mistral. Auf den Vermerk `eingereihtAm` wartet der
+Einlass höchstens zwei Sekunden, bevor er antwortet. Ist der Auftrag beendet, bekommt die Wiederholung dieselbe Meldung wie
 der erste Versuch: bei voller Warteschlange (`abbruchArt: "einlass"`) „gerade
 warten sehr viele“, sonst die Meldung eines gescheiterten Einreihens.
 
@@ -2225,7 +2229,8 @@ bisher in Fehlerzeilen des Servers (`jobId`); aus ihr lässt sich die Zahl nicht
 zurückrechnen. Protokolliert wird, DASS wiederholt wurde: am Server
 `step: "enqueue"` mit `status: "wiederholung"`, `"wiederholung-beendet"` oder
 `"wiederholung-nicht-lesbar"`; vom Browser die Zahl der Versuche (`versuche`,
-1 bis 3) in der Erfolgsmeldung und in der Fehlermeldung — sonst bliebe ein
+1 bis 3, andere Werte verwerfen die Meldestellen) in der Erfolgsmeldung und in
+den Fehlermeldungen — sonst bliebe ein
 Abriss, den die Wiederholung still behoben hat, ohne jede Spur, und ob die
 Funktion wirkt, wäre nicht messbar. Die Datenschutzerklärung nennt beides seit
 dem 17.12.2026 (Vorgabe: erst der Text, dann das Feld). Welche Felder der Upload
@@ -2248,9 +2253,11 @@ derselben Zahl das Abhol-Ticket — das ist nur der Browser, der sie erzeugt hat
 (`crypto.randomUUID`, 122 Zufallsbits). Ein Angreifer kann eine fremde Nummer
 nicht erzwingen (er müsste SHA-256 umkehren). Ein schon beendeter Auftrag wird
 für dieselbe Zahl nicht neu angelegt. Scheitert nur der Vermerk `eingereihtAm`
-(Firestore kurz nicht schreibbar), läuft der Auftrag normal; erst eine
-Wiederholung nach mehr als 60 Sekunden bekäme dann fälschlich eine
-Fehlermeldung — die Warnzeile `eingereiht-vermerk-fehlgeschlagen` zeigt es. Die
+(Firestore kurz nicht schreibbar oder langsamer als zwei Sekunden) UND kommt
+trotzdem eine Wiederholung nach mehr als 60 Sekunden — der Browser hat die
+erste Antwort also nicht bekommen —, beendet sie einen eingereihten Auftrag:
+Das Kind sieht eine Fehlermeldung und tippt neu. Beides zusammen ist selten; die
+Warnzeile `eingereiht-vermerk-fehlgeschlagen` zeigt den ersten Teil. Die
 Wiederholungen zählen gegen die Adress-Grenze des Einlasses wie jeder Upload.
 
 **Bedingung für Neubewertung.** Zeilen `status: "wiederholung-beendet"` oder

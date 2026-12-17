@@ -83,6 +83,12 @@ describe("handleErrors", () => {
     expect(JSON.stringify(logged)).not.toContain("zufall-geheim-0001");
   });
 
+  test.each([[0], [4], [-1], [600000]])("versuche %p liegt ausserhalb 1 bis 3: verworfen (Fund c)", async (v) => {
+    const res = mockRes();
+    await handleErrors(mockReq({ errorMessage: "Load failed", phase: "queue-network", versuche: v }), res);
+    expect(loggedPayload()).not.toHaveProperty("versuche");
+  });
+
   test("client.automatisiert (navigator.webdriver) kommt an, ein erfundenes client-Feld nicht (07.09.2026)", async () => {
     /* Nachuntersuchung 07.09.2026: zehn "demo-image-load"-Meldungen in 30
        Tagen, alle von automatisierten Browsern — erkennbar erst nach einer

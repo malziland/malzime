@@ -7,7 +7,7 @@
  */
 
 const crypto = require("crypto");
-const { getJob, alsEingereihtMarkieren } = require("./jobs");
+const jobs = require("./jobs");
 
 /* ── DASSELBE FOTO NUR EINMAL (17.12.2026) ───────────────────────────────
    Der Browser versucht ein Hochladen, das an der Verbindung scheitert, bis zu
@@ -35,7 +35,12 @@ function auftragsNummerFuer(einreichung) {
   return nummer;
 }
 /* BLEIBT IM CODE — Laufzeitgrenze der Function enqueue (index.js,
-   timeoutSeconds 60). Spaetestens dann ist ein erster Versuch fertig oder tot. */
+   timeoutSeconds 60). Danach antwortet der erste Versuch dem Browser nicht
+   mehr. Sein Code kann auf Cloud Run trotzdem noch weiterlaufen (Abnahme
+   17.12.2026, Fund a) — deshalb beendet die Wiederholung einen solchen
+   Auftrag (abandonJob): Reiht ihn der Nachzuegler doch noch ein, nimmt ihn
+   die Verarbeitung nicht mehr an (claimJob nur bei `queued`), kein Aufruf
+   an Mistral. */
 const EINLASS_HOECHSTENS_MS = 60 * 1000;
 
 /* Was bekommt eine Wiederholung zurueck? (Abnahme 17.12.2026, Befunde 3 und 4)
@@ -43,8 +48,8 @@ const EINLASS_HOECHSTENS_MS = 60 * 1000;
    - Wartend, aber nie eingereiht (`eingereihtAm` fehlt): Ist der erste Versuch
      juenger als die Laufzeitgrenze, steckt er noch im Einlass und reiht gleich
      ein — derselbe Auftrag. Ist er aelter, starb er zwischen Anlegen und
-     Einreihen: Den Auftrag holt nie jemand ab, er gilt als beendet (der
-     Aufraeumdienst raeumt ihn ab).
+     Einreihen oder haengt: Den Auftrag holt nie jemand ab — die Wiederholung
+     beendet ihn und bekommt eine Fehlerantwort.
    - Beendet: dieselbe Antwort, die der erste Versuch bekommen haette — volle
      Warteschlange (verworfen beim Einlass) als 429 queueFull, sonst 503 wie ein
      gescheitertes Einreihen. KEINE zweite Abweisung in der Statistik: Das Foto
@@ -90,9 +95,13 @@ function festeNummerAus(jsonBody, fields) {
    Auftrag doch, faengt ihn das Anlegen ab (zweiterVersuchVerloren). */
 async function wiederholungBeantwortet(res, festeNummer, requestId) {
   if (!festeNummer) return false;
-  const vorhanden = await getJob(festeNummer).catch(() => null);
+  const vorhanden = await jobs.getJob(festeNummer).catch(() => null);
   if (!vorhanden) return false;
-  antwortAufWiederholung(res, vorhanden, requestId);
+  const jetzt = Date.now();
+  if (vorhanden.status === "queued" && !wiederholungAbholbar(vorhanden, jetzt)) {
+    await jobs.abandonJob(festeNummer).catch(() => false); /* Nachzuegler ohne Wirkung */
+  }
+  antwortAufWiederholung(res, vorhanden, requestId, jetzt);
   return true;
 }
 
@@ -119,8 +128,22 @@ async function zweiterVersuchVerloren(
   return true;
 }
 
+/* BLEIBT IM CODE — wie lange der Einlass hoechstens auf den Vermerk
+   `eingereiht` wartet, bevor er antwortet (Abnahme 17.12.2026, Fund b): Haengt
+   Firestore genau dann, bekaeme der Browser sonst nach 60 s eine Fehlermeldung
+   fuer einen Auftrag, der laengst eingereiht ist. */
+const VERMERK_HOECHSTENS_MS = 2000;
+function alsEingereihtMarkieren(jobId) {
+  let uhr;
+  const frist = new Promise((fertig) => {
+    uhr = setTimeout(fertig, VERMERK_HOECHSTENS_MS);
+  });
+  return Promise.race([jobs.alsEingereihtMarkieren(jobId), frist]).finally(() => clearTimeout(uhr));
+}
+
 module.exports = {
-  alsEingereihtMarkieren /* aus jobs.js, fuer den Einlass hier gebuendelt */,
+  alsEingereihtMarkieren,
+  VERMERK_HOECHSTENS_MS,
   EINREICHUNG_MUSTER,
   EINLASS_HOECHSTENS_MS,
   SCHON_VORHANDEN,

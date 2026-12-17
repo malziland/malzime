@@ -167,7 +167,7 @@ describe("createJob", () => {
     expect(ablauf - vorher).toBeGreaterThanOrEqual(12 * 60 * 60 * 1000);
   });
 
-  /* DASSELBE FOTO NUR EINMAL (17.12.2026, handle-enqueue.js): Mit fester
+  /* DASSELBE FOTO NUR EINMAL (17.12.2026, einreichung.js): Mit fester
      Nummer wird angelegt, nie ueberschrieben. */
   test("mit fester Nummer: legt unter genau dieser Nummer an", async () => {
     const id = await jobs.createJob({ lang: "de", resultToken: "t1", jobId: "FesteNummer000000001" });

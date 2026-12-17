@@ -246,6 +246,24 @@ describe("analyzeImage", () => {
     expect(elements.status.textContent).not.toContain("error.networkError");
   });
 
+  it("Antwort ohne Auftrag nach einer Wiederholung: die Meldung nennt die Versuche (Fund d)", async () => {
+    let einreihungen = 0;
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+      if (!String(url).includes("/api/enqueue")) return { ok: true, status: 204, json: async () => ({}) };
+      einreihungen += 1;
+      if (einreihungen === 1) throw new TypeError("Load failed");
+      return { ok: true, status: 200, json: async () => ({}) };
+    });
+    const lauf = analyzeImage();
+    await vi.advanceTimersByTimeAsync(2000 + 100);
+    await lauf;
+    const meldung = globalThis.fetch.mock.calls
+      .filter(([url]) => String(url).includes("/api/errors"))
+      .map(([, opt]) => JSON.parse(opt.body))
+      .find((m) => m.phase === "einreihen-ohne-auftrag");
+    expect(meldung.versuche).toBe(2);
+  });
+
   /* Datenschutzerklaerung, Abschnitt „Das kleine Foto geht an unseren Server“:
      mit dabei NUR Kamera, Sprache, die Zufallsnummer des Durchgangs und (seit
      17.12.2026) die zweite Zufallsnummer gegen doppeltes Ankommen. Ein neues

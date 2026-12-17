@@ -124,10 +124,14 @@ function nachmeldenBeimLoeschen(job) {
  * @param {number} [params.zaehlerStempel]  Marke des Einlasses im Stundenfenster
  * @param {boolean} [params.zaehlerNachtrag] true = der Worker traegt die Marke nach
  */
-async function createJob({ lang, imagePath, exif, resultToken, zaehlerStempel, zaehlerNachtrag }) {
-  const ref = jobsRef().doc();
+async function createJob({ lang, imagePath, exif, resultToken, zaehlerStempel, zaehlerNachtrag, jobId }) {
+  /* Feste Nummer (17.12.2026, handle-enqueue.js "DASSELBE FOTO NUR EINMAL"):
+     Kommt sie mit, wird ANGELEGT statt geschrieben — gibt es den Auftrag
+     schon, scheitert der Aufruf (Firestore ALREADY_EXISTS, Code 6), statt
+     ihn zu ueberschreiben. Ohne Nummer vergibt Firestore eine wie bisher. */
+  const ref = jobId ? jobsRef().doc(jobId) : jobsRef().doc();
   const now = Date.now();
-  await ref.set({
+  await ref[jobId ? "create" : "set"]({
     status: "queued",
     createdAt: now,
     /* ARCH-2026-08-12-27: Sicherheitsnetz UNTER dem Reaper. Der Reaper räumt

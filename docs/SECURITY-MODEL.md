@@ -2185,3 +2185,54 @@ vor dem Schreiben mit derselben Funktion.
 **Restrisiko.** Wer Schreibrechte auf Firestore hat, kann zwischen den zwei
 erlaubten Modellen wechseln, ohne dass der Quelltext es zeigt. Die Rechtstexte
 bleiben dabei wahr; sichtbar ist die Wahl in `/api/stats`.
+
+## Hochladen: stille Wiederholung, Auftragsnummer aus einer Zufallszahl des Browsers (17.12.2026)
+
+**Entscheidung.** Scheitert das Hochladen eines Fotos an der Verbindung (der
+Aufruf wirft, statt zu antworten), versucht der Browser es bis zu zweimal neu
+(`public/js/einreichen.js`). Damit dabei kein Foto doppelt ankommt, schickt er je
+Foto eine zweite Zufallszahl mit (`einreichung`, bei jedem Versuch dieselbe). Der
+Server leitet daraus die Auftragsnummer ab (SHA-256 mit festem Vorsatz, 20
+Zeichen aus Buchstaben und Ziffern, `auftragsNummerFuer` in
+`functions/src/handle-enqueue.js`). Gibt es den Auftrag schon, bekommt der
+Browser ihn samt Abhol-Ticket zurück; nichts wird neu gezählt, gespeichert oder
+eingereiht. Kommen zwei Versuche gleichzeitig, verliert der zweite beim
+Anlegen (Firestore `create`, nie überschreiben) und gibt seinen Platz im
+Stundenfenster über die eine Rückabwicklung des Einlasses zurück.
+
+**Begründung.** Anlass waren die Protokolle vom 17.11. bis 17.12.2026: zehn
+abgerissene Uploads, in denen das Kind selbst neu tippen musste. Ob ein
+abgerissener Versuch beim Server angekommen war, weiß der Browser nicht. Ohne
+Doppelschutz entstünde dann ein zweiter Auftrag: doppelt im Stundenlimit, doppelt
+bei Mistral bezahlt, und der erste läge verwaist.
+
+**Datenschutz.** Die Zahl ist zufällig, je Foto neu und wird weder gespeichert
+noch protokolliert; im Protokoll steht nur, DASS eine Wiederholung beantwortet
+wurde (`step: "enqueue"`, `status: "wiederholung"` bzw.
+`"wiederholung-beendet"`). Die Datenschutzerklärung nennt sie seit dem 17.12.2026
+(Vorgabe des Inhabers: erst der Text, dann das Feld). Welche Felder der Upload
+schickt, hält `public/__tests__/api.test.js` fest („genau die Felder, die die
+Datenschutzerklaerung nennt“). Bewusst NICHT genommen wurde die vorhandene
+Zufallsnummer des Durchgangs: Sie steht in den Fehlermeldungen des Browsers samt
+Geräteklasse, und eine aus ihr berechenbare Auftragsnummer würde genau die
+Verbindung zwischen Gerät und Profil herstellen, die PRIV-2026-10-03-39 getrennt
+hat.
+
+**Betrachtete Alternativen.** (1) Nur im Browser wiederholen, ohne Doppelschutz:
+verworfen, Kosten und Stundenlimit doppelt. (2) Auftragsnummer aus dem Inhalt des
+Fotos: verworfen, dasselbe Beispielfoto würde bei allen Kindern denselben Auftrag
+treffen. (3) Die Zufallsnummer des Durchgangs: verworfen, siehe oben.
+
+**Restrisiko.** Die Auftragsnummer hängt jetzt an einer Zahl, die der Aufrufer
+wählt. Wer sie kennt, kennt die Nummer und bekommt bei einem neuen Upload mit
+derselben Zahl das Abhol-Ticket — das ist nur der Browser, der sie erzeugt hat
+(`crypto.randomUUID`, 122 Zufallsbits). Ein Angreifer kann eine fremde Nummer
+nicht erzwingen (er müsste SHA-256 umkehren). Ein schon beendeter Auftrag
+(gescheitert, verworfen) wird für dieselbe Zahl nicht neu angelegt; der Browser
+sieht dann die bisherige Fehlermeldung. Die Wiederholungen zählen gegen die
+Adress-Grenze des Einlasses wie jeder Upload.
+
+**Bedingung für Neubewertung.** Zeilen `status: "wiederholung-beendet"` mehr
+als selten (Abfrage: `jsonPayload.status="wiederholung-beendet"` im Speicher
+`betrieb-eu`), oder Abweisungen `adresslimit` in Klassen, die mit den
+Wiederholungen zusammenfallen.

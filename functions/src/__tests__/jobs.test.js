@@ -34,6 +34,12 @@ jest.mock("firebase-admin/firestore", () => {
       async set(data) {
         mockStore.set(id, { ...data });
       },
+      /* Firestore-treu: create scheitert, wenn es das Dokument schon gibt
+         (ALREADY_EXISTS, Code 6), statt es zu ueberschreiben. */
+      async create(data) {
+        if (mockStore.has(id)) throw Object.assign(new Error("already exists"), { code: 6 });
+        mockStore.set(id, { ...data });
+      },
       async get() {
         const data = mockStore.get(id);
         return { exists: data !== undefined, id, data: () => data };
@@ -159,6 +165,24 @@ describe("createJob", () => {
     expect(ablauf - vorher).toBeGreaterThan(SATZ.jobAufbewahrungMs);
     /* … und mit deutlichem Abstand, nicht knapp dahinter. */
     expect(ablauf - vorher).toBeGreaterThanOrEqual(12 * 60 * 60 * 1000);
+  });
+
+  /* DASSELBE FOTO NUR EINMAL (17.12.2026, handle-enqueue.js): Mit fester
+     Nummer wird angelegt, nie ueberschrieben. */
+  test("mit fester Nummer: legt unter genau dieser Nummer an", async () => {
+    const id = await jobs.createJob({ lang: "de", resultToken: "t1", jobId: "FesteNummer000000001" });
+    expect(id).toBe("FesteNummer000000001");
+    expect((await jobs.getJob(id)).resultToken).toBe("t1");
+  });
+
+  test("mit fester Nummer: ein zweites Anlegen scheitert und laesst den ersten Auftrag unberuehrt", async () => {
+    await jobs.createJob({ lang: "de", resultToken: "erstes", jobId: "FesteNummer000000002" });
+    await expect(
+      jobs.createJob({ lang: "en", resultToken: "zweites", jobId: "FesteNummer000000002" })
+    ).rejects.toMatchObject({ code: 6 });
+    const job = await jobs.getJob("FesteNummer000000002");
+    expect(job.resultToken).toBe("erstes");
+    expect(job.lang).toBe("de");
   });
 
   test("setzt Default-Sprache de wenn keine angegeben", async () => {

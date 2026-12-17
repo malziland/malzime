@@ -4,6 +4,30 @@ Alle relevanten Aenderungen an malziME werden hier dokumentiert.
 
 Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [Unveröffentlicht]
+
+### Geändert
+
+- **Hochladen gibt bei wackeliger Verbindung nicht sofort auf.** Reißt die Verbindung
+  beim Hochladen ab, versucht die Seite es bis zu zweimal selbst neu (nach 2 und nach
+  5 Sekunden); unter dem Auge steht derweil „Die Verbindung wackelt – ich versuche es
+  gleich nochmal …“. Erst wenn auch das scheitert, kommt die bisherige Fehlermeldung.
+  Eine Antwort des Servers wird nie wiederholt. Anlass: In den Protokollen vom 17.11. bis
+  17.12.2026 scheiterte das Hochladen zehnmal an abgerissenen Verbindungen; ein Kind
+  tippte am 01.12. viermal hintereinander neu.
+- **Dasselbe Foto kommt nie doppelt an.** Jedes Foto bekommt eine zweite Zufallsnummer,
+  die bei jedem Versuch gleich bleibt; der Server gibt für sie immer denselben Auftrag
+  zurück und zählt ihn nur einmal im Stundenlimit. Die Nummer wird weder gespeichert noch
+  protokolliert. Die Datenschutzerklärung nennt sie (Stand 17. Dezember 2026).
+- **„Datei zu groß“ sagt, was zu tun ist:** „Dieses Bild ist zu groß (über 25 MB). Nimm
+  ein normales Handyfoto.“ (englisch entsprechend).
+
+### Sicherheit
+
+- **`semver` im Server auf 7.8.6** (GHSA-rfgr-cjwv-66j6, „mittel“: übermäßige Rechenzeit
+  beim Lesen von Versionsbereichen). Kommt über `jsonwebtoken`; dort liest es nur feste
+  Versionsangaben, keine Eingaben von außen.
+
 ## [5.6.2] — 2026-12-05
 
 ### Geändert

@@ -960,3 +960,113 @@ describe("Nachricht „Stundenlimit erreicht“ wird abgewartet", () => {
     expect(notify.notifyLimitReached).not.toHaveBeenCalled();
   });
 });
+
+/* ── DASSELBE FOTO NUR EINMAL (17.12.2026) ──────────────────────────────
+   Der Browser wiederholt ein abgerissenes Hochladen mit derselben Zahl
+   `einreichung`. Kam der erste Versuch doch an, darf weder ein zweiter
+   Auftrag entstehen noch ein zweiter Platz im Stundenlimit gezaehlt werden. */
+describe("Wiederholung desselben Fotos", () => {
+  const { auftragsNummerFuer } = require("../handle-enqueue");
+  const statistik = require("../statistik");
+  const EINREICHUNG = "3f2b9c1e-8a4d-4c6e-9b7a-1d2e3f4a5b6c";
+  const NUMMER = auftragsNummerFuer(EINREICHUNG);
+
+  beforeEach(() => {
+    jobs.getJob.mockImplementation(async () => null);
+  });
+  /* clearAllMocks setzt Implementierungen nicht zurueck: ohne das hier saehe
+     jeder spaetere Test (zufaellige Reihenfolge) einen leeren getJob. */
+  afterEach(() => {
+    jobs.getJob.mockImplementation(async (id) => ({ id, status: "queued", createdAt: Date.now() }));
+  });
+
+  test("die Nummer ist fest, hat das Format der Statusabfrage und haengt an der Zahl", () => {
+    expect(NUMMER).toMatch(/^[A-Za-z0-9]{20}$/);
+    expect(auftragsNummerFuer(EINREICHUNG)).toBe(NUMMER);
+    expect(auftragsNummerFuer("3f2b9c1e-8a4d-4c6e-9b7a-1d2e3f4a5b6d")).not.toBe(NUMMER);
+  });
+
+  test("erster Versuch: legt den Auftrag unter der abgeleiteten Nummer an (Erfolgsweg)", async () => {
+    const res = makeRes();
+    await handleEnqueue(jsonReq({ einreichung: EINREICHUNG }), res, SECRETS);
+    expect(res.statusCode).toBe(200);
+    expect(jobs.createJob).toHaveBeenCalledWith(expect.objectContaining({ jobId: NUMMER }));
+    expect(counter.checkAndIncrement).toHaveBeenCalledTimes(1);
+    expect(storage.storeImage).toHaveBeenCalledTimes(1);
+    expect(tasks.enqueueJob).toHaveBeenCalledTimes(1);
+  });
+
+  test("Wiederholung, Auftrag wartet schon: derselbe Auftrag zurueck, nichts neu gezaehlt oder angelegt", async () => {
+    jobs.getJob.mockImplementation(async (id) =>
+      id === NUMMER ? { id, status: "queued", resultToken: "ticket-1", createdAt: Date.now() } : null
+    );
+    const res = makeRes();
+    await handleEnqueue(jsonReq({ einreichung: EINREICHUNG }), res, SECRETS);
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toEqual({ jobId: NUMMER, resultToken: "ticket-1" });
+    expect(counter.checkAndIncrement).not.toHaveBeenCalled();
+    expect(jobs.createJob).not.toHaveBeenCalled();
+    expect(storage.storeImage).not.toHaveBeenCalled();
+    expect(tasks.enqueueJob).not.toHaveBeenCalled();
+    expect(statistik.zaehleAbweisung).not.toHaveBeenCalled();
+  });
+
+  test("Wiederholung, Auftrag schon gescheitert: Fehlerantwort, keine zweite Abweisung, nichts neu", async () => {
+    jobs.getJob.mockImplementation(async (id) => ({ id, status: "failed", resultToken: "ticket-1" }));
+    const res = makeRes();
+    await handleEnqueue(jsonReq({ einreichung: EINREICHUNG }), res, SECRETS);
+    expect(res.statusCode).toBe(503);
+    expect(res.body.code).toBe("einreichung_beendet");
+    expect(res.body).not.toHaveProperty("resultToken");
+    expect(counter.checkAndIncrement).not.toHaveBeenCalled();
+    expect(jobs.createJob).not.toHaveBeenCalled();
+    expect(statistik.zaehleAbweisung).not.toHaveBeenCalled();
+  });
+
+  test("zwei Versuche gleichzeitig: der zweite verliert beim Anlegen, gibt seinen Platz zurueck und bekommt den ersten", async () => {
+    let angelegt = false;
+    jobs.getJob.mockImplementation(async (id) =>
+      angelegt && id === NUMMER ? { id, status: "queued", resultToken: "ticket-erster" } : null
+    );
+    jobs.createJob.mockImplementationOnce(async () => {
+      angelegt = true; /* der erste Versuch war schneller */
+      throw Object.assign(new Error("already exists"), { code: 6 });
+    });
+    counter.checkAndIncrement.mockResolvedValueOnce({ allowed: true, justReached: false, stempel: 4711 });
+    const res = makeRes();
+    await handleEnqueue(jsonReq({ einreichung: EINREICHUNG }), res, SECRETS);
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toEqual({ jobId: NUMMER, resultToken: "ticket-erster" });
+    expect(counter.releaseHourlySlot).toHaveBeenCalledWith(4711);
+    expect(storage.storeImage).not.toHaveBeenCalled();
+    expect(jobs.failJob).not.toHaveBeenCalled();
+    expect(jobs.meldeGescheiterteAnalyse).not.toHaveBeenCalled();
+  });
+
+  test("Blick auf den Auftrag nicht moeglich: weiter wie ein erster Versuch", async () => {
+    jobs.getJob.mockImplementationOnce(async () => {
+      throw new Error("deadline exceeded");
+    });
+    const res = makeRes();
+    await handleEnqueue(jsonReq({ einreichung: EINREICHUNG }), res, SECRETS);
+    expect(res.statusCode).toBe(200);
+    expect(jobs.createJob).toHaveBeenCalledWith(expect.objectContaining({ jobId: NUMMER }));
+  });
+
+  test.each([["kurz"], ["../../jobs/x-abcdefghijklmnop"], [12345], ["a".repeat(65)]])(
+    "ungueltige Zahl %p wird ignoriert: Firestore vergibt die Nummer wie bisher",
+    async (einreichung) => {
+      const res = makeRes();
+      await handleEnqueue(jsonReq({ einreichung }), res, SECRETS);
+      expect(res.statusCode).toBe(200);
+      expect(jobs.createJob).toHaveBeenCalledWith(expect.objectContaining({ jobId: null }));
+    }
+  );
+
+  test("ohne Zahl (aeltere Seite): Firestore vergibt die Nummer wie bisher", async () => {
+    const res = makeRes();
+    await handleEnqueue(jsonReq(), res, SECRETS);
+    expect(res.statusCode).toBe(200);
+    expect(jobs.createJob).toHaveBeenCalledWith(expect.objectContaining({ jobId: null }));
+  });
+});

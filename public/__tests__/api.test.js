@@ -199,10 +199,68 @@ describe("analyzeImage", () => {
     expect(elements.status.textContent).toContain("error.invalidFormat");
   });
 
+  /* Seit 17.12.2026: erst nach zwei stillen Wiederholungen (js/einreichen.js). */
   it("handles network error", async () => {
     vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("network"));
-    await analyzeImage();
+    const lauf = analyzeImage();
+    await vi.advanceTimersByTimeAsync(2000 + 5000 + 100);
+    await lauf;
+    const einreihungen = globalThis.fetch.mock.calls.filter(([url]) => String(url).includes("/api/enqueue"));
+    expect(einreihungen).toHaveLength(3);
     expect(elements.status.textContent).toContain("error.networkError");
+  });
+
+  it("abgerissene Verbindung: still neu versucht, dieselbe Einreichung, kein Fehler, wenn der zweite Versuch durchgeht", async () => {
+    let einreihungen = 0;
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+      if (!String(url).includes("/api/enqueue")) {
+        return { ok: true, status: 200, json: async () => ({ status: "done", result: null }) };
+      }
+      einreihungen += 1;
+      if (einreihungen === 1) throw new TypeError("Load failed");
+      return { ok: true, status: 200, json: async () => ({ jobId: "j1", resultToken: "r1" }) };
+    });
+    const lauf = analyzeImage();
+    await vi.waitFor(() => expect(einreihungen).toBe(1));
+    await vi.advanceTimersByTimeAsync(100);
+    expect(elements.scanText.textContent).toBe("scan.verbindungWackelt");
+    expect(elements.status.textContent).not.toContain("error.networkError");
+    await vi.advanceTimersByTimeAsync(2000);
+    await vi.waitFor(() => expect(einreihungen).toBe(2));
+    const rumpfe = globalThis.fetch.mock.calls
+      .filter(([url]) => String(url).includes("/api/enqueue"))
+      .map(([, opt]) => JSON.parse(opt.body));
+    expect(rumpfe[0].einreichung).toMatch(/^[A-Za-z0-9-]{16,64}$/);
+    expect(rumpfe[1].einreichung).toBe(rumpfe[0].einreichung);
+    state.requestId += 1; /* Lauf beenden, das Abholen ist hier nicht Gegenstand */
+    await vi.advanceTimersByTimeAsync(5000);
+    await lauf;
+    expect(elements.status.textContent).not.toContain("error.networkError");
+  });
+
+  /* Datenschutzerklaerung, Abschnitt „Das kleine Foto geht an unseren Server“:
+     mit dabei NUR Kamera, Sprache, die Zufallsnummer des Durchgangs und (seit
+     17.12.2026) die zweite Zufallsnummer gegen doppeltes Ankommen. Ein neues
+     Feld im Upload macht diesen Test rot — und braucht zuerst den Text. */
+  it("der Upload schickt genau die Felder, die die Datenschutzerklaerung nennt", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue({ ok: false, status: 400, json: async () => ({}) });
+    await analyzeImage();
+    const [, opt] = globalThis.fetch.mock.calls.find(([url]) => String(url).includes("/api/enqueue"));
+    expect(Object.keys(JSON.parse(opt.body)).sort()).toEqual(
+      ["einreichung", "exif", "filename", "imageBase64", "lang", "mimeType", "traceId"].sort()
+    );
+  });
+
+  it("jedes Foto bekommt eine eigene Einreichung", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue({ ok: false, status: 400, json: async () => ({}) });
+    await analyzeImage();
+    state.lastPrepared = null;
+    await analyzeImage();
+    const rumpfe = globalThis.fetch.mock.calls
+      .filter(([url]) => String(url).includes("/api/enqueue"))
+      .map(([, opt]) => JSON.parse(opt.body));
+    expect(rumpfe).toHaveLength(2);
+    expect(rumpfe[0].einreichung).not.toBe(rumpfe[1].einreichung);
   });
 
   it("injects GPS data client-side", async () => {

@@ -71,13 +71,15 @@ function sanitizeExif(raw) {
         ohne gelungenen Uebergang meldet der Einlass selbst), ohne `grund` als
         verlassen (zu spaet gekommen ist kein Fehler, keine Meldung)
      2. Foto loeschen und Platz im Stundenfenster freigeben (ruecknahme.js)
-   `imagePath` nur mitgeben, wenn das Speichern begonnen hat. */
+   `imagePath` nur mitgeben, wenn das Speichern begonnen hat. Ohne Auftrag
+   und ohne Grund (17.12.2026: ein zweiter Versuch desselben Fotos, der beim
+   Anlegen verloren hat) gibt es nichts zu beenden — nur den Platz frei. */
 async function einlassZuruecknehmen({ jobId, grund, stempel, imagePath }) {
   if (grund) {
     const gemeldet = jobId ? await failJob(jobId, grund).catch(() => false) : false;
     if (!gemeldet) meldeGescheiterteAnalyse(grund);
     if (!jobId) await zaehleAbweisung("anlegenGescheitert"); /* mit Auftrag: zaehlt der Aufraeumdienst */
-  } else {
+  } else if (jobId) {
     await abandonJob(jobId, "einlass"); /* zaehlt als Abweisung, nicht als verworfen */
   }
   await belegtesFreigeben({ zaehlerStempel: stempel, imagePath });
@@ -91,6 +93,82 @@ async function abweisen(res, grund, status, rumpf) {
   res.status(status).json(rumpf);
 }
 const grundNachStatus = (status) => (status >= 500 ? "unerwartet" : "ungueltig"); /* 4xx: Eingabe */
+
+/* ── DASSELBE FOTO NUR EINMAL (17.12.2026) ───────────────────────────────
+   Der Browser versucht ein Hochladen, das an der Verbindung scheitert, bis zu
+   zweimal neu (public/js/einreichen.js). Ob der erste Versuch angekommen war,
+   weiss er dabei nicht: Reisst die Verbindung erst auf dem Rueckweg, liegt
+   der Auftrag schon hier. Ohne Gegenmittel entstuende dann ein zweiter
+   Auftrag — doppelt im Stundenlimit gezaehlt, doppelt bei Mistral bezahlt,
+   und der erste bliebe verwaist liegen.
+   Darum schickt der Browser je Foto eine Zufallszahl mit (`einreichung`,
+   bei jedem Versuch dieselbe), und die Auftragsnummer wird aus ihr
+   ABGELEITET statt vergeben. Kommt dieselbe Zahl wieder, gibt es den Auftrag
+   schon: Er wird zurueckgegeben, nichts wird neu gezaehlt oder angelegt.
+   Gespeichert wird dafuer NICHTS Neues — die Zahl steht weder im Auftrag noch
+   im Protokoll, nur ihre Ableitung ist die Nummer, wie bisher eine
+   unerratbare Nummer aus 20 Zeichen (Format: handle-job-status.js). Wer die
+   Zahl nicht kennt, kommt an den Auftrag so wenig heran wie bisher.
+   Ohne Zahl (aeltere, noch zwischengespeicherte Seite) vergibt Firestore die
+   Nummer wie bisher. */
+const EINREICHUNG_MUSTER = /^[A-Za-z0-9-]{16,64}$/;
+const NUMMER_ZEICHEN = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+function auftragsNummerFuer(einreichung) {
+  const h = crypto.createHash("sha256").update(`malzime-einreichung:${einreichung}`).digest();
+  let nummer = "";
+  for (let i = 0; i < 20; i++) nummer += NUMMER_ZEICHEN[h[i] % NUMMER_ZEICHEN.length];
+  return nummer;
+}
+/* Ein Auftrag, der noch laeuft oder fertig ist, wird dem wiederholenden
+   Browser zurueckgegeben. Ist er schon beendet (gescheitert, verworfen), gibt
+   es fuer dieses Foto nichts mehr abzuholen: dieselbe Antwort wie bei einem
+   gescheiterten Einreihen — und KEINE zweite Abweisung in der Statistik,
+   denn das Foto ist mit seinem Auftrag schon gezaehlt. */
+const AUFTRAG_LAEUFT = new Set(["queued", "processing", "done"]);
+function antwortAufWiederholung(res, vorhanden, requestId) {
+  if (AUFTRAG_LAEUFT.has(vorhanden.status) && vorhanden.resultToken) {
+    console.log(JSON.stringify({ requestId, step: "enqueue", status: "wiederholung" }));
+    res.status(200).json({ jobId: vorhanden.id, resultToken: vorhanden.resultToken });
+    return;
+  }
+  console.log(JSON.stringify({ requestId, step: "enqueue", status: "wiederholung-beendet" }));
+  res.status(503).json({ error: "Queue unavailable", code: "einreichung_beendet" });
+}
+const SCHON_VORHANDEN = 6; /* Firestore/gRPC ALREADY_EXISTS */
+
+/* Ein Feld aus dem JSON-Rumpf oder, beim Multipart-Weg, aus den Formularfeldern. */
+const feldAus = (jsonBody, fields, name) => (jsonBody && jsonBody[name]) || (fields && fields[name]) || "";
+/* Die Zufallsnummer des Browsers, nur in ihrem festen Format — sonst null. */
+const gueltigeTraceId = (roh) => (typeof roh === "string" && /^[a-zA-Z0-9_-]{1,50}$/.test(roh) ? roh : null);
+
+/* Die feste Nummer aus der mitgeschickten Zahl — oder null (keine oder
+   ungueltige Zahl: Firestore vergibt die Nummer wie bisher). */
+function festeNummerAus(jsonBody, fields) {
+  const roh = feldAus(jsonBody, fields, "einreichung");
+  return typeof roh === "string" && EINREICHUNG_MUSTER.test(roh) ? auftragsNummerFuer(roh) : null;
+}
+
+/* Gibt es den Auftrag zu dieser Nummer schon, antwortet diese Funktion selbst
+   und liefert true. Nicht lesbar: weiter wie ein erster Versuch — gab es den
+   Auftrag doch, faengt ihn das Anlegen ab (zweiterVersuchVerloren). */
+async function wiederholungBeantwortet(res, festeNummer, requestId) {
+  if (!festeNummer) return false;
+  const vorhanden = await getJob(festeNummer).catch(() => null);
+  if (!vorhanden) return false;
+  antwortAufWiederholung(res, vorhanden, requestId);
+  return true;
+}
+
+/* Zwei Versuche desselben Fotos gleichzeitig (der erste war beim Blick oben
+   noch nicht angelegt): Der zweite verliert beim Anlegen. Er gibt seinen
+   Stundenplatz zurueck (die eine Rueckabwicklung, ohne Auftrag und ohne
+   Grund) und antwortet mit dem Auftrag des ersten. Ein Foto hat er nie
+   abgelegt — das Anlegen kommt vor dem Speichern. */
+async function zweiterVersuchVerloren(res, err, { festeNummer, speichernBegonnen, stempel, requestId }) {
+  if (!festeNummer || speichernBegonnen || !err || err.code !== SCHON_VORHANDEN) return false;
+  await einlassZuruecknehmen({ jobId: null, grund: null, stempel, imagePath: null });
+  return wiederholungBeantwortet(res, festeNummer, requestId);
+}
 
 async function handleEnqueue(req, res, secrets) {
   /* Die Einlassgrenze wird in der Vorpruefung ermittelt und von der zweiten
@@ -194,18 +272,12 @@ async function handleEnqueue(req, res, secrets) {
 
     /* i18n + Trace-ID. Die Zufallsnummer des Browsers steht in der Antwort-Kopfzeile
        und in den Fehlerzeilen dieses Aufrufs, NICHT im Auftrag (PRIV-2026-10-03-39). */
-    const requestedLang = (jsonBody && jsonBody.lang) || (fields && fields.lang) || "";
-    const lang = resolveLanguage(requestedLang);
-
-    const rawTraceId = (jsonBody && jsonBody.traceId) || (fields && fields.traceId) || "";
-    if (typeof rawTraceId === "string" && /^[a-zA-Z0-9_-]{1,50}$/.test(rawTraceId)) {
-      traceId = rawTraceId;
-    }
+    const lang = resolveLanguage(feldAus(jsonBody, fields, "lang"));
+    traceId = gueltigeTraceId(feldAus(jsonBody, fields, "traceId"));
     if (traceId) res.setHeader("X-Trace-Id", traceId);
 
     /* Honeypot */
-    const honeypot = (jsonBody && jsonBody.website) || (fields && fields.website) || "";
-    if (honeypot) {
+    if (feldAus(jsonBody, fields, "website")) {
       await abweisen(res, "honeypot", 403, { error: "Forbidden" });
       return;
     }
@@ -247,6 +319,9 @@ async function handleEnqueue(req, res, secrets) {
       await abweisen(res, "zuGross", 413, { error: "File too large" });
       return;
     }
+
+    const festeNummer = festeNummerAus(jsonBody, fields); /* VOR Einlassgrenze und Stundenlimit */
+    if (await wiederholungBeantwortet(res, festeNummer, requestId)) return;
 
     /* ── Einlassgrenze, erster Blick ──
        Nur die Grenze holen. Die eigentliche Entscheidung faellt weiter unten,
@@ -361,10 +436,13 @@ async function handleEnqueue(req, res, secrets) {
         resultToken,
         zaehlerStempel: counter.stempel,
         zaehlerNachtrag: counter.nachtragNoetig === true,
+        jobId: festeNummer,
       });
       speichernBegonnen = true;
       await storeImage(file.buffer, file.mimeType, imagePath);
     } catch (err) {
+      const lage = { festeNummer, speichernBegonnen, stempel: counter.stempel, requestId };
+      if (await zweiterVersuchVerloren(res, err, lage)) return; /* dasselbe Foto, schon angelegt */
       /* Der Stunden-Slot ist hier schon gezogen, aber es entsteht nie eine
          Analyse — das Kind sieht "ueberlastet". Ein Speichern, das mit einem
          Fehler endet, kann trotzdem geschrieben haben: deshalb loeschen,
@@ -462,4 +540,9 @@ async function handleEnqueue(req, res, secrets) {
   }
 }
 
-module.exports = { handleEnqueue, detectImageType, _aktuelleEinlassgrenze: aktuelleEinlassgrenze };
+module.exports = {
+  handleEnqueue,
+  detectImageType,
+  auftragsNummerFuer,
+  _aktuelleEinlassgrenze: aktuelleEinlassgrenze,
+};

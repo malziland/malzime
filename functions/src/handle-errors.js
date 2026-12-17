@@ -51,7 +51,8 @@ const STRING_FIELDS = {
   zeitsprung: 10,
 };
 /* `msSeitAuswahl`: Zeit zwischen Dateiauswahl und Leseversuch (08.09.2026). */
-const NUMBER_FIELDS = ["durationMs", "httpStatus", "fileSizeKb", "msSeitAuswahl"];
+/* versuche (17.12.2026): wie oft das Hochladen versucht wurde, 1 bis 3. */
+const NUMBER_FIELDS = ["durationMs", "httpStatus", "fileSizeKb", "msSeitAuswahl", "versuche"];
 const BOOLEAN_FIELDS = ["online", "hidden"];
 
 /* OHNE `enqueueMs` (Hochlade-Dauer), anders als bei den Erfolgsmeldungen —

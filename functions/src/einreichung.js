@@ -7,7 +7,7 @@
  */
 
 const crypto = require("crypto");
-const { getJob } = require("./jobs");
+const { getJob, alsEingereihtMarkieren } = require("./jobs");
 
 /* ── DASSELBE FOTO NUR EINMAL (17.12.2026) ───────────────────────────────
    Der Browser versucht ein Hochladen, das an der Verbindung scheitert, bis zu
@@ -34,19 +34,42 @@ function auftragsNummerFuer(einreichung) {
   for (let i = 0; i < 20; i++) nummer += NUMMER_ZEICHEN[h[i] % NUMMER_ZEICHEN.length];
   return nummer;
 }
-/* Ein Auftrag, der noch laeuft oder fertig ist, wird dem wiederholenden
-   Browser zurueckgegeben. Ist er schon beendet (gescheitert, verworfen), gibt
-   es fuer dieses Foto nichts mehr abzuholen: dieselbe Antwort wie bei einem
-   gescheiterten Einreihen — und KEINE zweite Abweisung in der Statistik,
-   denn das Foto ist mit seinem Auftrag schon gezaehlt. */
-const AUFTRAG_LAEUFT = new Set(["queued", "processing", "done"]);
-function antwortAufWiederholung(res, vorhanden, requestId) {
-  if (AUFTRAG_LAEUFT.has(vorhanden.status) && vorhanden.resultToken) {
+/* BLEIBT IM CODE — Laufzeitgrenze der Function enqueue (index.js,
+   timeoutSeconds 60). Spaetestens dann ist ein erster Versuch fertig oder tot. */
+const EINLASS_HOECHSTENS_MS = 60 * 1000;
+
+/* Was bekommt eine Wiederholung zurueck? (Abnahme 17.12.2026, Befunde 3 und 4)
+   - Laeuft oder fertig: derselbe Auftrag samt Ticket.
+   - Wartend, aber nie eingereiht (`eingereihtAm` fehlt): Ist der erste Versuch
+     juenger als die Laufzeitgrenze, steckt er noch im Einlass und reiht gleich
+     ein — derselbe Auftrag. Ist er aelter, starb er zwischen Anlegen und
+     Einreihen: Den Auftrag holt nie jemand ab, er gilt als beendet (der
+     Aufraeumdienst raeumt ihn ab).
+   - Beendet: dieselbe Antwort, die der erste Versuch bekommen haette — volle
+     Warteschlange (verworfen beim Einlass) als 429 queueFull, sonst 503 wie ein
+     gescheitertes Einreihen. KEINE zweite Abweisung in der Statistik: Das Foto
+     ist mit seinem Auftrag schon gezaehlt. */
+function wiederholungAbholbar(job, jetzt) {
+  if (!job.resultToken) return false;
+  if (job.status === "processing" || job.status === "done") return true;
+  if (job.status !== "queued") return false;
+  return Boolean(job.eingereihtAm) || jetzt - (job.createdAt || 0) < EINLASS_HOECHSTENS_MS;
+}
+function antwortAufWiederholung(res, vorhanden, requestId, jetzt = Date.now()) {
+  if (wiederholungAbholbar(vorhanden, jetzt)) {
     console.log(JSON.stringify({ requestId, step: "enqueue", status: "wiederholung" }));
     res.status(200).json({ jobId: vorhanden.id, resultToken: vorhanden.resultToken });
     return;
   }
   console.log(JSON.stringify({ requestId, step: "enqueue", status: "wiederholung-beendet" }));
+  if (vorhanden.status === "abandoned" && vorhanden.abbruchArt === "einlass") {
+    res.status(429).json({
+      blocked: "queueFull",
+      retryAfterSeconds: 300,
+      message: "Gerade warten sehr viele Analysen — bitte in ein paar Minuten nochmal.",
+    });
+    return;
+  }
   res.status(503).json({ error: "Queue unavailable", code: "einreichung_beendet" });
 }
 /* BLEIBT IM CODE — Fehlercode von Firestore (gRPC ALREADY_EXISTS), kein Betriebswert. */
@@ -76,8 +99,9 @@ async function wiederholungBeantwortet(res, festeNummer, requestId) {
 /* Zwei Versuche desselben Fotos gleichzeitig (der erste war beim Blick oben
    noch nicht angelegt): Der zweite verliert beim Anlegen. Er gibt seinen
    Stundenplatz zurueck (ueber die eine Rueckabwicklung des Einlasses, die der
-   Aufrufer mitgibt — ohne Auftrag und ohne Grund) und antwortet mit dem Auftrag des ersten. Ein Foto hat er nie
-   abgelegt — das Anlegen kommt vor dem Speichern. */
+   Aufrufer mitgibt — ohne Auftrag und ohne Grund) und antwortet mit dem
+   Auftrag des ersten. Ein Foto hat er nie abgelegt — das Anlegen kommt vor
+   dem Speichern. */
 async function zweiterVersuchVerloren(
   res,
   err,
@@ -85,11 +109,20 @@ async function zweiterVersuchVerloren(
 ) {
   if (!festeNummer || speichernBegonnen || !err || err.code !== SCHON_VORHANDEN) return false;
   await einlassZuruecknehmen({ jobId: null, grund: null, stempel, imagePath: null });
-  return wiederholungBeantwortet(res, festeNummer, requestId);
+  /* Zurueckgenommen ist zurueckgenommen: Ab hier antwortet diese Funktion
+     IMMER selbst (Abnahme 17.12.2026, Befund 5) — sonst naehme der allgemeine
+     Fehlerzweig denselben Einlass ein zweites Mal zurueck. */
+  if (!(await wiederholungBeantwortet(res, festeNummer, requestId))) {
+    console.log(JSON.stringify({ requestId, step: "enqueue", status: "wiederholung-nicht-lesbar" }));
+    res.status(503).json({ error: "Queue unavailable", code: "einreichung_beendet" });
+  }
+  return true;
 }
 
 module.exports = {
+  alsEingereihtMarkieren /* aus jobs.js, fuer den Einlass hier gebuendelt */,
   EINREICHUNG_MUSTER,
+  EINLASS_HOECHSTENS_MS,
   SCHON_VORHANDEN,
   auftragsNummerFuer,
   feldAus,

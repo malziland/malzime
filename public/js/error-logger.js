@@ -184,6 +184,8 @@ export function logClientError(error, context = {}) {
       requestId: typeof context.requestId === "string" ? context.requestId : null,
       traceId: typeof context.traceId === "string" ? context.traceId : null,
       httpStatus: typeof context.httpStatus === "number" ? context.httpStatus : null,
+      /* 17.12.2026: Versuche des Hochladens (1 bis 3) — nie die Zufallszahl dahinter. */
+      versuche: typeof context.versuche === "number" && isFinite(context.versuche) ? context.versuche : null,
       wakeLock: typeof context.wakeLock === "string" ? context.wakeLock : null,
       fileFormat: typeof context.fileFormat === "string" ? context.fileFormat : null,
       errorDetail: typeof context.errorDetail === "string" ? context.errorDetail : null,

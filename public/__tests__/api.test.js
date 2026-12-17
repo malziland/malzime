@@ -208,6 +208,14 @@ describe("analyzeImage", () => {
     const einreihungen = globalThis.fetch.mock.calls.filter(([url]) => String(url).includes("/api/enqueue"));
     expect(einreihungen).toHaveLength(3);
     expect(elements.status.textContent).toContain("error.networkError");
+    /* Die Fehlermeldung nennt die Zahl der Versuche — nie die Einreichung. */
+    const meldungen = globalThis.fetch.mock.calls
+      .filter(([url]) => String(url).includes("/api/errors"))
+      .map(([, opt]) => JSON.parse(opt.body));
+    const netz = meldungen.find((m) => m.phase === "queue-network");
+    expect(netz.versuche).toBe(3);
+    const einreichung = JSON.parse(einreihungen[0][1].body).einreichung;
+    expect(JSON.stringify(meldungen)).not.toContain(einreichung);
   });
 
   it("abgerissene Verbindung: still neu versucht, dieselbe Einreichung, kein Fehler, wenn der zweite Versuch durchgeht", async () => {

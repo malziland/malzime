@@ -85,4 +85,12 @@ describe("Erfolgsmeldung: kein Geraet, keine Kennung", () => {
       expect(roh).not.toContain(wert);
     }
   });
+
+  test("versuche (17.12.2026): die Zahl der Upload-Versuche kommt an, die Einreichung nicht", async () => {
+    const rumpf = { eventType: "analyze-success", durationMs: 1, versuche: 2, einreichung: "zufall-geheim-0001" };
+    await handleTelemetry({ method: "POST", body: rumpf, headers: {}, ip: "t-" + Math.random() }, mockRes());
+    const roh = zeilen.find((z) => z.includes('"client-telemetry"'));
+    expect(JSON.parse(roh).versuche).toBe(2);
+    expect(roh).not.toContain("zufall-geheim-0001");
+  });
 });

@@ -406,9 +406,11 @@ async function renderQueueResult(data, myId, traceId, timings, prepared, liveErl
     }
     /* Ohne Vorgangskennung und ohne Geraeteangaben (26.09.2026, Begruendung
        in telemetry-logger.js). */
+    const { versuche, ...messung } = timings; /* die Versuchszahl ist kein Messwert */
     logTelemetry("analyze-success", {
       durationMs: timings.totalMs,
-      timings: { ...timings, renderMs: Date.now() - renderStart },
+      versuche,
+      timings: { ...messung, renderMs: Date.now() - renderStart },
       meta: {
         subject: typeof meta.subject === "string" ? meta.subject : undefined,
         mode: typeof meta.mode === "string" ? meta.mode : undefined,
@@ -594,7 +596,7 @@ async function analyzeImageQueued() {
        Wiederholungen, dasselbe Foto nie doppelt — js/einreichen.js) */
     const enqueueStart = Date.now();
     state.currentAbortController = abbruch;
-    const { antwort: enqueueResp } = await reiheEin({
+    const { antwort: enqueueResp, versuche } = await reiheEin({
       url: ENQUEUE_URL,
       zeitgrenzeMs: ENQUEUE_TIMEOUT_MS,
       abbruch,
@@ -613,7 +615,7 @@ async function analyzeImageQueued() {
         traceId,
       },
     });
-    timings.enqueueMs = Date.now() - enqueueStart;
+    Object.assign(timings, { enqueueMs: Date.now() - enqueueStart, versuche }); /* versuche: 1 bis 3 */
     /* Der Upload ist durch — ab hier gibt es nichts mehr abzubrechen. */
     if (state.currentAbortController === abbruch) state.currentAbortController = null;
     if (state.requestId !== myId) {
@@ -687,6 +689,7 @@ async function analyzeImageQueued() {
         requestId: String(myId),
         traceId,
         httpStatus: enqueueResp.status,
+        versuche,
         wakeLock: wakeLockStatus(),
       });
       return;

@@ -34,7 +34,8 @@ const { neuerBildPfad, storeImage } = require("./queue-storage");
 const { belegtesFreigeben } = require("./ruecknahme");
 const { enqueueJob } = require("./cloud-tasks");
 const { zaehleAbweisung } = require("./statistik");
-const { feldAus, festeNummerAus, wiederholungBeantwortet, zweiterVersuchVerloren } = require("./einreichung");
+const einreichung = require("./einreichung"); /* dasselbe Foto nur einmal */
+const { feldAus, festeNummerAus, wiederholungBeantwortet, zweiterVersuchVerloren } = einreichung;
 
 /**
  * Magic-Byte-Erkennung — prüft den echten Datei-Inhalt gegen den vom Client
@@ -436,7 +437,7 @@ async function handleEnqueue(req, res, secrets) {
     }
 
     try {
-      await enqueueJob(jobId);
+      await enqueueJob(jobId).then(() => einreichung.alsEingereihtMarkieren(jobId)); /* Vermerk fuer Wiederholungen */
     } catch (err) {
       /* Job ist angelegt, aber Cloud Tasks hat ihn nicht angenommen — sonst
          bliebe er für immer `queued` und der Client pollt ewig. Sauber als

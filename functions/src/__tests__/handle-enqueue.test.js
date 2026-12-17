@@ -33,6 +33,7 @@ jest.mock("../jobs", () => ({
   platzBestaetigen: jest.fn(async () => true),
   getJob: jest.fn(async (id) => ({ id, status: "queued", createdAt: Date.now() })),
   abandonJob: jest.fn(async () => true),
+  alsEingereihtMarkieren: jest.fn(async () => {}),
   meldeGescheiterteAnalyse: jest.fn(),
 }));
 /* OHNE DIESE ZWEI scheiterte die Ermittlung der Einlassgrenze still (echtes
@@ -994,6 +995,65 @@ describe("Wiederholung desselben Fotos", () => {
     expect(counter.checkAndIncrement).toHaveBeenCalledTimes(1);
     expect(storage.storeImage).toHaveBeenCalledTimes(1);
     expect(tasks.enqueueJob).toHaveBeenCalledTimes(1);
+    /* erst NACH dem Einreihen vermerkt (Abnahme 17.12.2026, Befund 3) */
+    expect(jobs.alsEingereihtMarkieren).toHaveBeenCalledWith(tasks.enqueueJob.mock.calls[0][0]);
+    expect(tasks.enqueueJob.mock.invocationCallOrder[0]).toBeLessThan(
+      jobs.alsEingereihtMarkieren.mock.invocationCallOrder[0]
+    );
+  });
+
+  test("Einreihen scheitert: kein Vermerk als eingereiht", async () => {
+    tasks.enqueueJob.mockRejectedValueOnce(new Error("tasks down"));
+    const res = makeRes();
+    await handleEnqueue(jsonReq({ einreichung: EINREICHUNG }), res, SECRETS);
+    expect(res.statusCode).toBe(503);
+    expect(jobs.alsEingereihtMarkieren).not.toHaveBeenCalled();
+  });
+
+  test("Wiederholung, Auftrag angelegt, aber ueber die Laufzeitgrenze nie eingereiht: beendet, kein Warten ins Leere", async () => {
+    const { EINLASS_HOECHSTENS_MS } = require("../einreichung");
+    jobs.getJob.mockImplementation(async (id) => ({
+      id,
+      status: "queued",
+      resultToken: "ticket-1",
+      createdAt: Date.now() - EINLASS_HOECHSTENS_MS - 1000,
+    }));
+    const res = makeRes();
+    await handleEnqueue(jsonReq({ einreichung: EINREICHUNG }), res, SECRETS);
+    expect(res.statusCode).toBe(503);
+    expect(res.body.code).toBe("einreichung_beendet");
+    expect(res.body).not.toHaveProperty("resultToken");
+    expect(counter.checkAndIncrement).not.toHaveBeenCalled();
+    expect(statistik.zaehleAbweisung).not.toHaveBeenCalled();
+  });
+
+  test("Wiederholung, Auftrag eingereiht und alt: derselbe Auftrag zurueck", async () => {
+    jobs.getJob.mockImplementation(async (id) => ({
+      id,
+      status: "queued",
+      resultToken: "ticket-1",
+      createdAt: Date.now() - 10 * 60 * 1000,
+      eingereihtAm: Date.now() - 10 * 60 * 1000,
+    }));
+    const res = makeRes();
+    await handleEnqueue(jsonReq({ einreichung: EINREICHUNG }), res, SECRETS);
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toEqual({ jobId: NUMMER, resultToken: "ticket-1" });
+  });
+
+  test("Wiederholung nach Abweisung wegen voller Warteschlange: dieselbe Meldung wie beim ersten Versuch", async () => {
+    jobs.getJob.mockImplementation(async (id) => ({
+      id,
+      status: "abandoned",
+      abbruchArt: "einlass",
+      resultToken: "ticket-1",
+    }));
+    const res = makeRes();
+    await handleEnqueue(jsonReq({ einreichung: EINREICHUNG }), res, SECRETS);
+    expect(res.statusCode).toBe(429);
+    expect(res.body.blocked).toBe("queueFull");
+    expect(counter.checkAndIncrement).not.toHaveBeenCalled();
+    expect(statistik.zaehleAbweisung).not.toHaveBeenCalled();
   });
 
   test("Wiederholung, Auftrag wartet schon: derselbe Auftrag zurueck, nichts neu gezaehlt oder angelegt", async () => {
@@ -1026,7 +1086,7 @@ describe("Wiederholung desselben Fotos", () => {
   test("zwei Versuche gleichzeitig: der zweite verliert beim Anlegen, gibt seinen Platz zurueck und bekommt den ersten", async () => {
     let angelegt = false;
     jobs.getJob.mockImplementation(async (id) =>
-      angelegt && id === NUMMER ? { id, status: "queued", resultToken: "ticket-erster" } : null
+      angelegt && id === NUMMER ? { id, status: "queued", resultToken: "ticket-erster", createdAt: Date.now() } : null
     );
     jobs.createJob.mockImplementationOnce(async () => {
       angelegt = true; /* der erste Versuch war schneller */
@@ -1041,6 +1101,22 @@ describe("Wiederholung desselben Fotos", () => {
     expect(storage.storeImage).not.toHaveBeenCalled();
     expect(jobs.failJob).not.toHaveBeenCalled();
     expect(jobs.meldeGescheiterteAnalyse).not.toHaveBeenCalled();
+  });
+
+  test("gleichzeitig, und danach ist der erste nicht lesbar: genau EINE Ruecknahme, eigene Antwort", async () => {
+    jobs.createJob.mockImplementationOnce(async () => {
+      throw Object.assign(new Error("already exists: projects/x/databases/y/documents/jobs/z"), { code: 6 });
+    });
+    counter.checkAndIncrement.mockResolvedValueOnce({ allowed: true, justReached: false, stempel: 4712 });
+    const res = makeRes();
+    await handleEnqueue(jsonReq({ einreichung: EINREICHUNG }), res, SECRETS);
+    expect(res.statusCode).toBe(503);
+    expect(res.body.code).toBe("einreichung_beendet");
+    expect(counter.releaseHourlySlot).toHaveBeenCalledTimes(1);
+    expect(counter.releaseHourlySlot).toHaveBeenCalledWith(4712);
+    expect(jobs.failJob).not.toHaveBeenCalled();
+    expect(jobs.meldeGescheiterteAnalyse).not.toHaveBeenCalled();
+    expect(statistik.zaehleAbweisung).not.toHaveBeenCalled();
   });
 
   test("Blick auf den Auftrag nicht moeglich: weiter wie ein erster Versuch", async () => {

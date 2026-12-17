@@ -71,6 +71,18 @@ describe("handleErrors", () => {
     expect(logged.fileSizeKb).toBe(3072);
   });
 
+  test("versuche (17.12.2026): die Zahl der Upload-Versuche kommt an, die Einreichung nicht", async () => {
+    const res = mockRes();
+    await handleErrors(
+      mockReq({ errorMessage: "Load failed", phase: "queue-network", versuche: 3, einreichung: "zufall-geheim-0001" }),
+      res
+    );
+    expect(res.statusCode).toBe(204);
+    const logged = loggedPayload();
+    expect(logged.versuche).toBe(3);
+    expect(JSON.stringify(logged)).not.toContain("zufall-geheim-0001");
+  });
+
   test("client.automatisiert (navigator.webdriver) kommt an, ein erfundenes client-Feld nicht (07.09.2026)", async () => {
     /* Nachuntersuchung 07.09.2026: zehn "demo-image-load"-Meldungen in 30
        Tagen, alle von automatisierten Browsern — erkennbar erst nach einer

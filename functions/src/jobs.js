@@ -179,6 +179,20 @@ async function createJob({ lang, imagePath, exif, resultToken, zaehlerStempel, z
   return ref.id;
 }
 
+/* Merkt am Auftrag, dass er in Cloud Tasks steht (17.12.2026,
+   einreichung.js): Nur so unterscheidet eine Wiederholung desselben Fotos
+   einen eingereihten Auftrag von einem, dessen Einlass zwischen Anlegen und
+   Einreihen starb. Wirft nie — scheitert der Vermerk, gilt nach der
+   Laufzeitgrenze des Einlasses nur die Wiederholung als beendet, der Auftrag
+   selbst laeuft normal. */
+async function alsEingereihtMarkieren(jobId) {
+  try {
+    await jobsRef().doc(jobId).update({ eingereihtAm: Date.now() });
+  } catch (err) {
+    console.log(JSON.stringify({ warning: "eingereiht-vermerk-fehlgeschlagen", code: (err && err.code) || null }));
+  }
+}
+
 /**
  * Liest einen Job. Gibt `{ id, ...data }` zurück oder `null`, wenn es ihn
  * nicht gibt.
@@ -734,6 +748,7 @@ async function deleteJob(jobId) {
 module.exports = {
   platzBestaetigen,
   createJob,
+  alsEingereihtMarkieren,
   getJob,
   claimJob,
   completeJob,

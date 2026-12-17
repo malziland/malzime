@@ -18,15 +18,20 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 - **Dasselbe Foto kommt nie doppelt an.** Jedes Foto bekommt eine zweite Zufallsnummer,
   die bei jedem Versuch gleich bleibt; der Server gibt für sie immer denselben Auftrag
   zurück und zählt ihn nur einmal im Stundenlimit. Die Nummer wird weder gespeichert noch
-  protokolliert. Die Datenschutzerklärung nennt sie (Stand 17. Dezember 2026).
+  protokolliert. Kommt eine Wiederholung erst, nachdem der Auftrag schon beendet war,
+  bekommt sie dieselbe Meldung wie der erste Versuch (etwa „gerade warten sehr viele“).
+  Die Datenschutzerklärung nennt die Nummer (Stand 17. Dezember 2026).
+- **Messbar, ob die Wiederholung hilft.** Erfolgs- und Fehlermeldung des Browsers nennen
+  jetzt, wie oft das Hochladen versucht wurde (1 bis 3), nie die Zufallsnummer dahinter.
+  Die Datenschutzerklärung nennt auch das.
 - **„Datei zu groß“ sagt, was zu tun ist:** „Dieses Bild ist zu groß (über 25 MB). Nimm
   ein normales Handyfoto.“ (englisch entsprechend).
 
 ### Sicherheit
 
-- **`semver` im Server auf 7.8.6** (GHSA-rfgr-cjwv-66j6, „mittel“: übermäßige Rechenzeit
-  beim Lesen von Versionsbereichen). Kommt über `jsonwebtoken`; dort liest es nur feste
-  Versionsangaben, keine Eingaben von außen.
+- **`semver` auf 7.8.6 bzw. 6.3.2** (GHSA-rfgr-cjwv-66j6, „mittel“: übermäßige Rechenzeit
+  beim Lesen von Versionsbereichen), im Server (über `jsonwebtoken`; dort liest es nur
+  feste Versionsangaben, keine Eingaben von außen) und in den Testwerkzeugen des Servers.
 
 ## [5.6.2] — 2026-12-05
 

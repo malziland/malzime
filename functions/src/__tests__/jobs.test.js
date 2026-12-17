@@ -193,6 +193,21 @@ describe("createJob", () => {
   });
 });
 
+/* ── alsEingereihtMarkieren (17.12.2026, einreichung.js) ───────── */
+
+describe("alsEingereihtMarkieren", () => {
+  test("vermerkt am Auftrag, dass er eingereiht ist", async () => {
+    const id = await jobs.createJob({ lang: "de", resultToken: "t1" });
+    expect((await jobs.getJob(id)).eingereihtAm).toBeUndefined();
+    await jobs.alsEingereihtMarkieren(id);
+    expect(typeof (await jobs.getJob(id)).eingereihtAm).toBe("number");
+  });
+
+  test("wirft nie: scheitert der Vermerk, laeuft der Einlass weiter", async () => {
+    await expect(jobs.alsEingereihtMarkieren("gibt-es-nicht")).resolves.toBeUndefined();
+  });
+});
+
 /* ── getJob ───────────────────────────────────────────────────── */
 
 describe("getJob", () => {

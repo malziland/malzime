@@ -2194,11 +2194,22 @@ Aufruf wirft, statt zu antworten), versucht der Browser es bis zu zweimal neu
 Foto eine zweite Zufallszahl mit (`einreichung`, bei jedem Versuch dieselbe). Der
 Server leitet daraus die Auftragsnummer ab (SHA-256 mit festem Vorsatz, 20
 Zeichen aus Buchstaben und Ziffern, `auftragsNummerFuer` in
-`functions/src/handle-enqueue.js`). Gibt es den Auftrag schon, bekommt der
-Browser ihn samt Abhol-Ticket zurück; nichts wird neu gezählt, gespeichert oder
-eingereiht. Kommen zwei Versuche gleichzeitig, verliert der zweite beim
-Anlegen (Firestore `create`, nie überschreiben) und gibt seinen Platz im
-Stundenfenster über die eine Rückabwicklung des Einlasses zurück.
+`functions/src/einreichung.js`). Kommen zwei Versuche gleichzeitig, verliert der
+zweite beim Anlegen (Firestore `create`, nie überschreiben), gibt seinen Platz im
+Stundenfenster über die eine Rückabwicklung des Einlasses zurück und antwortet
+danach immer selbst — nie ein zweites Zurücknehmen desselben Einlasses.
+
+Was eine Wiederholung zurückbekommt, entscheidet der Zustand des Auftrags
+(`wiederholungAbholbar` in `einreichung.js`): Läuft er, ist er fertig oder steht
+er eingereiht in der Warteschlange (`eingereihtAm`, gesetzt erst nach dem
+Einreihen), bekommt der Browser ihn samt Abhol-Ticket zurück; nichts wird neu
+gezählt, gespeichert oder eingereiht. Ein Auftrag, der angelegt, aber nicht
+eingereiht ist, gilt nur bis zur Laufzeitgrenze des Einlasses (60 Sekunden) als
+unterwegs; danach ist sein Einlass gestorben, und die Wiederholung bekommt eine
+Fehlerantwort statt eines Tickets, auf das der Browser bis zu 30 Minuten warten
+würde. Ist der Auftrag beendet, bekommt die Wiederholung dieselbe Meldung wie
+der erste Versuch: bei voller Warteschlange (`abbruchArt: "einlass"`) „gerade
+warten sehr viele“, sonst die Meldung eines gescheiterten Einreihens.
 
 **Begründung.** Anlass waren die Protokolle vom 17.11. bis 17.12.2026: zehn
 abgerissene Uploads, in denen das Kind selbst neu tippen musste. Ob ein
@@ -2207,16 +2218,24 @@ Doppelschutz entstünde dann ein zweiter Auftrag: doppelt im Stundenlimit, doppe
 bei Mistral bezahlt, und der erste läge verwaist.
 
 **Datenschutz.** Die Zahl ist zufällig, je Foto neu und wird weder gespeichert
-noch protokolliert; im Protokoll steht nur, DASS eine Wiederholung beantwortet
-wurde (`step: "enqueue"`, `status: "wiederholung"` bzw.
-`"wiederholung-beendet"`). Die Datenschutzerklärung nennt sie seit dem 17.12.2026
-(Vorgabe: erst der Text, dann das Feld). Welche Felder der Upload
+noch protokolliert. Ihre Ableitung, die Auftragsnummer, spielt dieselbe Rolle
+wie die frühere zufällige Auftragsnummer: Sie ist bis zum Löschen des Auftrags
+(Fristen: `docs/BETRIEBSPROFILE.md`) die Nummer des Dokuments und steht wie
+bisher in Fehlerzeilen des Servers (`jobId`); aus ihr lässt sich die Zahl nicht
+zurückrechnen. Protokolliert wird, DASS wiederholt wurde: am Server
+`step: "enqueue"` mit `status: "wiederholung"`, `"wiederholung-beendet"` oder
+`"wiederholung-nicht-lesbar"`; vom Browser die Zahl der Versuche (`versuche`,
+1 bis 3) in der Erfolgsmeldung und in der Fehlermeldung — sonst bliebe ein
+Abriss, den die Wiederholung still behoben hat, ohne jede Spur, und ob die
+Funktion wirkt, wäre nicht messbar. Die Datenschutzerklärung nennt beides seit
+dem 17.12.2026 (Vorgabe: erst der Text, dann das Feld). Welche Felder der Upload
 schickt, hält `public/__tests__/api.test.js` fest („genau die Felder, die die
-Datenschutzerklaerung nennt“). Bewusst NICHT genommen wurde die vorhandene
-Zufallsnummer des Durchgangs: Sie steht in den Fehlermeldungen des Browsers samt
-Geräteklasse, und eine aus ihr berechenbare Auftragsnummer würde genau die
-Verbindung zwischen Gerät und Profil herstellen, die PRIV-2026-10-03-39 getrennt
-hat.
+Datenschutzerklaerung nennt“); welche Felder die Meldestellen annehmen,
+`public/__tests__/datenschutz-deckung.test.js`. Bewusst NICHT genommen wurde die
+vorhandene Zufallsnummer des Durchgangs: Sie steht in den Fehlermeldungen des
+Browsers samt Geräteklasse, und eine aus ihr berechenbare Auftragsnummer würde
+genau die Verbindung zwischen Gerät und Profil herstellen, die
+PRIV-2026-10-03-39 getrennt hat.
 
 **Betrachtete Alternativen.** (1) Nur im Browser wiederholen, ohne Doppelschutz:
 verworfen, Kosten und Stundenlimit doppelt. (2) Auftragsnummer aus dem Inhalt des
@@ -2227,12 +2246,15 @@ treffen. (3) Die Zufallsnummer des Durchgangs: verworfen, siehe oben.
 wählt. Wer sie kennt, kennt die Nummer und bekommt bei einem neuen Upload mit
 derselben Zahl das Abhol-Ticket — das ist nur der Browser, der sie erzeugt hat
 (`crypto.randomUUID`, 122 Zufallsbits). Ein Angreifer kann eine fremde Nummer
-nicht erzwingen (er müsste SHA-256 umkehren). Ein schon beendeter Auftrag
-(gescheitert, verworfen) wird für dieselbe Zahl nicht neu angelegt; der Browser
-sieht dann die bisherige Fehlermeldung. Die Wiederholungen zählen gegen die
-Adress-Grenze des Einlasses wie jeder Upload.
+nicht erzwingen (er müsste SHA-256 umkehren). Ein schon beendeter Auftrag wird
+für dieselbe Zahl nicht neu angelegt. Scheitert nur der Vermerk `eingereihtAm`
+(Firestore kurz nicht schreibbar), läuft der Auftrag normal; erst eine
+Wiederholung nach mehr als 60 Sekunden bekäme dann fälschlich eine
+Fehlermeldung — die Warnzeile `eingereiht-vermerk-fehlgeschlagen` zeigt es. Die
+Wiederholungen zählen gegen die Adress-Grenze des Einlasses wie jeder Upload.
 
-**Bedingung für Neubewertung.** Zeilen `status: "wiederholung-beendet"` mehr
-als selten (Abfrage: `jsonPayload.status="wiederholung-beendet"` im Speicher
-`betrieb-eu`), oder Abweisungen `adresslimit` in Klassen, die mit den
-Wiederholungen zusammenfallen.
+**Bedingung für Neubewertung.** Zeilen `status: "wiederholung-beendet"` oder
+`"wiederholung-nicht-lesbar"` mehr als selten (Abfrage:
+`jsonPayload.status=~"^wiederholung-"` im Speicher `betrieb-eu`), Warnzeilen
+`eingereiht-vermerk-fehlgeschlagen`, oder Abweisungen `adresslimit` in Klassen,
+die mit den Wiederholungen zusammenfallen.

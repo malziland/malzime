@@ -69,6 +69,7 @@ functions/src/              Firebase Cloud Functions (2nd Gen, Node 24, europe-w
   handle-errors.js          Anonymes Client-Fehler-Logging (whitelist-validiert, keine PII, severity ERROR)
   handle-telemetry.js       Anonyme Success-/Performance-Telemetrie (ohne Geraeteangaben, severity INFO)
   meldungs-annahme.js       Gemeinsame Pruefungen der zwei Annahmestellen fuer Meldungen des Browsers
+  einreichung.js            Queue: dasselbe Foto bei einem Neu-Versuch nur einmal annehmen
   handle-enqueue.js         Queue: Job anlegen, Bild ablegen, in Cloud Tasks einreihen
   handle-process-job.js     Queue: Worker — claimt Job, ruft Mistral, schreibt Ergebnis
   handle-job-status.js      Queue: Status-Polling + Liveness-Herzschlag; Abmelden eines wartenden Auftrags
@@ -139,7 +140,7 @@ Datenschutz ist kein Feature — es ist das Fundament:
 - **EU-Hosting fuer KI-Analysen**: Alle Bild-Analysen laufen ueber Mistral AI (Paris, EU-DSGVO). Mistral als Auftragsverarbeiter nach Art. 28 DSGVO. Auf dem genutzten kostenpflichtigen API-Tier ist Training auf Eingaben/Ausgaben laut Anbieter-Zusage deaktiviert.
 - **Keine US-KI-Anbieter mehr**: Seit v1.6.0 wurden Google Vertex AI und Cloud Vision aus der Pipeline entfernt. Google bleibt nur fuer die Infrastruktur: Datenverarbeitung (Cloud Functions, Cloud Storage, Firestore) in `europe-west1`, statische Seiten ueber ein weltweites Auslieferungsnetz (CDN).
 - **EXIF-Extraktion im Browser**: exifr parsed die Metadaten lokal, GPS erreicht nie unsere Server
-- **Server bekommt kein GPS**: Nur komprimiertes Bild + Kamera-Hersteller/Modell, die Sprache und eine Zufallsnummer des Durchgangs (ohne GPS, ohne dateTimeOriginal)
+- **Server bekommt kein GPS**: Nur komprimiertes Bild + Kamera-Hersteller/Modell, die Sprache, eine Zufallsnummer des Durchgangs und eine zweite, damit ein Foto bei wackeliger Verbindung nicht doppelt ankommt (ohne GPS, ohne dateTimeOriginal)
 - **Geocoding direkt vom Browser**: Nominatim wird client-seitig aufgerufen, nicht ueber den Server
 - **Keine dauerhafte Speicherung**: Im Queue-Betrieb liegt das Bild nur kurz zur Verarbeitung im EU-Storage und wird sofort danach geloescht; das Job-Dokument spaetestens nach 2 h. Kein Profil bleibt dauerhaft gespeichert
 - **Keine externen Scripts**: Alle Assets self-hosted (Fonts, Leaflet, exifr, libheif). Kein Google Fonts CDN, kein unpkg, kein reCAPTCHA, kein Firebase SDK

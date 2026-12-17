@@ -34,6 +34,8 @@ const { neuerBildPfad, storeImage } = require("./queue-storage");
 const { belegtesFreigeben } = require("./ruecknahme");
 const { enqueueJob } = require("./cloud-tasks");
 const { zaehleAbweisung } = require("./statistik");
+const einreichung = require("./einreichung"); /* dasselbe Foto nur einmal */
+const { feldAus, festeNummerAus, wiederholungBeantwortet, zweiterVersuchVerloren } = einreichung;
 
 /**
  * Magic-Byte-Erkennung — prüft den echten Datei-Inhalt gegen den vom Client
@@ -71,13 +73,15 @@ function sanitizeExif(raw) {
         ohne gelungenen Uebergang meldet der Einlass selbst), ohne `grund` als
         verlassen (zu spaet gekommen ist kein Fehler, keine Meldung)
      2. Foto loeschen und Platz im Stundenfenster freigeben (ruecknahme.js)
-   `imagePath` nur mitgeben, wenn das Speichern begonnen hat. */
+   `imagePath` nur mitgeben, wenn das Speichern begonnen hat. Ohne Auftrag
+   und ohne Grund (17.12.2026: ein zweiter Versuch desselben Fotos, der beim
+   Anlegen verloren hat) gibt es nichts zu beenden — nur den Platz frei. */
 async function einlassZuruecknehmen({ jobId, grund, stempel, imagePath }) {
   if (grund) {
     const gemeldet = jobId ? await failJob(jobId, grund).catch(() => false) : false;
     if (!gemeldet) meldeGescheiterteAnalyse(grund);
     if (!jobId) await zaehleAbweisung("anlegenGescheitert"); /* mit Auftrag: zaehlt der Aufraeumdienst */
-  } else {
+  } else if (jobId) {
     await abandonJob(jobId, "einlass"); /* zaehlt als Abweisung, nicht als verworfen */
   }
   await belegtesFreigeben({ zaehlerStempel: stempel, imagePath });
@@ -91,6 +95,9 @@ async function abweisen(res, grund, status, rumpf) {
   res.status(status).json(rumpf);
 }
 const grundNachStatus = (status) => (status >= 500 ? "unerwartet" : "ungueltig"); /* 4xx: Eingabe */
+
+/* Die Zufallsnummer des Browsers, nur in ihrem festen Format — sonst null. */
+const gueltigeTraceId = (roh) => (typeof roh === "string" && /^[a-zA-Z0-9_-]{1,50}$/.test(roh) ? roh : null);
 
 async function handleEnqueue(req, res, secrets) {
   /* Die Einlassgrenze wird in der Vorpruefung ermittelt und von der zweiten
@@ -194,18 +201,12 @@ async function handleEnqueue(req, res, secrets) {
 
     /* i18n + Trace-ID. Die Zufallsnummer des Browsers steht in der Antwort-Kopfzeile
        und in den Fehlerzeilen dieses Aufrufs, NICHT im Auftrag (PRIV-2026-10-03-39). */
-    const requestedLang = (jsonBody && jsonBody.lang) || (fields && fields.lang) || "";
-    const lang = resolveLanguage(requestedLang);
-
-    const rawTraceId = (jsonBody && jsonBody.traceId) || (fields && fields.traceId) || "";
-    if (typeof rawTraceId === "string" && /^[a-zA-Z0-9_-]{1,50}$/.test(rawTraceId)) {
-      traceId = rawTraceId;
-    }
+    const lang = resolveLanguage(feldAus(jsonBody, fields, "lang"));
+    traceId = gueltigeTraceId(feldAus(jsonBody, fields, "traceId"));
     if (traceId) res.setHeader("X-Trace-Id", traceId);
 
     /* Honeypot */
-    const honeypot = (jsonBody && jsonBody.website) || (fields && fields.website) || "";
-    if (honeypot) {
+    if (feldAus(jsonBody, fields, "website")) {
       await abweisen(res, "honeypot", 403, { error: "Forbidden" });
       return;
     }
@@ -247,6 +248,9 @@ async function handleEnqueue(req, res, secrets) {
       await abweisen(res, "zuGross", 413, { error: "File too large" });
       return;
     }
+
+    const festeNummer = festeNummerAus(jsonBody, fields); /* VOR Einlassgrenze und Stundenlimit */
+    if (await wiederholungBeantwortet(res, festeNummer, requestId)) return;
 
     /* ── Einlassgrenze, erster Blick ──
        Nur die Grenze holen. Die eigentliche Entscheidung faellt weiter unten,
@@ -361,10 +365,13 @@ async function handleEnqueue(req, res, secrets) {
         resultToken,
         zaehlerStempel: counter.stempel,
         zaehlerNachtrag: counter.nachtragNoetig === true,
+        jobId: festeNummer,
       });
       speichernBegonnen = true;
       await storeImage(file.buffer, file.mimeType, imagePath);
     } catch (err) {
+      const lage = { festeNummer, speichernBegonnen, stempel: counter.stempel, requestId, einlassZuruecknehmen };
+      if (await zweiterVersuchVerloren(res, err, lage)) return; /* dasselbe Foto, schon angelegt */
       /* Der Stunden-Slot ist hier schon gezogen, aber es entsteht nie eine
          Analyse — das Kind sieht "ueberlastet". Ein Speichern, das mit einem
          Fehler endet, kann trotzdem geschrieben haben: deshalb loeschen,
@@ -430,7 +437,7 @@ async function handleEnqueue(req, res, secrets) {
     }
 
     try {
-      await enqueueJob(jobId);
+      await enqueueJob(jobId).then(() => einreichung.alsEingereihtMarkieren(jobId)); /* Vermerk fuer Wiederholungen */
     } catch (err) {
       /* Job ist angelegt, aber Cloud Tasks hat ihn nicht angenommen — sonst
          bliebe er für immer `queued` und der Client pollt ewig. Sauber als
@@ -462,4 +469,8 @@ async function handleEnqueue(req, res, secrets) {
   }
 }
 
-module.exports = { handleEnqueue, detectImageType, _aktuelleEinlassgrenze: aktuelleEinlassgrenze };
+module.exports = {
+  handleEnqueue,
+  detectImageType,
+  _aktuelleEinlassgrenze: aktuelleEinlassgrenze,
+};

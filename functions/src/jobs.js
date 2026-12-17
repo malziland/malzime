@@ -124,10 +124,11 @@ function nachmeldenBeimLoeschen(job) {
  * @param {number} [params.zaehlerStempel]  Marke des Einlasses im Stundenfenster
  * @param {boolean} [params.zaehlerNachtrag] true = der Worker traegt die Marke nach
  */
-async function createJob({ lang, imagePath, exif, resultToken, zaehlerStempel, zaehlerNachtrag }) {
-  const ref = jobsRef().doc();
+async function createJob({ lang, imagePath, exif, resultToken, zaehlerStempel, zaehlerNachtrag, jobId }) {
+  /* Feste Nummer (17.12.2026, einreichung.js): anlegen, nie ueberschreiben (Code 6). */
+  const ref = jobId ? jobsRef().doc(jobId) : jobsRef().doc();
   const now = Date.now();
-  await ref.set({
+  await ref[jobId ? "create" : "set"]({
     status: "queued",
     createdAt: now,
     /* ARCH-2026-08-12-27: Sicherheitsnetz UNTER dem Reaper. Der Reaper räumt
@@ -173,6 +174,14 @@ async function createJob({ lang, imagePath, exif, resultToken, zaehlerStempel, z
      haengen. Das Verhaeltnis stimmt nicht: Ein gebrochener Vertrag kostet
      mehr als er spart, und genau solche Kopplung wollen wir loswerden. */
   return ref.id;
+}
+
+/* Vermerk "steht in Cloud Tasks" fuer Wiederholungen (einreichung.js). Wirft nie. */
+async function alsEingereihtMarkieren(jobId) {
+  const warnen = (err) => ({ warning: "eingereiht-vermerk-fehlgeschlagen", code: err?.code ?? null });
+  await Promise.resolve()
+    .then(() => jobsRef().doc(jobId).update({ eingereihtAm: Date.now() }))
+    .catch((err) => console.log(JSON.stringify(warnen(err))));
 }
 
 /**
@@ -730,6 +739,7 @@ async function deleteJob(jobId) {
 module.exports = {
   platzBestaetigen,
   createJob,
+  alsEingereihtMarkieren,
   getJob,
   claimJob,
   completeJob,

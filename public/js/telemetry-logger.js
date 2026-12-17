@@ -26,6 +26,8 @@ export function logTelemetry(eventType, context = {}) {
     const payload = {
       eventType: typeof eventType === "string" ? eventType : "unknown",
       durationMs: typeof context.durationMs === "number" && isFinite(context.durationMs) ? context.durationMs : 0,
+      /* 17.12.2026: Versuche des Hochladens (1 bis 3) — nie die Zufallszahl dahinter. */
+      versuche: typeof context.versuche === "number" && isFinite(context.versuche) ? context.versuche : null,
       online: typeof navigator !== "undefined" ? navigator.onLine : true,
       hidden: typeof document !== "undefined" ? document.hidden : false,
       url: (typeof location !== "undefined" && location.pathname) || "",

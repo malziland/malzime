@@ -63,6 +63,9 @@ async function rumpfAnnehmen(req, res) {
   return { body };
 }
 
+/* BLEIBT IM CODE — Versuch + 2 Wiederholungen (public/js/einreichen.js) */
+const HOECHSTE_VERSUCHE = 3;
+
 /**
  * Uebernimmt einfache Felder aus dem Rumpf in `ziel` — nur die, die die
  * Annahmestelle nennt.
@@ -89,6 +92,7 @@ function einfacheFelder(body, ziel, { texte, zahlen, wahrheitswerte, kleinsteZah
   for (const key of wahrheitswerte) {
     if (typeof body[key] === "boolean") ziel[key] = body[key];
   }
+  if (!(ziel.versuche >= 1 && ziel.versuche <= HOECHSTE_VERSUCHE)) delete ziel.versuche; /* nur 1 bis 3 (Fund c) */
 }
 
 /**

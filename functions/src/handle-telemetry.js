@@ -33,7 +33,8 @@ const STRING_FIELDS = {
   eventType: 50,
   url: 200,
 };
-const NUMBER_FIELDS = ["durationMs"];
+/* versuche (17.12.2026): wie oft das Hochladen versucht wurde, 1 bis 3. */
+const NUMBER_FIELDS = ["durationMs", "versuche"];
 const BOOLEAN_FIELDS = ["online", "hidden"];
 
 /* Erlaubte Felder im verschachtelten timings-Objekt — Whitelist + Wertgrenzen.

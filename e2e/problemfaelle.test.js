@@ -162,7 +162,17 @@ function upload(page, datei, mimeType) {
    Sprache, Spur-Kennung. Nichts anderes. */
 function pruefeUpload(rohJson, { gpsFragmente, make }) {
   const j = JSON.parse(rohJson);
-  expect(Object.keys(j).sort()).toEqual(["exif", "filename", "imageBase64", "lang", "mimeType", "traceId"]);
+  /* einreichung (17.12.2026): Zufallszahl gegen doppeltes Ankommen beim Neu-Versuch, genannt in der Datenschutzerklaerung. */
+  expect(Object.keys(j).sort()).toEqual([
+    "einreichung",
+    "exif",
+    "filename",
+    "imageBase64",
+    "lang",
+    "mimeType",
+    "traceId",
+  ]);
+  expect(j.einreichung).toMatch(/^[A-Za-z0-9-]{16,64}$/);
   expect(["image/jpeg", "image/png"]).toContain(j.mimeType);
   expect(j.filename).toBe(j.mimeType === "image/png" ? "upload.png" : "upload.jpg");
   const bild = Buffer.from(j.imageBase64, "base64");

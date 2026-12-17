@@ -39,4 +39,17 @@ describe("logTelemetry", () => {
     expect(body).not.toHaveProperty("client");
     expect(JSON.stringify(body)).not.toContain("vorgang-geheim-42");
   });
+
+  /* 17.12.2026: Wie oft das Hochladen versucht wurde, geht mit — als Zahl,
+     ohne die Zufallszahl `einreichung` dahinter. */
+  test("schickt die Zahl der Versuche des Hochladens mit", () => {
+    logTelemetry("analyze-success", { durationMs: 1, versuche: 2, einreichung: "zufall-geheim-0001" });
+    expect(gesendet[0].versuche).toBe(2);
+    expect(JSON.stringify(gesendet[0])).not.toContain("zufall-geheim-0001");
+  });
+
+  test("ohne Versuchszahl bleibt das Feld leer", () => {
+    logTelemetry("analyze-success", { durationMs: 1 });
+    expect(gesendet[0].versuche).toBeNull();
+  });
 });

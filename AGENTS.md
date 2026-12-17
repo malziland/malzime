@@ -11,6 +11,7 @@ public/              Firebase Hosting SPA (Vanilla JS, kein Build-Schritt)
     api.js           Analyse-Ablauf im Browser: Foto einreihen, Ergebnis zeigen, Wiederaufnahme nach Neuladen; entscheidet, wann ein verworfener Auftrag abgemeldet wird (analyzeImage, resumeQueueJob)
     auftrag-abfrage.js  Statusabfrage eines eingereihten Auftrags im 2-Sekunden-Takt (pollJob), zugleich Lebenszeichen an den Server
     auftrag-abmelden.js  Buch darueber, welchen Auftrag der Tab gerade abholt, und Abmelden, wenn er ihn fallen laesst (hoechstens einmal je Auftrag, nur mit Abhol-Ticket)
+    einreichen.js    Foto einreichen: ein an der Verbindung abgerissenes Hochladen bis zu zweimal still neu versuchen (nie eine Antwort des Servers), dieselbe Zufallszahl `einreichung` je Foto, damit der Server es nie doppelt annimmt (reiheEin, einreichenMitWiederholung)
     netz-hilfen.js   Netz- und Warte-Hilfen des Ablaufs: Aufruf mit Zeitgrenze bis zum Ende des Antwort-Rumpfs (fetchWithTimeout), Warten auf den naechsten Takt
     foto-auswahl.js  Was mit einem gewaehlten Foto zuerst geschieht: lesen VOR jedem anderen Zugriff auf die Datei, Vorschau aus den gelesenen Bytes, danach die Lesefehler-Diagnose (lesenUndVorschau)
     foto-vorschau.js  Zwei Handgriffe an der Foto-Vorschau: Ersatzbild, wenn der Browser das Original nicht anzeigen kann; Hinweis „Foto geloescht“
@@ -110,7 +111,8 @@ functions/src/       Firebase Cloud Functions 2nd Gen (Node 24, europe-west1) �
   feature-flags.js   Laufzeit-Feature-Flags aus Firestore (useBeastAdsCall, useGemesseneDauer), 30s-Cache, fail-safe
   lokale-schalter.js  Schalter nur fuer lokale Laeufe (MISTRAL_MOCK, QUEUE_LOCAL, NTFY_STUMM): wirken nie in der Produktion; steht dort einer auf 1, startet index.js nicht
   --- Queue-Architektur (v2.0) — der einzige Pfad seit v2.10 ---
-  handle-enqueue.js  Queue-Annahme: Validierung -> Stundenlimit zaehlen -> Job anlegen -> Bild in Storage -> Platz bestaetigen -> in Cloud Tasks einreihen
+  einreichung.js     Die Zufallszahl `einreichung` eines Uploads: Auftragsnummer daraus ableiten, einen schon angelegten Auftrag desselben Fotos zurueckgeben, den Verlierer zweier gleichzeitiger Versuche zuruecknehmen (von handle-enqueue.js gerufen)
+  handle-enqueue.js  Queue-Annahme: Validierung -> Wiederholung desselben Fotos? (Auftragsnummer aus der Zufallszahl `einreichung`, dann denselben Auftrag zurueck) -> Stundenlimit zaehlen -> Job anlegen -> Bild in Storage -> Platz bestaetigen -> in Cloud Tasks einreihen
   handle-process-job.js  Queue-Worker (nur Cloud Tasks): claimt Job, fuehrt Mistral-Pipeline aus, schreibt Ergebnis
   job-pipelines.js   Der Analyseweg eines Auftrags (runPipeline): KI-Aufruf, Motiv und sichtbarer Text aus den Feldern der Antwort, Tier-Easter-Egg, Beast-Werbung, Kinderschutz
   job-helfer.js      Kleine Entscheidungen im Analyseablauf (Werbe-Schalter, Fehlerarten, Ersatzbeschreibung)
@@ -202,7 +204,7 @@ Einzelbefehle:
   Adresse und fester Kartenausschnitt, `e2e/beispielbild-ohne-ortsabfrage.test.js`).
   Diese Formulierung ist verbindlich (DOC-2026-08-12-05); die frühere Fassung war im
   Netzwerk-Tab widerlegbar und steht auf der Sperrliste in `.pruefungen/aussentext.txt`
-- Server bekommt nur: komprimiertes Bild + Kamera-Metadaten (make, model), die Sprache und eine Zufallsnummer des Durchgangs — OHNE GPS, OHNE dateTimeOriginal
+- Server bekommt nur: komprimiertes Bild + Kamera-Metadaten (make, model), die Sprache, eine Zufallsnummer des Durchgangs und eine zweite gegen doppeltes Ankommen beim Neu-Versuch (nie gespeichert, nie protokolliert; SECURITY-MODEL 17.12.2026) — OHNE GPS, OHNE dateTimeOriginal
 - Keine externen Scripts: Alles self-hosted (Fonts, Leaflet, exifr, libheif). Kein CDN, kein reCAPTCHA, kein Firebase SDK
 - Selbst gehostet heisst selbst gewartet: Dependabot und npm audit sehen `public/lib` nicht. Das
   uebernimmt der Nachtlauf `sicherheit-nachts.yml` (`scripts/pruefe-fremd-meldungen.mjs`); eine

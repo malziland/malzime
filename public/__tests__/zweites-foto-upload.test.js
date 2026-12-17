@@ -201,13 +201,17 @@ describe("Zweites Foto, während das erste hochgeladen oder eingereiht ist", () 
     await laufA;
   });
 
+  /* Seit 17.12.2026 versucht die Seite ein abgerissenes Hochladen bis zu
+     zweimal neu (js/einreichen.js) — sichtbar bleibt der Fehler, wenn auch
+     der dritte Versuch an der Zeitgrenze endet. */
   it("Zeitüberschreitung beim Hochladen bleibt ein sichtbarer Fehler", async () => {
     prepareImage.mockResolvedValueOnce(AUFBEREITET("Rk9UT19B"));
     const laufA = wieHandleNewFile(foto("a"));
     await vi.waitFor(() => expect(uploads.length).toBe(1), { timeout: 8000 });
-    await vi.advanceTimersByTimeAsync(91000);
+    await vi.advanceTimersByTimeAsync(91000 + 2000 + 91000 + 5000 + 91000);
     await laufA;
-    expect(uploads[0].signal.aborted).toBe(true);
+    expect(uploads).toHaveLength(3);
+    expect(uploads.every((u) => u.signal.aborted)).toBe(true);
     expect(elements.status.textContent).toContain("error.networkError");
     expect(state.isAnalyzing).toBe(false);
   });

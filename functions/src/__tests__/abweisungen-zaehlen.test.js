@@ -29,6 +29,7 @@ jest.mock("../jobs", () => ({
   platzBestaetigen: jest.fn(),
   getJob: jest.fn(async (id) => ({ id, status: "queued", createdAt: Date.now() })),
   abandonJob: jest.fn(async () => true),
+  alsEingereihtMarkieren: jest.fn(async () => {}),
   meldeGescheiterteAnalyse: jest.fn(),
 }));
 jest.mock("../feature-flags", () => ({ getFeatureFlags: jest.fn(async () => ({ useGemesseneDauer: false })) }));

@@ -21,6 +21,7 @@ import { PROFIL_FERTIG } from "./beast-lockruf.js";
 import { generateTraceId } from "./client-context.js";
 import { apiUrl } from "./api-basis.js";
 import { sleep, fetchWithTimeout } from "./netz-hilfen.js";
+import { reiheEin } from "./einreichen.js";
 import { pollJob, JOB_STATUS_URL, MAX_POLL_DURATION_MS } from "./auftrag-abfrage.js";
 import { vorschauAusErgebnisFallsNoetig, showPhotoDeletedNotice } from "./foto-vorschau.js";
 import { meldeFotoFehler } from "./foto-fehler.js";
@@ -405,9 +406,11 @@ async function renderQueueResult(data, myId, traceId, timings, prepared, liveErl
     }
     /* Ohne Vorgangskennung und ohne Geraeteangaben (26.09.2026, Begruendung
        in telemetry-logger.js). */
+    const { versuche, ...messung } = timings; /* die Versuchszahl ist kein Messwert */
     logTelemetry("analyze-success", {
       durationMs: timings.totalMs,
-      timings: { ...timings, renderMs: Date.now() - renderStart },
+      versuche,
+      timings: { ...messung, renderMs: Date.now() - renderStart },
       meta: {
         subject: typeof meta.subject === "string" ? meta.subject : undefined,
         mode: typeof meta.mode === "string" ? meta.mode : undefined,
@@ -589,31 +592,27 @@ async function analyzeImageQueued() {
       startGeocoding(prepared.gps.latitude, prepared.gps.longitude);
     }
 
-    /* ── Job einreihen ── */
+    /* ── Job einreihen ── (Abriss: still neu versuchen, nie doppelt — js/einreichen.js) */
     const enqueueStart = Date.now();
     state.currentAbortController = abbruch;
-    const enqueueResp = await fetchWithTimeout(
-      ENQUEUE_URL,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          imageBase64: prepared.imageBase64,
-          exif: prepared.exif,
-          /* BUG-2026-08-19-01: Hier standen feste Werte. Der Canvas liefert
-             nicht immer JPEG (siehe public/js/exif.js) — die feste Behauptung
-             brachte am 19.08. zwei Uploads mit HTTP 400 zu Fall. Gemeldet wird
-             jetzt, was tatsaechlich herauskam. */
-          mimeType: prepared.mimeType || "image/jpeg",
-          filename: prepared.dateiname || "upload.jpg",
-          lang: getLanguage(),
-          traceId,
-        }),
+    const { antwort: enqueueResp, versuche } = await reiheEin({
+      url: ENQUEUE_URL,
+      zeitgrenzeMs: ENQUEUE_TIMEOUT_MS,
+      abbruch,
+      beiWiederholung: () => state.requestId === myId && textSetzen(elements.scanText, t("scan.verbindungWackelt")),
+      rumpf: {
+        imageBase64: prepared.imageBase64,
+        exif: prepared.exif,
+        /* BUG-2026-08-19-01: Hier standen feste Werte. Der Canvas liefert
+           nicht immer JPEG (siehe public/js/exif.js) — gemeldet wird, was
+           tatsaechlich herauskam (am 19.08. zwei Uploads mit HTTP 400). */
+        mimeType: prepared.mimeType || "image/jpeg",
+        filename: prepared.dateiname || "upload.jpg",
+        lang: getLanguage(),
+        traceId,
       },
-      ENQUEUE_TIMEOUT_MS,
-      abbruch
-    );
-    timings.enqueueMs = Date.now() - enqueueStart;
+    });
+    Object.assign(timings, { enqueueMs: Date.now() - enqueueStart, versuche }); /* versuche: 1 bis 3 */
     /* Der Upload ist durch — ab hier gibt es nichts mehr abzubrechen. */
     if (state.currentAbortController === abbruch) state.currentAbortController = null;
     if (state.requestId !== myId) {
@@ -687,6 +686,7 @@ async function analyzeImageQueued() {
         requestId: String(myId),
         traceId,
         httpStatus: enqueueResp.status,
+        versuche,
         wakeLock: wakeLockStatus(),
       });
       return;
@@ -701,6 +701,7 @@ async function analyzeImageQueued() {
         requestId: String(myId),
         traceId,
         httpStatus: enqueueResp.status,
+        versuche,
         durationMs: Date.now() - analyzeStartTime,
       });
       return;
@@ -808,6 +809,7 @@ async function analyzeImageQueued() {
     }
     meldeFotoFehler(err, {
       phase,
+      versuche: timings.versuche /* Abbruch nach dem Hochladen: die Zahl von dort */,
       durationMs: Date.now() - analyzeStartTime,
       requestId: String(myId),
       traceId,

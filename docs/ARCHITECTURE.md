@@ -181,6 +181,7 @@ Für Google Cloud Tasks gibt es keinen Emulator. Im Lokal-Modus (`QUEUE_LOCAL=1`
 | `js/api.js` | Analyse-Ablauf im Browser: Bild einreihen, Ergebnis zustellen, Wiederaufnahme nach Neuladen, verworfenen Auftrag abmelden — mit AbortController + Stale-Guard |
 | `js/auftrag-abfrage.js` | Statusabfrage eines eingereihten Auftrags im 2-Sekunden-Takt (`pollJob`), zugleich Lebenszeichen an den Server |
 | `js/auftrag-abmelden.js` | Buch darüber, welchen Auftrag der Tab gerade abholt, und Abmelden, wenn er ihn fallen lässt (höchstens einmal je Auftrag, nur mit Abhol-Ticket) |
+| `js/einreichen.js` | Foto einreichen: ein an der Verbindung abgerissenes Hochladen bis zu zweimal still neu versuchen (nie eine Antwort des Servers); dieselbe Zufallszahl `einreichung` je Foto, damit der Server es nie doppelt annimmt (`einreichenMitWiederholung`) |
 | `js/netz-hilfen.js` | Netz- und Warte-Hilfen des Ablaufs: Aufruf mit Zeitgrenze bis zum Ende des Antwort-Rumpfs (`fetchWithTimeout`), Warten auf den nächsten Takt |
 | `js/foto-auswahl.js` | Was mit einem gewählten Foto zuerst geschieht: lesen, bevor die Seite Größe, Zeit oder Vorschau der Datei anfasst; Vorschau aus den gelesenen Bytes (`lesenUndVorschau`) |
 | `js/foto-helfer.js` | Ausweichweg für Fotos, die Chrome auf Android nicht lesen lässt: meldet die Hilfsdatei `foto-helfer-sw.js` an und gleich wieder ab und holt das Foto über sie — nur wenn sie die Seite steuert, das Foto verlässt das Gerät nie |
@@ -221,6 +222,7 @@ Für Google Cloud Tasks gibt es keinen Emulator. Im Lokal-Modus (`QUEUE_LOCAL=1`
 | `handle-admin.js` | Admin-Endpunkte: Boost und Reset per Bearer-Secret oder per Knopf aus der Benachrichtigung (HMAC-Link → Bestätigungsseite → POST mit Einmal-Nonce); Maintenance nur per Bearer-Secret |
 | `handle-errors.js` | Anonymes Client-Error-Logging (whitelist-validiert, längenbegrenzt; severity ERROR → Log-Bucket `client-diagnostics`) |
 | `handle-telemetry.js` | Anonyme Success-/Performance-Telemetrie (Gegenstück zu `handle-errors.js`, severity INFO, eigener Endpoint; verwirft Geräteangaben und Vorgangsnummer) |
+| `einreichung.js` | Dasselbe Foto bei einem Neu-Versuch nur einmal: Auftragsnummer aus der Zufallszahl `einreichung`, vorhandenen Auftrag zurückgeben, Verlierer zweier gleichzeitiger Versuche zurücknehmen |
 | `handle-enqueue.js` | Queue-Annahme: prüfen, Stundenlimit zählen, Job anlegen, Bild in den Bucket, Platz bestätigen, Task einreihen |
 | `handle-process-job.js` | Queue-Worker: claimt den Job, ruft die Mistral-Pipeline, schreibt das Ergebnis |
 | `handle-job-status.js` | Queue: Status-Polling für den Client + Liveness-Herzschlag (`GET`); Abmelden eines noch wartenden Auftrags, nur mit Abhol-Ticket (`DELETE`) |
@@ -352,7 +354,7 @@ Scheitern alle 4 Stufen, liefert `json-repair.js` `null`. Ein zweites Modell als
   malziME (Formulierung nach DOC-2026-08-12-05: die alte Fassung war im Netzwerk-Tab
   widerlegbar). Bei den Demo-Fotos fragt der Browser nichts nach aussen: Adresse und
   Kartenausschnitt ihrer erfundenen Orte liegen in der Seite
-- Server bekommt nur: komprimiertes Bild + Kamera-make/model, die Sprache und eine Zufallsnummer des Durchgangs (KEIN GPS, KEIN dateTimeOriginal)
+- Server bekommt nur: komprimiertes Bild + Kamera-make/model, die Sprache, eine Zufallsnummer des Durchgangs und eine zweite gegen doppeltes Ankommen beim Neu-Versuch (KEIN GPS, KEIN dateTimeOriginal)
 - Keine externen Scripts: alles self-hosted (Fonts, Leaflet, exifr, libheif)
 - CSP nur self + OpenStreetMap Tiles + Nominatim + die Cloud-Run-Adressen der eigenen Schnittstellen (`europe-west1`)
 - Foto und Analysedaten gehen direkt an den EU-Server, nicht über das Auslieferungsnetz von Firebase Hosting (seit 09.09.2026)

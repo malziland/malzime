@@ -153,6 +153,10 @@ describe("Nachricht", () => {
     });
     for (let i = 0; i < 5; i++) await wache.pruefeGuthaben({ melder, jetzt: T + i * MIN });
     expect(melder).toHaveBeenCalledTimes(1);
+    /* Haelt die Stoerung an: alle fuenf Minuten, ab der fuenften mit Fehlerzeile. */
+    for (let i = 5; i < 21; i++) await wache.pruefeGuthaben({ melder, jetzt: T + i * MIN });
+    expect(melder).toHaveBeenCalledTimes(5);
+    expect(fehler).toHaveBeenCalledTimes(1);
   });
 
   test("haengende Datenbank: beide Haelften geben nach fuenf Sekunden auf", async () => {

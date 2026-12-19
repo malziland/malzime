@@ -140,10 +140,10 @@ async function pruefeGuthaben({ melder = null, jetzt = Date.now() } = {}) {
   try {
     const ref = datenbank().doc(DOKUMENT);
     const { status: lage, code } = await mitZeitgrenze(reservieren(ref, jetzt));
-    if (lage !== "faellig") {
-      fehlerInFolge = 0;
-      return { status: lage };
-    }
+    /* "reserviert" ist kein Erfolg: Scheitert nur die Marke nach dem Versand,
+       soll die Zaehlung ueber die Wartezeit hinweg bis zur Fehlerzeile kommen. */
+    if (lage === "im-rahmen") fehlerInFolge = 0;
+    if (lage !== "faellig") return { status: lage };
     const zugestellt = melder
       ? await Promise.resolve(melder(baueMeldung(code))).then(
           (r) => r === true,

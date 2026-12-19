@@ -2334,11 +2334,12 @@ verarbeitet, keinen Zugang zu ntfy. Häufigkeit und Zustellung:
 
 **Getragene Folge.** Die Nachricht kommt erst, wenn die erste Analyse scheitert;
 den Kontostand fragt malziME nicht ab. Lässt sich nach gelungenem Versand die
-Marke nicht schreiben, kommt dieselbe Nachricht nach fünf Minuten noch einmal.
+Marke nicht schreiben, kommt dieselbe Nachricht alle fünf Minuten, bis es gelingt,
+und ab dem fünften Mal eine Fehlerzeile.
 Lässt sich schon die Reservierung nicht schreiben, kommt keine Nachricht, sondern
 nach fünf Läufen eine Fehlerzeile (Alarm „Function Errors“). Hängt die Datenbank,
-wartet eine abgelehnte Analyse höchstens fünf Sekunden länger auf ihre
-Fehlermeldung.
+wartet eine Analyse je abgelehntem Schritt (Analyse samt Nachfrage, Werbung)
+höchstens fünf Sekunden länger, zusammen also höchstens zehn.
 
 **Rückweg.** Nur mit Deploy. Das Dokument `stats/guthaben-wache` kann liegen
 bleiben; es enthält keine Personendaten.

@@ -4,6 +4,15 @@ Alle relevanten Aenderungen an malziME werden hier dokumentiert.
 
 Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [Unveröffentlicht]
+
+### Hinzugefügt
+
+- **Push, wenn Mistral wegen der Abrechnung ablehnt**, etwa weil das Guthaben leer ist
+  (ab 04.01.2027 rechnet Mistral über Vorauszahlung ab). Die Nachricht nennt die Ursache
+  und den Ort zum Beheben, kommt innerhalb von rund einer Minute und wiederholt sich
+  frühestens nach 60 Minuten, solange Analysen daran scheitern.
+
 ## [5.8.0] — 2026-12-19
 
 ### Sicherheit

@@ -170,6 +170,9 @@ exports.jobStatus = onRequest(
   ohneZwischenspeicher(handleJobStatus)
 );
 
+const pushMitTitel = (titel) => (text) =>
+  sendeNtfy({ ntfyUrl: ntfyUrl.value(), ntfyTopic: ntfyTopic.value(), text, titel });
+
 /* reapJobs — geplanter Lauf (jede Minute): markiert wartende Jobs, deren
    Client nicht mehr pollt, als `abandoned`, gibt ihren Warteschlangen-Platz
    frei und loescht ihr Bild. Siehe handle-reap.js. Laeuft auch, wenn die
@@ -181,20 +184,14 @@ exports.reapJobs = onSchedule(
     memory: "256MiB",
     timeoutSeconds: 120,
     /* Seit 16.10.2026 fuer die Wartezeit-Wache (wartezeit-wache.js), seit
-       21.10.2026 auch fuer die Werbe-Wache (werbe-wache.js). */
+       21.10.2026 auch fuer die Werbe-Wache, seit 19.12.2026 fuer die Guthaben-Wache. */
     secrets: [ntfyUrl, ntfyTopic],
   },
   () =>
     reapJobs({
-      melder: (text) =>
-        sendeNtfy({ ntfyUrl: ntfyUrl.value(), ntfyTopic: ntfyTopic.value(), text, titel: "malziME: lange Wartezeit" }),
-      werbeMelder: (text) =>
-        sendeNtfy({
-          ntfyUrl: ntfyUrl.value(),
-          ntfyTopic: ntfyTopic.value(),
-          text,
-          titel: "malziME: Beast-Werbung faellt aus",
-        }),
+      melder: pushMitTitel("malziME: lange Wartezeit"),
+      werbeMelder: pushMitTitel("malziME: Beast-Werbung faellt aus"),
+      guthabenMelder: pushMitTitel("malziME: Mistral-Guthaben pruefen"),
     })
 );
 

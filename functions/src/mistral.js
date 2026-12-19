@@ -610,7 +610,7 @@ async function generateBeastAds(boostProfile, standardAds, lang, messung = null,
        die Werbe-Wache. Vorgabe Christoph 21.10.2026; Abwaegung:
        docs/SECURITY-MODEL.md, "Kurze Aussetzer beim Werbe-Aufruf". */
     const aussetzer = istKurzerAussetzer(err);
-    if (messung) messung.werbeAufruf = aussetzer ? "aussetzer" : "fehler";
+    if (messung) Object.assign(messung, { werbeAufruf: aussetzer ? "aussetzer" : "fehler", werbeFehler: err });
     (aussetzer ? console.warn : console.error)(
       JSON.stringify({
         severity: aussetzer ? "WARNING" : "ERROR",

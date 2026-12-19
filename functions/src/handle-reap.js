@@ -24,11 +24,10 @@
  *     wird endgültig gelöscht (Datensparsamkeit: das fertige Profil im Feld
  *     `result` soll nicht unbegrenzt liegen bleiben).
  *
- * Vor dem Loeschen in (2c)/(3) zaehlen die Werbe-Wache (werbe-wache.js) und
- * statistik.js, am Ende schaut die Wartezeit-Wache (wartezeit-wache.js).
+ * Vor dem Loeschen in (2c)/(3) zaehlen Werbe-Wache und statistik.js, am Ende
+ * schauen Wartezeit- und Guthaben-Wache (je eine Datei *-wache.js).
  * Bei (1) und (2) wird das zwischengespeicherte Bild mitgelöscht (die GCS-
  * Lifecycle-Regel bleibt nur das Sicherheitsnetz).
- *
  */
 
 const {
@@ -49,6 +48,7 @@ const { belegtesFreigeben } = require("./ruecknahme");
 const { zaehleVorDemLoeschen } = require("./statistik");
 const { pruefeWartezeit } = require("./wartezeit-wache");
 const { pruefeWerbung } = require("./werbe-wache");
+const { pruefeGuthaben } = require("./guthaben-wache");
 
 /* Obergrenze der Jobs, die ein einzelner Lauf je Sorte abräumt — verhindert,
    dass ein extremer Rückstau einen Lauf überlange macht. Der nächste Lauf
@@ -114,8 +114,8 @@ async function sicherFinden(name, fn, lauf) {
   }
 }
 
-/* melder, werbeMelder: Versandwege der zwei Wachen (index.js: ntfy); ohne sie nur Protokoll. */
-async function reapJobs({ melder = null, werbeMelder = null } = {}) {
+/* Die drei Melder: Versandwege der Wachen (index.js: ntfy); ohne sie nur Protokoll. */
+async function reapJobs({ melder = null, werbeMelder = null, guthabenMelder = null } = {}) {
   const lauf = { ohneBetriebswerte: false };
   /* (1) Verlassene wartende Jobs → abandoned. */
   const abandoned = await sicherFinden("abandoned", () => findAbandonedJobs(), lauf);
@@ -289,9 +289,9 @@ async function reapJobs({ melder = null, werbeMelder = null } = {}) {
      Schwelle 9 Tage: ein ausgefallener Montag allein loest noch nichts aus. */
   await pruefeErinnerungsLebenszeichen(LAEUFE_BIS_ALARM);
 
-  /* Wartezeit-Wache: hier, weil dieser Lauf jede Minute kommt, auch wenn die
-     Schlange steht (wartezeit-wache.js). Wirft nie. */
+  /* Beide Wachen hier, weil dieser Lauf jede Minute kommt. Werfen nie. */
   await pruefeWartezeit({ melder });
+  await pruefeGuthaben({ melder: guthabenMelder });
 
   /* BUG-2026-10-03-32: Ist der Einstellungssatz gerade nicht lesbar, liefert
      betriebsprofil.js den zuletzt gueltig gelesenen weiter — die Abfragen oben

@@ -903,6 +903,22 @@ Kann die Wache fünf Läufe in Folge nicht messen, schreibt sie eine Fehlerzeile
 Indizes der Sammlung `jobs` prüfen. Für „nicht abgeholt“ gibt es bewusst keine
 Nachricht: Am Ende eines Workshops legen Kinder die Handys weg.
 
+### Nachricht „Mistral-Guthaben pruefen“ (seit 19.12.2026)
+
+Eilig: Es geht keine Analyse mehr durch. Mistral lehnt wegen der Abrechnung ab;
+die Nachricht nennt die Ursache.
+
+Was tun: <https://admin.mistral.ai>, Bereich Billing. Guthaben leer: aufladen.
+Ausgabengrenze: erhöhen oder das Monatsende abwarten. Zahlung gescheitert:
+Zahlungsmittel prüfen, offene Rechnung zahlen. Konto angehalten oder inaktiv:
+Mistral-Support. Danach laufen neue Analysen von selbst wieder; eine Auslieferung
+ist nicht nötig. Dauert es länger, den Wartungsmodus einschalten
+(`scripts/wartungsmodus.sh`), damit niemand vergeblich ein Foto hochlädt.
+
+    gcloud logging read 'jsonPayload.step="guthaben-wache"' \
+      --project=malzime --bucket=betrieb-eu --location=europe-west1 --view=_AllLogs --freshness=1d \
+      --format='value(timestamp,jsonPayload.status,jsonPayload.code,jsonPayload.error)'
+
 ### Nachricht „Beast-Werbung fällt aus“ (seit 21.10.2026)
 
 Der zweite, kleine Aufruf einer Analyse (Beast-Werbung) hat länger als 30

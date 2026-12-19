@@ -30,6 +30,7 @@ const { setLiveText } = require("./jobs");
 const { geltendeWerte } = require("./betriebsprofil");
 const { loadImage } = require("./queue-storage");
 const { istUeberlast } = require("./ueberlast");
+const { vermerkeAblehnung } = require("./guthaben-wache");
 
 /* Die kleinen Entscheidungen — ausgelagert, damit sie einzeln pruefbar sind. */
 const {
@@ -147,6 +148,8 @@ async function runPipeline(job) {
     if (err && err.code === "config_missing") configMissing = true;
     if (istUeberlast(err)) quotaError = true;
     else pipelineError = true;
+    /* Guthaben leer (402)? Dann Push ueber den Aufraeumdienst. Wirft nie. */
+    await vermerkeAblehnung(err);
   }
   kiMs += Date.now() - kiStart;
 
@@ -201,6 +204,8 @@ async function runPipeline(job) {
           alterUnlesbar: profiles.alterUnlesbar === true,
         });
         if (neueAds) profiles.boost.ad_targeting = neueAds;
+        /* Geht das Guthaben genau hier aus, scheitert nur die Werbung. */
+        await vermerkeAblehnung(messung.werbeFehler);
       } catch (err) {
         /* Nie die Analyse daran scheitern lassen — die Liste aus dem
            Hauptaufruf bleibt als Rueckfall stehen. */

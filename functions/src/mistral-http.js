@@ -350,6 +350,10 @@ async function callMistralRawUnthrottled({
       clearTimeout(timeoutId);
       const e = new Error(`Mistral HTTP ${res.status}: ${bodyText.slice(0, 200).replace(/\s+/g, " ")}`);
       e.status = res.status;
+      /* Grund einer Ablehnung wegen der Abrechnung (guthaben-wache.js): aus dem ganzen
+         Rumpf, die Meldung oben ist gekuerzt. Nur vier Ziffern. */
+      if (res.status === 402 || res.status === 403)
+        e.abrechnungsCode = /"code"\s*:\s*"?(\d{4})(?!\d)/.exec(bodyText)?.[1] || null;
       throw e;
     }
 

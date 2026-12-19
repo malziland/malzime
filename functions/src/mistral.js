@@ -786,7 +786,7 @@ async function callSingleLarge(messages, remainingBudget, attemptLabel, aufruf, 
        scheiterte). Diese Warnung sagt, WARUM; ein Tierfoto, das trotzdem
        sein Profil bekommt, loest so keinen Fehlalarm mehr aus. */
     /* Erster Abriss: Warnung, es folgt ein Neuversuch (runSingleLargeCall). */
-    if (dauer) textmengeZaehlen(dauer, { wiederholungen: err && err.wiederholungen });
+    if (dauer) textmengeZaehlen(Object.assign(dauer, { kiFehler: err }), { wiederholungen: err && err.wiederholungen });
     if (
       attemptLabel === "first" &&
       neuversuchNachZeitgrenze(err, modellEinstellungen(modellDer(dauer)), remainingBudget)

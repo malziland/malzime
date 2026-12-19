@@ -2318,3 +2318,30 @@ Wiederholungen zählen gegen die Adress-Grenze des Einlasses wie jeder Upload.
 `jsonPayload.status=~"^wiederholung-"` im Speicher `betrieb-eu`), Warnzeilen
 `eingereiht-vermerk-fehlgeschlagen`, oder Abweisungen `adresslimit` in Klassen,
 die mit den Wiederholungen zusammenfallen.
+
+## Push bei Ablehnung wegen der Abrechnung: Guthaben-Wache (19.12.2026)
+
+**Anlass.** Ab 04.01.2027 rechnet Mistral über Vorauszahlung ab. Ist das Guthaben
+leer, scheitert jede Analyse mit HTTP 402, bis jemand auflädt. „Analyse
+gescheitert“ meldet sich dann, nennt aber die Ursache nicht.
+
+**Entscheidung** (Christoph, 19.12.2026). `guthaben-wache.js` meldet jede Antwort
+402 und jede Antwort 403 mit einem Code ab 2300. Der Arbeiter vermerkt Zeitpunkt
+und vierstelligen Code in `stats/guthaben-wache`, nie den Text der Antwort und
+keine Kennung; der Aufräumdienst sendet. So bekommt der Arbeiter, der Fotos
+verarbeitet, keinen Zugang zu ntfy. Häufigkeit und Zustellung:
+`docs/ERROR-ALERTING.md`, „Push „Mistral-Guthaben pruefen““.
+
+**Getragene Folge.** Die Nachricht kommt erst, wenn die erste Analyse scheitert;
+den Kontostand fragt malziME nicht ab. Lässt sich nach gelungenem Versand die
+Marke nicht schreiben, kommt dieselbe Nachricht nach fünf Minuten noch einmal.
+Lässt sich schon die Reservierung nicht schreiben, kommt keine Nachricht, sondern
+nach fünf Läufen eine Fehlerzeile (Alarm „Function Errors“). Hängt die Datenbank,
+wartet eine abgelehnte Analyse höchstens fünf Sekunden länger auf ihre
+Fehlermeldung.
+
+**Rückweg.** Nur mit Deploy. Das Dokument `stats/guthaben-wache` kann liegen
+bleiben; es enthält keine Personendaten.
+
+**Neubewertung**, wenn Mistral Codes oder Abrechnung ändert oder einen Weg
+anbietet, den Kontostand abzufragen.

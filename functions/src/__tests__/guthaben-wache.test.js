@@ -125,12 +125,58 @@ describe("Nachricht", () => {
     expect((await wache.pruefeGuthaben({ melder, jetzt: T + 90 * MIN })).status).toBe("gemeldet");
   });
 
+  test("nicht zugestellt: neuer Versuch nach der Reservierung, nicht jede Minute", async () => {
+    const taub = jest.fn(async () => false);
+    await wache.vermerkeAblehnung(LEER, T);
+    const lauf = async (minute) => (await wache.pruefeGuthaben({ melder: taub, jetzt: T + minute * MIN })).status;
+    expect(await lauf(0)).toBe("nicht-zugestellt");
+    expect(await lauf(1)).toBe("reserviert");
+    expect(await lauf(4)).toBe("reserviert");
+    expect(await lauf(5)).toBe("nicht-zugestellt");
+    expect(taub).toHaveBeenCalledTimes(2);
+  });
+
+  test("Reservierung scheitert: keine Flut von Nachrichten, sondern eine Fehlerzeile nach fuenf Laeufen", async () => {
+    await wache.vermerkeAblehnung(LEER, T);
+    speicher.vor(({ art }) => {
+      if (art === "transaktion") throw new Error("schreiben gestoert");
+    });
+    for (let i = 0; i < 5; i++) await wache.pruefeGuthaben({ melder, jetzt: T + i * MIN });
+    expect(melder).not.toHaveBeenCalled();
+    expect(fehler).toHaveBeenCalledTimes(1);
+  });
+
+  test("nur die Marke nach dem Versand scheitert: naechste Nachricht erst nach der Reservierung", async () => {
+    await wache.vermerkeAblehnung(LEER, T);
+    speicher.vor(({ art, daten }) => {
+      if (art === "set" && daten && "letzteMeldung" in daten) throw new Error("schreiben gestoert");
+    });
+    for (let i = 0; i < 5; i++) await wache.pruefeGuthaben({ melder, jetzt: T + i * MIN });
+    expect(melder).toHaveBeenCalledTimes(1);
+  });
+
+  test("haengende Datenbank: beide Haelften geben nach fuenf Sekunden auf", async () => {
+    jest.useFakeTimers();
+    try {
+      speicher.vor(() => new Promise(() => {}));
+      const vermerk = wache.vermerkeAblehnung(LEER, T);
+      const durchgang = wache.pruefeGuthaben({ melder, jetzt: T });
+      await jest.advanceTimersByTimeAsync(5000);
+      expect(await vermerk).toBe(false);
+      expect((await durchgang).status).toBe("nicht-messbar");
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   test.each([
     ["2300", "Ausgabengrenze"],
     ["2302", "Zahlung"],
     ["2303", "enthaltene Nutzung"],
     ["2308", "Guthaben"],
+    ["2305", "inaktiv"],
     ["2307", "angehalten"],
+    ["2314", "Tarif"],
     ["2311", "Ausgabengrenze"],
     ["2399", "Code 2399"],
     [null, "Code unbekannt"],
@@ -197,5 +243,81 @@ describe("von der Analyse bis zur Nachricht", () => {
     expect(ergebnis.success).toBe(true);
     expect(ergebnis.kennzahlen).not.toHaveProperty("werbeFehler");
     expect(wacheStatus).toBe(erwartet);
+  });
+
+  /* Mit dem echten mistral.js: Nur hier zeigt sich, dass der Fehler aus der
+     Netzschicht unveraendert bis zur Wache kommt. `antworten` sind die
+     Antworten der KI der Reihe nach; die letzte gilt weiter. */
+  async function laufEcht(...antworten) {
+    jest.resetModules();
+    jest.doMock("../queue-storage", () => ({
+      loadImage: async () => ({ buffer: Buffer.from("x"), mimeType: "image/jpeg" }),
+    }));
+    const mistral = require("../mistral");
+    const drossel = require("../throttle");
+    drossel._setRateIntervalMs(0);
+    drossel._resetRateBucket();
+    const vorher = process.env.MISTRAL_API_KEY;
+    process.env.MISTRAL_API_KEY = "test";
+    let n = 0;
+    mistral.setFetchForTest(async () => {
+      const inhalt = antworten[Math.min(n++, antworten.length - 1)];
+      if (inhalt === "leer") return { ok: false, status: 402, text: async () => '{"code":"2308"}' };
+      const text = JSON.stringify(inhalt);
+      const zeile = { choices: [{ delta: { content: text }, finish_reason: "stop" }], usage: {} };
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ choices: [{ message: { content: text }, finish_reason: "stop" }], usage: {} }),
+        body: new globalThis.Response(`data: ${JSON.stringify(zeile)}\n\ndata: [DONE]\n\n`).body,
+      };
+    });
+    try {
+      const { runPipeline } = require("../job-pipelines");
+      const frisch = require("../guthaben-wache");
+      const ergebnis = await runPipeline({ id: "j", imagePath: "queue-uploads/x.jpg", lang: "de", exif: {} });
+      return { ergebnis, aufrufe: n, wacheStatus: (await frisch.pruefeGuthaben({ melder })).status };
+    } finally {
+      if (vorher === undefined) delete process.env.MISTRAL_API_KEY;
+      else process.env.MISTRAL_API_KEY = vorher;
+      mistral.setFetchForTest(null);
+    }
+  }
+  const { REQUIRED_CARDS } = require("../mistral-antwort");
+  const modus = () => ({
+    profileText: "Du wirkst ruhig.",
+    categories: Object.fromEntries(REQUIRED_CARDS.map((k) => [k, { label: k, value: `Karte ${k}`, confidence: 0.8 }])),
+  });
+  const volleAntwort = () => ({
+    hard_facts: { alter_geschlecht: "weiblich, ~40 Jahre alt (Spanne 38-45)" },
+    ad_targeting: ["Lego"],
+    manipulation_triggers: ["x"],
+    standard: modus(),
+    beast: modus(),
+  });
+  const ohneBeast = () => ({ ...volleAntwort(), beast: undefined });
+
+  test("echter Weg: der Analyse-Aufruf scheitert mit 402", async () => {
+    const r = await laufEcht("leer");
+    expect(r.ergebnis.success).toBe(false);
+    expect(r.wacheStatus).toBe("gemeldet");
+  });
+
+  test("echter Weg: nur die Werbung scheitert mit 402", async () => {
+    const r = await laufEcht(volleAntwort(), "leer");
+    expect(r).toMatchObject({ aufrufe: 2, wacheStatus: "gemeldet" });
+    expect(r.ergebnis.success).toBe(true);
+  });
+
+  test("echter Weg: die Nachfrage nach fehlenden Karten scheitert mit 402, die Werbung nicht", async () => {
+    const r = await laufEcht(ohneBeast(), "leer", { ad_targeting: ["A", "B"] });
+    expect(r.ergebnis.success).toBe(true);
+    expect(r.aufrufe).toBeGreaterThanOrEqual(2);
+    expect(r.wacheStatus).toBe("gemeldet");
+  });
+
+  test("echter Weg: gelingt alles, meldet niemand", async () => {
+    const r = await laufEcht(volleAntwort(), { ad_targeting: ["A", "B"] });
+    expect(r).toMatchObject({ aufrufe: 2, wacheStatus: "im-rahmen" });
   });
 });

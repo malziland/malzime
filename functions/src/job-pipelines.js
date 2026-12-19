@@ -148,9 +148,11 @@ async function runPipeline(job) {
     if (err && err.code === "config_missing") configMissing = true;
     if (istUeberlast(err)) quotaError = true;
     else pipelineError = true;
-    /* Guthaben leer (402)? Dann Push ueber den Aufraeumdienst. Wirft nie. */
-    await vermerkeAblehnung(err);
+    messung.kiFehler = err;
   }
+  /* Guthaben leer (402)? Dann Push ueber den Aufraeumdienst. Auch, wenn nur die
+     Nachfrage nach fehlenden Karten daran scheiterte. Wirft nie. */
+  await vermerkeAblehnung(messung.kiFehler);
   kiMs += Date.now() - kiStart;
 
   /* Der Analyse-Aufruf liefert subject + visible_text als Felder im JSON. Beide

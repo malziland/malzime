@@ -917,7 +917,7 @@ ist nicht nötig. Dauert es länger, den Wartungsmodus einschalten
 
     gcloud logging read 'jsonPayload.step="guthaben-wache"' \
       --project=malzime --bucket=betrieb-eu --location=europe-west1 --view=_AllLogs --freshness=1d \
-      --format='value(timestamp,jsonPayload.status,jsonPayload.code,jsonPayload.error)'
+      --format='value(timestamp,jsonPayload.status,jsonPayload.code,jsonPayload.error,jsonPayload.warning)'
 
 ### Nachricht „Beast-Werbung fällt aus“ (seit 21.10.2026)
 

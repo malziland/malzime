@@ -490,8 +490,9 @@ gescheitert“ kommt daneben weiterhin, nennt aber die Ursache nicht.
 - **Woher:** Der Arbeiter vermerkt Zeitpunkt und Code in `stats/guthaben-wache`,
   der Aufräumdienst (`reapJobs`, jede Minute) liest und sendet. Kein Inhalt,
   keine Kennung.
-- **Zustellung — lieber doppelt als keine:** Als gemeldet gilt es erst, wenn der
-  Versand Erfolg meldet; sonst versucht es der nächste Lauf wieder.
+- **Zustellung — lieber doppelt als keine:** Vor dem Versand reserviert die Wache
+  die Nachricht für fünf Minuten; als gemeldet gilt sie erst, wenn der Versand
+  Erfolg meldet. Sonst versucht es nach Ablauf der Reservierung der nächste Lauf.
 - **Wenn die Wache selbst ausfällt:** Lässt sich die Ablehnung nicht vermerken,
   steht die Fehlerzeile `guthaben-wache-nicht-vermerkt` im Protokoll; fünf Läufe
   ohne Messung in Folge ergeben `guthaben-wache-nicht-messbar`.

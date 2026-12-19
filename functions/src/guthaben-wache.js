@@ -20,9 +20,13 @@
  *
  * WIE OFT: sofort bei der ersten Ablehnung; erneut erst bei einer Ablehnung,
  * die mindestens 60 Minuten nach der letzten Nachricht kam. Nach dem Aufladen
- * gibt es keine neue Ablehnung, also auch keine Nachricht mehr. Geht der Push
- * nicht hinaus, bleibt die Marke stehen, und der naechste Lauf versucht es
- * wieder: lieber doppelt als keine.
+ * gibt es keine neue Ablehnung, also auch keine Nachricht mehr.
+ *
+ * ZUSTELLUNG, wie bei der Werbe-Wache: Vor dem Versand wird die Nachricht fuer
+ * fuenf Minuten reserviert, als gemeldet gilt sie erst nach bestaetigtem
+ * Versand. Laesst sich die Reservierung nicht schreiben, geht nichts hinaus
+ * und der Lauf zaehlt als ohne Messung — sonst kaeme bei gestoerter Datenbank
+ * jede Minute dieselbe Nachricht (Abnahme 19.12.2026).
  */
 
 const { datenbank } = require("./db");
@@ -33,6 +37,8 @@ const DOKUMENT = "stats/guthaben-wache";
    RUHE_MS der Wartezeit-Wache): so lange nach einer Nachricht zaehlt eine
    weitere Ablehnung als derselbe Ausfall. Genau 60 Minuten meldet wieder. */
 const RUHE_MS = 60 * 60 * 1000;
+/* BLEIBT IM CODE — so lange haelt eine Reservierung, wie bei der Werbe-Wache. */
+const RESERVIERUNG_MS = 5 * 60 * 1000;
 /* BLEIBT IM CODE — Schutzgrenze: Haengt die Datenbank, wartet weder das Kind
    noch das Loeschen laenger auf diese Wache. */
 const WARTEN_MS = 5000;
@@ -45,7 +51,7 @@ const URSACHEN = {
   2302: "Eine Zahlung an Mistral ist gescheitert.",
   2303: "Die enthaltene Nutzung bei Mistral ist aufgebraucht.",
   2305: "Das Konto bei Mistral ist inaktiv.",
-  2306: "Das Konto bei Mistral hat keinen gueltigen Tarif.",
+  2306: "Der Zugang bei Mistral ist nicht freigeschaltet oder ohne Tarif.",
   2307: "Mistral hat das Konto wegen der Abrechnung angehalten.",
   2308: "Das Guthaben bei Mistral ist leer.",
   2309: "Eine Ausgabengrenze bei Mistral ist erreicht.",
@@ -53,6 +59,7 @@ const URSACHEN = {
   2311: "Eine Ausgabengrenze bei Mistral ist erreicht.",
   2312: "Eine Ausgabengrenze bei Mistral ist erreicht.",
   2313: "Eine Ausgabengrenze bei Mistral ist erreicht.",
+  2314: "Der Tarif bei Mistral enthaelt keine Schnittstellen-Nutzung.",
 };
 
 let fehlerInFolge = 0;
@@ -111,6 +118,19 @@ function baueMeldung(code) {
   );
 }
 
+/* Reserviert die Nachricht, falls eine faellig ist — in einer Transaktion,
+   damit zwei Laeufe nicht zugleich senden. Rueckgabe: { status, code }. */
+function reservieren(ref, jetzt) {
+  return datenbank().runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    const { letzteAblehnung, letzteMeldung, reserviertBis, code = null } = (snap.exists && snap.data()) || {};
+    if (!meldepflichtig(letzteAblehnung, letzteMeldung)) return { status: "im-rahmen" };
+    if (typeof reserviertBis === "number" && jetzt < reserviertBis) return { status: "reserviert" };
+    tx.set(ref, { reserviertBis: jetzt + RESERVIERUNG_MS }, { merge: true });
+    return { status: "faellig", code };
+  });
+}
+
 /**
  * Ein Durchgang der Wache. Wirft nie.
  * @param {{melder?: (text: string) => Promise<unknown>, jetzt?: number}} [opts]
@@ -119,11 +139,11 @@ function baueMeldung(code) {
 async function pruefeGuthaben({ melder = null, jetzt = Date.now() } = {}) {
   try {
     const ref = datenbank().doc(DOKUMENT);
-    const snap = await mitZeitgrenze(ref.get());
-    fehlerInFolge = 0;
-    const { letzteAblehnung, letzteMeldung, code } = (snap.exists && snap.data()) || {};
-    if (!meldepflichtig(letzteAblehnung, letzteMeldung)) return { status: "im-rahmen" };
-
+    const { status: lage, code } = await mitZeitgrenze(reservieren(ref, jetzt));
+    if (lage !== "faellig") {
+      fehlerInFolge = 0;
+      return { status: lage };
+    }
     const zugestellt = melder
       ? await Promise.resolve(melder(baueMeldung(code))).then(
           (r) => r === true,
@@ -131,8 +151,9 @@ async function pruefeGuthaben({ melder = null, jetzt = Date.now() } = {}) {
         )
       : false;
     const status = zugestellt ? "gemeldet" : "nicht-zugestellt";
-    console.warn(JSON.stringify({ severity: "WARNING", step: "guthaben-wache", status, code: code || null }));
+    console.warn(JSON.stringify({ severity: "WARNING", step: "guthaben-wache", status, code }));
     if (zugestellt) await mitZeitgrenze(ref.set({ letzteMeldung: jetzt }, { merge: true }));
+    fehlerInFolge = 0;
     return { status };
   } catch (err) {
     fehlerInFolge += 1;

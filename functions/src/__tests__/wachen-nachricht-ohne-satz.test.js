@@ -26,6 +26,8 @@ jest.mock("../cloud-tasks", () => ({
   warteschlangeNachziehen: jest.fn(async () => ({ ok: true, geaendert: false, parallel: 7, rate: 0.5 })),
 }));
 
+jest.mock("../handle-reap", () => ({ reapJobs: jest.fn(async () => {}) }));
+
 const { SATZ } = require("../test-satz");
 const betriebsprofil = require("../betriebsprofil");
 const { sendeNtfy } = require("../notify");
@@ -96,4 +98,17 @@ describe("mit gueltigem Einstellungssatz", () => {
 
     expect(texte().filter((text) => text.includes("Einstellungssatz"))).toEqual([]);
   });
+});
+
+/* Die drei Wachen des Aufraeumdienstes: jede mit ihrem eigenen Titel. */
+test("der Aufraeumdienst bekommt je Wache einen Versandweg mit Titel", async () => {
+  const { reapJobs } = require("../handle-reap");
+  await index.reapJobs();
+  const wege = reapJobs.mock.calls[0][0];
+  for (const name of ["melder", "werbeMelder", "guthabenMelder"]) await wege[name](`Text ${name}`);
+  expect(sendeNtfy.mock.calls.map(([a]) => [a.text, a.titel])).toEqual([
+    ["Text melder", "malziME: lange Wartezeit"],
+    ["Text werbeMelder", "malziME: Beast-Werbung faellt aus"],
+    ["Text guthabenMelder", "malziME: Mistral-Guthaben pruefen"],
+  ]);
 });

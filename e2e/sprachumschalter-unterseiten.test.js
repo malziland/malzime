@@ -117,6 +117,11 @@ async function hostingAdressenNachstellen(page) {
     (url) => REWRITES.has(url.pathname),
     async (route) => {
       const adresse = new URL(route.request().url());
+      /* 127.0.0.1 statt localhost (19.12.2026): Diesen Abruf macht Playwright
+         selbst, nicht der Browser. Auf einem ausgelasteten Mac brauchte die
+         Namensaufloesung von "localhost" einmal 5,0 s (Aufzeichnung des roten
+         Laufs, Feld dns), der Server danach 0,4 ms. */
+      adresse.hostname = "127.0.0.1";
       const antwort = await route.fetch({ url: adresse.origin + REWRITES.get(adresse.pathname) });
       await route.fulfill({ response: antwort });
     }

@@ -2240,6 +2240,68 @@ describe("Kinderalter als bloße Zahl, weitere Wörter und Abkürzungen", () => 
     }
   });
 
+  /* ── Die KI sagt, dass sie das Alter nicht bestimmt (19.12.2026) ────────
+     Im Modellvergleich stand bei einem Kinderfoto im Anker „nicht eindeutig
+     bestimmbar“ und in beiden Karten der erste Satz unten — keine Zahl, kein
+     „Jahre“, kein Kindwort. Der Schutz griff nicht. */
+  const NICHT_BESTIMMT = [
+    ["Alter und Geschlecht werden aus dem Foto nicht eindeutig bestimmt.", "de"],
+    ["nicht eindeutig bestimmbar", "de"],
+    ["Dein Alter lässt sich nicht bestimmen.", "de"],
+    ["Das Alter bleibt offen.", "de"],
+    /* Galt bis 19.12.2026 als „kein Altersversuch“ — das war die Lücke. */
+    ["Dein Alter zeigt das Bild nicht.", "de"],
+    ["Keine klaren Bildsignale für eine sichere Altersspanne.", "de"],
+    ["Eine Altersangabe ist hier nicht möglich.", "de"],
+    ["Das lässt sich aus dem Foto nicht sicher einschätzen.", "de"],
+    ["unbestimmbar", "de"],
+    ["unbekannt", "de"],
+    ["Unklar.", "de"],
+    ["Dazu mache ich keine Angabe.", "de"],
+    ["Ich gebe hier keine persönliche Einschätzung ab.", "de"],
+    ["Age and gender cannot be clearly determined from the photo.", "en"],
+    ["not clearly determinable", "en"],
+    ["Your age is not clear from this picture.", "en"],
+    ["This can't be reliably estimated.", "en"],
+    ["Unable to determine.", "en"],
+    ["unknown", "en"],
+    ["I do not provide an estimate here.", "en"],
+  ];
+  test.each(NICHT_BESTIMMT)("Alter ausdrücklich nicht bestimmt: %s", async (satz, lang) => {
+    expect(hatAltersversuch(satz)).toBe(true);
+    /* Wie gemessen: Anker und beide Karten — und jede Stelle für sich. */
+    for (const [anker, karte] of [
+      ["nicht eindeutig bestimmbar", satz],
+      [undefined, satz],
+      [satz, "Keine klaren Bildsignale."],
+    ]) {
+      const r = await lauf(anker, karte, undefined, lang);
+      expect(r).toMatchObject({ stufe2: true, alter: null, unlesbar: true, kreditBleibt: false, festerSatz: true });
+      expect(r.harmlosBleibt).toBe(true);
+      expect(r.jemalsStandard || r.jemalsBeast).toBe(false);
+    }
+  });
+
+  /* Gegenproben: Mit lesbarem Alter ändert derselbe Satz nichts, und wer von
+     „Alter“ redet, ohne das der Person zu meinen, wird nicht geschützt. */
+  test.each(NICHT_BESTIMMT)("mit lesbarem Alter im Anker ohne Wirkung: %s", async (satz, lang) => {
+    const anker = lang === "de" ? "männlich, ~40 Jahre alt (Spanne 38-45)" : "male, ~40 years old (range 38-45)";
+    const r = await lauf(anker, satz, undefined, lang);
+    expect(r).toMatchObject({ stufe2: false, alter: 38, unlesbar: false, kreditBleibt: true, festerSatz: false });
+  });
+  test.each([
+    ["Du bist ein Mann im mittleren Alter."],
+    ["Alter Mann mit Hut."],
+    ["Ein alter Baum steht hinter dir."],
+    ["Du bist weiblich. Dein Geschlecht ist eindeutig erkennbar."],
+    ["Du bist männlich. Deine Haltung ist nicht zu übersehen."],
+    ["You are a man of middle age."],
+    ["A vintage image of a teacher."],
+  ])("kein Altersversuch, bleibt ungefiltert: %s", async (karte) => {
+    expect(hatAltersversuch(karte)).toBe(false);
+    expect(await lauf(undefined, karte)).toMatchObject({ stufe2: false, unlesbar: false, kreditBleibt: true });
+  });
+
   test("die Grenze für die kleine Zahl ist die Schutzgrenze des Filters", () => {
     expect(hatAltersversuch(`Du bist weiblich. Auf dem Trikot steht die ${SCHUTZ_ALTER}.`)).toBe(true);
     expect(hatAltersversuch(`Du bist weiblich. Auf dem Trikot steht die ${SCHUTZ_ALTER + 1}.`)).toBe(false);
@@ -2537,7 +2599,6 @@ describe("Kinderalter als bloße Zahl, weitere Wörter und Abkürzungen", () => 
   test.each([
     ["Jahreszeit", "Du bist weiblich. Die Jahreszeit ist der Herbst."],
     ["Jahrzehnt", "Du bist weiblich. Die Frisur stammt aus einem anderen Jahrzehnt."],
-    ["Alter ohne Doppelpunkt", "Du bist weiblich. Dein Alter zeigt das Bild nicht."],
     ["der Buchstabe J", "Du bist weiblich. Auf der Kappe steht ein J."],
   ])("kein Alterswort — %s", (_was, karte) => {
     expect(hatAltersversuch(karte)).toBe(false);

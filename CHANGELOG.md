@@ -4,6 +4,16 @@ Alle relevanten Aenderungen an malziME werden hier dokumentiert.
 
 Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [Unveröffentlicht]
+
+### Sicherheit
+
+- **Kinderschutz greift auch, wenn die KI das Alter ausdrücklich offen lässt.** Schreibt
+  sie statt eines Alters etwa „nicht eindeutig bestimmbar“, „unbekannt“ oder „keine
+  Angabe“, gilt das Alter jetzt als nicht lesbar: Werbung und Sätze, die für Kinder nicht
+  passen, fallen weg, und die Alterskarte zeigt den festen Satz. Gefunden am 19.12.2026 in
+  einem Vergleich mit einem anderen KI-Modell.
+
 ## [5.7.0] — 2026-12-17
 
 ### Geändert

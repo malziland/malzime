@@ -1091,13 +1091,21 @@ Untergrenze.
    - „jung“ und „young“ (nicht „junge Frau“, „junger Mann“, „young adult“,
      „jung geblieben“), „noch im Wachstum“, „noch nicht ausgewachsen“, „noch
      nicht erwachsen“ und Merkmale, die nur Kinder und Jugendliche haben
-     („Milchzähne“, „Zahnwechsel“, „Stimmbruch“).
+     („Milchzähne“, „Zahnwechsel“, „Stimmbruch“);
+   - die Aussage, dass sich das Alter nicht bestimmen lässt („Alter und
+     Geschlecht werden nicht eindeutig bestimmt“, „nicht eindeutig
+     bestimmbar“, „unbekannt“, „keine Angabe“), und jede Erwähnung von
+     „Alter“ als Hauptwort, außer in „mittleres Alter“ und vor einem
+     Hauptwort („Alter Mann“). Ergänzt am 19.12.2026: In einem
+     Modellvergleich beantwortete die KI ein Kinderfoto so, und Stufe 2 griff
+     nicht. Getragene Folge: Auch Erwachsene, deren Alter die KI
+     ausdrücklich offen lässt, werden geschützt.
 
    Hat weder der Anker noch ein erster Satz ein lesbares Alter und steht
    irgendwo ein solcher Versuch, gilt das Alter als nicht lesbar; eine Zahl
    im späteren Satz wird nicht als Alter gelesen. Eine Antwort ohne jeden
-   Altersversuch („Keine klaren Bildsignale.“) bleibt wie bisher
-   ungefiltert. Die Regeln zum Satzende, zum Altersversuch außerhalb des
+   Altersversuch („Keine klaren Bildsignale.“, „nicht eindeutig erkennbar“)
+   bleibt ungefiltert. Die Regeln zum Satzende, zum Altersversuch außerhalb des
    ersten Satzes und zu den Kinderwörtern sind am 04.10.2026 ergänzt; die
    bloße Zahl, der Altersversuch im Anker, die Kurzformen, „jung“, die
    Merkmale und das Jahrzehnt als Mehrzahl am 05.10.2026.

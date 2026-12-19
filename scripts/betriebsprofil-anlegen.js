@@ -127,7 +127,13 @@ const ref = db.doc("config/betriebsprofil");
      das wuerde ein Nachziehen des Satzes ein umgeschaltetes Modell still auf
      die Code-Vorgabe zuruecksetzen. */
   const modellVorher = vorher.exists ? vorher.data().modell : undefined;
-  await ref.set({ aktiv: AKTIV, profile: PROFILE, ...(modellVorher === undefined ? {} : { modell: modellVorher }) });
+  const freigabeVorher = vorher.exists ? vorher.data().modellFreigabe : undefined;
+  await ref.set({
+    aktiv: AKTIV,
+    profile: PROFILE,
+    ...(modellVorher === undefined ? {} : { modell: modellVorher }),
+    ...(freigabeVorher === undefined ? {} : { modellFreigabe: freigabeVorher }),
+  });
 
   /* NACHMESSEN, nicht behaupten: zurueckgelesen und erneut geprueft. */
   const zurueck = await ref.get();

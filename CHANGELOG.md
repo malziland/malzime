@@ -4,6 +4,34 @@ Alle relevanten Aenderungen an malziME werden hier dokumentiert.
 
 Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [Unveröffentlicht]
+
+### Sicherheit
+
+- **Kinderschutz greift auch, wenn die KI das Alter ausdrücklich offen lässt.** Schreibt
+  sie statt eines Alters etwa „nicht bestimmbar“, „schwer zu sagen“, „unbekannt“ oder „keine
+  Angabe“, gilt das Alter jetzt als nicht lesbar: Werbung und Sätze, die für Kinder nicht
+  passen, fallen weg, und die Alterskarte zeigt den festen Satz. Gefunden am 19.12.2026 in
+  einem Vergleich mit einem anderen KI-Modell.
+
+### Hinzugefügt
+
+- **Das nächste KI-Modell ist fertig vorbereitet, aber ausgeschaltet.** Mistral schaltet
+  das heutige Modell Large 3 Ende April 2027 ab. Der Nachfolger Mistral 5 Nano ist
+  eingebaut, mit eigenem Auftrag auf Deutsch und Englisch und fester Antwortform, und
+  lässt sich später ohne neue Auslieferung einschalten. Bis dahin ist er gesperrt:
+  Mistral sichert für Modelle im Vorschau-Stand nicht zu, dass nichts gespeichert wird.
+  Heute rechnet unverändert Large 3.
+
+### Geändert
+
+- **Kurzvorstellung und README nennen den KI-Anbieter statt eines Modellnamens:** „sie
+  kommt von Mistral AI aus Paris und rechnet in der EU“.
+- Google-Bausteine des Servers (`firebase-admin`, `firebase-functions`,
+  `@google-cloud/tasks`) und Testwerkzeuge (Playwright, ESLint, Prettier, jsdom,
+  minimatch) auf den neuesten Stand; der eigene ntfy-Server läuft auf 2.38.4
+  (Sicherheitsfassung).
+
 ## [5.7.0] — 2026-12-17
 
 ### Geändert

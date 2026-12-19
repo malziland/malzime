@@ -608,15 +608,16 @@ Large 4 140 bis 188 s, Ergebnis gleichwertig. Large 4 traf in der Messung vom
 **Wie es funktioniert:** Das Feld `modell` im Dokument `config/betriebsprofil`
 (neben `aktiv`) wählt das Modell. Fehlt es, gilt `MISTRAL_MODEL` aus
 `functions/src/config.js`. Erlaubt sind genau die Modelle in
-`MODELL_EINSTELLUNGEN` (ebenda): `mistral-large-2512` (Large 3) und
-`mistral-large-4` (Large 4). Jedes bringt dort seine Grenzen mit und sie
+`MODELL_EINSTELLUNGEN` (`functions/src/modell-einstellungen.js`):
+`mistral-large-2512` (Large 3), `mistral-large-4` (Large 4) und, vorbereitet und
+gesperrt, `mistral-5-nano` (siehe „Auf Mistral 5 Nano umschalten“ unten). Jedes bringt dort seine Grenzen mit und sie
 wechseln mit: wie lange ein Analyse-Aufruf laufen darf (Large 3 300 s, Large 4
 200 s mit einem zweiten Versuch), wie viel Text es mindestens braucht, die
 Grenzen des Werbe-Aufrufs, der Nachdenk-Zusatz von Large 4, der Faktor für
 die geschätzte Wartezeit, solange keine gemessene Dauer vorliegt, und der
 Anlauf des Tippens in der Live-Anzeige (Large 3 25 s, Large 4 2 s; der Server
 schickt ihn mit dem Auftragsstatus an den Browser). Der
-produktive Satz passt zu beiden Modellen (geprüft in
+produktive Satz passt zu allen Modellen (geprüft in
 `betriebsprofil-kopplung.test.js` und vom Anlege-Skript). Ein nicht erlaubtes
 Modell oder ein Satz, der nicht zum Modell passt, legt den Satz still — dann
 läuft keine Analyse, und die satzWache meldet sich. Das Umschalt-Skript
@@ -660,16 +661,53 @@ nachziehen, die mit den alten Testzahlen rechnen (Abnahme 19.11.2026: sonst
 rund 56 rote Tests). Danach das Feld `modell` in der Datenbank wieder
 entfernen oder auf denselben Wert setzen.
 
-**Nicht anfassen:** die Rechtstexte nennen nur „Mistral Large, in der EU“ und
-gelten für beide Modelle; die Zusage, dass Mistral nichts speichert, gilt für
-die ganze Organisation. Ein drittes Modell braucht vorher eine eigene Messung,
-einen Eintrag in `MODELL_EINSTELLUNGEN` (mit Auslieferung) und die Prüfung der
-Rechtstexte.
+**Nicht anfassen:** Die Rechtstexte und die Kurzvorstellung nennen Mistral AI als
+Anbieter und die EU, aber kein Modell; sie gelten für jedes erlaubte Modell. Die
+Zusage, dass Mistral nichts speichert, gilt für die ganze Organisation, aber
+nicht für Modelle, die Mistral als Vorschau führt. Ein weiteres Modell braucht
+eine eigene Messung, einen Eintrag in `MODELL_EINSTELLUNGEN` (mit Auslieferung)
+und diese Prüfung.
+
+**Auf Mistral 5 Nano umschalten (vorbereitet am 19.12.2026, ohne Auslieferung).**
+Erst, wenn alle vier Punkte stimmen:
+
+1. Mistral führt das Modell offiziell, nicht mehr als Vorschau („Preview“):
+   Modellseite unter docs.mistral.ai. Den genauen Namen notieren; erlaubt sind
+   `mistral-5-nano` und `mistral-5-nano-` mit vier Ziffern. Heißt es anders,
+   braucht es eine Auslieferung.
+2. Die Zusage „Ein- und Ausgaben werden nicht gespeichert“ (Zero Data
+   Retention) gilt für dieses Modell: Liste der Ausnahmen in der Doku von
+   Mistral und der Stand im Dashboard. Beleg mit Datum ablegen; das Prüfdatum in
+   der Datenschutzerklärung (DE und EN) zieht die nächste Auslieferung nach.
+3. Dieselben 14 Fotos noch einmal gemessen, deutsch und englisch, und die Texte
+   gelesen. Vergleichswerte: `docs/SECURITY-MODEL.md`, „Mistral 5 Nano
+   vorbereitet“. Besonders ansehen: Sprache, Alter der Kinder, Kinderschutz.
+4. Die Grenze je Minute im Mistral-Dashboard: Nano verbraucht rund 28.000 Token
+   je Analyse (Large 3 rund 19.000). 15 gleichzeitige Analysen von je rund 45 s
+   ergeben höchstens 20 je Minute, also rund 560.000 Token. Liegt die Grenze
+   darunter, vorher `parallelitaet` im Einstellungssatz und die Warteschlange bei
+   Google gemeinsam senken (docs/BETRIEBSPROFILE.md) und einen Lasttest fahren.
+
+Dann anzeigen lassen und umschalten; ohne `--zusage-bestaetigt` weigert sich das
+Skript, und der Server lehnt das Modell ab:
+
+       node scripts/modell-umschalten.js mistral-5-nano --zusage-bestaetigt
+       node scripts/modell-umschalten.js mistral-5-nano --zusage-bestaetigt --ausfuehren
+
+**Vor einem Functions-Rollback (Hebel 4) auf eine Fassung vor 5.8.0 zuerst auf
+`mistral-large-2512` zurückschalten:** Ältere Fassungen kennen Nano nicht, lehnen
+den Einstellungssatz ab, und es liefe keine Analyse.
+
+Prüfen wie in Schritt 4 oben. Zurück: `node scripts/modell-umschalten.js
+mistral-large-2512 --ausfuehren`.
 
 **Frist:** Mistral schaltet Large 3 am 30.04.2027 ab. Bis dahin muss ein
-Nachfolger gemessen und eingestellt sein.
+Nachfolger eingestellt sein; gemessen und vorbereitet ist Mistral 5 Nano.
 
 ### 4. Functions-Rollback auf einen früheren Stand (~2 min)
+
+Rechnet gerade Mistral 5 Nano und ist das Ziel älter als 5.8.0: zuerst auf Large 3
+zurückschalten (3c).
 
 ```bash
 git fetch --tags

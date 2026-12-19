@@ -218,7 +218,7 @@ async function beantworte(req, res) {
          ihn derzeit nicht aus (Teil des Live-Text-Protokolls, für Reihenfolge/
          Debugging reserviert) — bewusst mitgegeben und getestet, kein toter Rest. */
       antwort.liveTextStand = typeof job.liveTextStand === "number" ? job.liveTextStand : null;
-      /* Tipp-Anlauf des gewaehlten Modells (config.js, MODELL_EINSTELLUNGEN):
+      /* Tipp-Anlauf des gewaehlten Modells (modell-einstellungen.js):
          Der Browser kennt das Modell nicht, der Anlauf haengt aber daran. */
       const { modell } = await geltendeWerte();
       antwort.tippAnlaufMs = modellEinstellungen(modell || MISTRAL_MODEL).tippAnlaufMs;

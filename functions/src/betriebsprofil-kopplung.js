@@ -58,7 +58,7 @@ function pruefeKopplungen(werte, modell = MISTRAL_MODEL) {
   }
   const mindest = modellEinstellungen(modell).mindestAusgabeToken;
   if (mindest && werte.singleLargeMaxTokens < mindest) {
-    return `singleLargeMaxTokens (${werte.singleLargeMaxTokens}) ist fuer ${modell} zu klein — das Modell braucht mindestens ${mindest} (config.js, MODELL_EINSTELLUNGEN)`;
+    return `singleLargeMaxTokens (${werte.singleLargeMaxTokens}) ist fuer ${modell} zu klein — das Modell braucht mindestens ${mindest} (modell-einstellungen.js)`;
   }
   /* Jede Einzelgrenze unter dem Gesamtbudget. */
   for (const name of ["mistralTimeoutMs", "singleLargeTimeoutMs"]) {

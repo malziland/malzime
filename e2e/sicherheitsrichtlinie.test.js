@@ -6,7 +6,7 @@ import path from "node:path";
  * Laufen die Browser-Tests wirklich unter der Sicherheitsrichtlinie der
  * Produktion? (Befund H-15, 30.09.2026)
  *
- * scripts/e2e-server.py setzt die Kopfzeilen aus firebase.json. Fiele das weg
+ * scripts/e2e-server.mjs setzt die Kopfzeilen aus firebase.json. Fiele das weg
  * — ein Rueckfall auf einen Server ohne Kopfzeilen, ein von Hand gestarteter
  * Server mit PW_REUSE=1 —, liefen alle anderen Tests weiter gruen, nur eben
  * ohne die Richtlinie, gegen die sie pruefen sollen. Dieser Test haelt die

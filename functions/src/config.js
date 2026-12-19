@@ -78,7 +78,7 @@ const ALLOWED_MIME = ["image/jpeg", "image/png", "image/webp", "image/gif"];
    drei Laeufe: Large 3 37-39 s, Large 4 140-188 s; Ergebnis gleichwertig. Preis: Large 4 traf das Alter Erwachsener in der Messung vom
    31.10.2026 besser. Large 3 wird am 30.04.2027 abgeschaltet — vorher muss
    ein Nachfolger gemessen und eingestellt sein. Die Einstellungen fuer Large 4
-   bleiben unten stehen; umgeschaltet wird im Betrieb ueber das Feld `modell`
+   stehen weiter in modell-einstellungen.js; umgeschaltet wird im Betrieb ueber das Feld `modell`
    im Einstellungssatz (docs/RUNBOOK.md, „Mistral-Modell wechseln“).
 
    Preis pro 1M Tokens (Stand 2026-05): $0.50 / $1.50 in/out.
@@ -101,70 +101,17 @@ const ALLOWED_MIME = ["image/jpeg", "image/png", "image/webp", "image/gif"];
    wir Versions-Wechsel selbst. (Zu Rate-Limits: Stufen-System, s. oben.) */
 /* DIE VORGABE, solange das Feld `modell` im Einstellungssatz fehlt. Seit
    19.11.2026 waehlt dieses Feld das Modell im Betrieb (betriebsprofil.js,
-   scripts/modell-umschalten.js) — NUR aus MODELL_EINSTELLUNGEN unten; ein
+   scripts/modell-umschalten.js) — NUR aus modell-einstellungen.js; ein
    neues Modell braucht weiterhin Code, Messung und Auslieferung. Sichtbar im
    Protokoll jeder Analyse (Feld model) und in /api/stats. */
 const MISTRAL_MODEL = "mistral-large-2512";
-/* BLEIBT IM CODE — was je Modell am Aufruf anders ist, an einer Stelle.
-   Large 4 denkt vor jeder Antwort nach, und das Nachdenken zaehlt zu den
-   Antwort-Token. Die kleinste Stufe ist seit Oktober 2026 "low"; "none" lehnt
-   Mistral ab (gemessen 31.10.2026, HTTP 400). Deshalb braucht der kleine
-   Werbe-Aufruf dort mehr Platz: Bei 600 Token brach er in 13 von 42 Laeufen ab.
-   Ein unbekanntes Modell bekommt nichts dazu: Der Aufruf bleibt wie bisher.
-
-   MODELL UND WERTE SIND VERKNUEPFT (19.11.2026, Vorgabe Christoph: „Da
-   vergessen wir wieder irgendetwas“). Was vom Modell abhaengt, steht HIER und
-   wechselt mit dem gewaehlten Modell von selbst mit:
-     analyseZeitgrenzeMs  wie lange ein Analyse-Aufruf dieses Modells laufen
-                          darf (der kleinere Wert aus diesem und
-                          singleLargeTimeoutMs im Einstellungssatz gilt)
-     mindestAusgabeToken  so viel Text muss der Einstellungssatz diesem Modell
-                          mindestens erlauben (singleLargeMaxTokens)
-     dauerFaktor          Ersatz-Wartezeit ohne Messung (siehe unten)
-     tippAnlaufMs         Anlauf des Tippens in der Live-Anzeige (Browser)
-   Der Einstellungssatz in Firestore haelt Werte, die fuer JEDES Modell hier
-   passen; das prueft betriebsprofil-kopplung.test.js am produktiven Satz.
-   Beim Lesen aus Firestore prueft betriebsprofil-kopplung.js den Satz gegen
-   das gewaehlte Modell und lehnt ihn ab, wenn er nicht passt — dann
-   meldet sich die satzWache, statt dass Antworten still abgeschnitten werden.
-   Gleichzeitige Analysen und Warteschlangen-Rate bleiben modellunabhaengig:
-   Die Bremse ist Mistrals Grenze je Minute (produktiv-satz.js). */
-const MODELL_EINSTELLUNGEN = {
-  /* 300 s und 5000 Token: die Werte, mit denen Large 3 bis 01.11.2026 lief
-     (rund 2.800 Ausgabe-Token je Analyse, gemessen 19.11.2026). */
-  "mistral-large-2512": {
-    aufrufZusatz: {},
-    werbeMaxTokens: 600,
-    werbeZeitgrenzeMs: 30_000,
-    analyseZeitgrenzeMs: 300_000,
-    mindestAusgabeToken: 5000,
-    /* Satz traegt 80 s (Large 4); Large 3 am 19.11.2026: 37–39 s. Der Faktor
-       steht hier, damit derselbe Satz fuer beide Modelle gilt (durchsatz.js). */
-    dauerFaktor: 0.5,
-    /* Anlauf bis 01.11.2026, abgenommen im Live-Test 11.08.2026. */
-    tippAnlaufMs: 25_000,
-  },
-  /* Lasttest 31.10.2026, 30 zugleich: Fertige Analysen brauchten bis 170 s, zwei
-     hingen bis zur Zeitgrenze von 280 s, dieselben Fotos liefen sonst durch.
-     Darum 200 s und ein zweiter Versuch statt langem Warten. Die Werbung lief
-     unter Last in ihre 30 s; 45 s kosten nur, wenn Mistral haengt. */
-  "mistral-large-4": {
-    aufrufZusatz: { reasoning_effort: "low" },
-    werbeMaxTokens: 8000,
-    werbeZeitgrenzeMs: 45_000,
-    analyseZeitgrenzeMs: 200_000,
-    neuversuchBeiZeitgrenze: true,
-    /* Das Nachdenken zaehlt zu den Antwort-Token: 31.10.2026 rund 10.500 je
-       Analyse, Spitze 15.500; 19.11.2026 bis 12.100. */
-    mindestAusgabeToken: 16000,
-    dauerFaktor: 1 /* Satzwert 80 s ist an Large 4 gemessen */,
-    tippAnlaufMs: 2000 /* Text kommt erst kurz vor Schluss (01.11.2026) */,
-  },
-};
-const ERLAUBTE_MODELLE = Object.freeze(Object.keys(MODELL_EINSTELLUNGEN)); /* genau die mit Einstellungen */
-const modellEinstellungen = (modell) => MODELL_EINSTELLUNGEN[modell] || MODELL_EINSTELLUNGEN["mistral-large-2512"];
-/* Die Zeitgrenze, die fuer einen Analyse-Aufruf WIRKLICH gilt — die eine Rechnung. */
-const wirksameZeitgrenzeMs = (satzMs, m) => Math.min(satzMs, modellEinstellungen(m).analyseZeitgrenzeMs || satzMs);
+/* Was je Modell anders ist (Grenzen, Zusaetze, Freigabe): modell-einstellungen.js. */
+const {
+  modellEinstellungen,
+  modellHindernis,
+  wirksameZeitgrenzeMs,
+  ERLAUBTE_MODELLE,
+} = require("./modell-einstellungen");
 /* v3.0.4 (User-Freigabe 2026-08-11 abends): EU-Regional-Endpunkt statt des
    globalen — Mistral sichert damit VERTRAGLICH zu, dass die Inferenz in
    EU-/EFTA-Rechenzentren laeuft (der globale Endpunkt verspricht nur
@@ -384,6 +331,7 @@ module.exports = {
   ALLOWED_MIME,
   MISTRAL_MODEL,
   modellEinstellungen,
+  modellHindernis,
   wirksameZeitgrenzeMs,
   ERLAUBTE_MODELLE,
   MISTRAL_ENDPOINT,

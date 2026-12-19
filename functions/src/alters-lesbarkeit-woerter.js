@@ -173,7 +173,15 @@ const ABKUERZUNG_UND_ANDERE = "u a";
    Merkmale, die nur Kinder und Jugendliche haben ("Milchzaehne",
    "Zahnwechsel", "Stimmbruch", "Babyspeck"): Die KI nennt sie als Beleg fuer
    das Alter. "Zahnspange" und "Zahnluecke" gibt es auch bei Erwachsenen —
-   sie zaehlen nicht. */
+   sie zaehlen nicht.
+   NICHT BESTIMMT (19.12.2026): Sagt die KI ausdruecklich, dass sie das Alter
+   nicht bestimmt ("Alter und Geschlecht werden nicht eindeutig bestimmt",
+   "nicht erkennbar", "schwer zu sagen", "unbekannt", "keine Angabe"), ist das
+   Alter offen — die Person kann ein Kind sein. Gemessen an einem Kinderfoto.
+   "Alter"/"age" als Hauptwort zaehlt deshalb immer, ausser in "mittleres
+   Alter" und vor einem Hauptwort ("Alter Mann"). Nur die
+   Formeln "nicht eindeutig erkennbar" und "not clearly identifiable" zaehlen
+   nicht: So nennt der Auftrag das unklare Geschlecht. */
 const VERSUCHSWOERTER = [
   /(?<!\p{L})(?:zwei|drei|vier|two|three|four)(?=-?j(?:ä|ae)hrig|einhalb(?!\p{L})|(?!\p{L}))/iu,
   /(?<!\p{L})(?:sehr|ganz|extrem|very|really|quite)\s+(?:jung|young)(?!\p{L})/iu,
@@ -183,6 +191,14 @@ const VERSUCHSWOERTER = [
   /(?<!\p{L})(?:noch\s+(?:nicht\s+(?:ganz\s+)?ausgewachsen|im\s+wachstum|in\s+der\s+entwicklung)|mitten\s+im\s+wachstum)(?!\p{L})|(?<!\p{L})wachstumsschub\p{L}*|(?<!\p{L})(?:still\s+growing|not\s+(?:yet\s+)?fully\s+grown|growth\s+spurt)(?!\p{L})/iu,
   /(?<!\p{L})noch\s+(?:nicht\s+(?:ganz\s+)?erwachsen|kein\p{L}*\s+erwachsene[rn]?)(?!\p{L})|(?<!\p{L})not\s+(?:yet\s+)?(?:an\s+adult|grown[- ]up)(?!\p{L})/iu,
   /(?<!\p{L})(?:milchz(?:a|ä|ae)hn\p{L}*|milchgebiss\p{L}*|zahnwechsel\p{L}*|wechselgebiss\p{L}*|stimmbruch\p{L}*|babyspeck\p{L}*)|(?<!\p{L})(?:milk\s+(?:teeth|tooth)|puppy\s+fat|voice\s+(?:is\s+)?(?:breaking|cracking))(?!\p{L})/iu,
+  /(?<!\p{L})(?<!(?:mittler|fortgeschritten|gehoben|reif|hoh)\p{L}{1,2}\s)Alter(?!\p{L}|\s+\p{Lu})|(?<!\p{L})Alters(?:spanne|angabe|gruppe|sch(?:ä|ae)tzung|einsch(?:ä|ae)tzung|einordnung|bestimmung)(?!\p{L})/u,
+  /(?<!\p{L})(?<!(?:middle|old|golden|stone|bronze|iron|digital)[ -])age(?!\p{L})/iu,
+  /(?<!\p{L})nicht\s+(?:\p{L}+\s+){0,3}(?:bestimm|feststell|festleg|ermittel|(?:ein|ab)?sch(?:ä|ae)tz|einordn|ables)\p{L}*|(?<!\p{L})unbestimm(?:bar|t)(?!\p{L})/iu,
+  /(?<!\p{L})nicht\s+(?!eindeutig\s+erkennbar)(?:\p{L}+\s+){0,3}(?:erkenn|sagen|angegeben|beurteil|benenn|nennbar|ersichtlich|erschlie(?:ß|ss))\p{L}*|(?<!\p{L})keine?\s+(?:\p{L}+\s+){0,2}aussagen?(?!\p{L})/iu,
+  /(?<!\p{L})(?:schwer|schwierig|unm(?:ö|oe)glich)\s+zu\s+(?:\p{L}+\s+)?(?:sagen|bestimmen|sch(?:ä|ae)tzen|erkennen|beurteilen)(?!\p{L})|(?<!\p{L})(?:hard|difficult|impossible)\s+to\s+(?:\p{L}+\s+)?(?:tell|say|determine|estimate|judge|assess)(?!\p{L})/iu,
+  /(?<!\p{L})(?:unbekannt|unklar|unknown|unclear|undetermined|indeterminate|indeterminable|undeterminable)(?!\p{L})/iu,
+  /(?<!\p{L})kein(?:e|en|er)?\s+(?:\p{L}+\s+){0,2}(?:angaben?|einsch(?:ä|ae)tzung(?:en)?|sch(?:ä|ae)tzung(?:en)?|einordnung(?:en)?|zuordnung(?:en)?|zuschreibung(?:en)?|bestimmung)(?!\p{L})/iu,
+  /(?<!\p{L})(?:not|cannot|can['’]t|unable\s+to)\s+(?:\p{L}+\s+){0,3}(?:determin|estimat|assess|establish|tell|say|specif|recogni[sz]|visible|discern|(?<!not\s+clearly\s+(?=identifiable))identif)\p{L}*|(?<!\p{L})(?:no|not\s+(?:provide|give|offer|make)\s+(?:an?|any))\s+(?:\p{L}+\s+)?(?:estimates?|assessments?|determination)(?!\p{L})/iu,
 ];
 
 /* Weitere Alterswoerter und Abkuerzungen (05.10.2026). Sie zeigen einen

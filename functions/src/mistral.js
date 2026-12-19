@@ -16,6 +16,7 @@
  */
 
 const { MISTRAL_MODEL, modellEinstellungen, wirksameZeitgrenzeMs } = require("./config");
+const { kurzauftragFuer, WERBE_SCHEMA } = require("./kurzauftrag");
 const { loadPrompts } = require("./i18n");
 const { parseSafely, STRING_BOUND_CATEGORY } = require("./json-repair");
 /* AUFGETEILT 31.08.2026: Das Auseinandernehmen der Antworten steht jetzt in
@@ -207,12 +208,18 @@ async function runSingleLargeCall(imageBuffer, mimeType, remainingBudget, lang, 
      Eine eigene zweite system-Nachricht fuer die Vorlage brachte nichts.
      Bedingung fuer jeden Treffer: Der Teil vor der Vorlage aendert sich nie
      (prompt-vorlagen.test.js, mistral.test.js). */
-  const auftrag = waehleAuftrag(prompts, opts.musterIndex);
+  /* Das Modell zuerst: Es bestimmt den Auftrag und gilt fuer die ganze Analyse. */
+  const modell = (await betriebswerteOderAbbruch()).modell || MISTRAL_MODEL;
+  const kurz = modellEinstellungen(modell).kurzauftrag ? kurzauftragFuer(lang || "de") : null;
+  const auftrag = waehleAuftrag(kurz ? { singleLargePromptVarianten: kurz.varianten } : prompts, opts.musterIndex);
 
   /* v2.5: Cache-Schluessel pro Sprache — de und en haben verschiedene Prompts
      und damit verschiedene Praefixe. Ein gemeinsamer Key wuerde die Trefferquote
      nur verwaessern. Konstant, ohne Nutzerbezug (siehe callMistralRawUnthrottled). */
-  const cacheKey = `malzime-single-large-${lang || "de"}`;
+  const aufruf = {
+    cacheKey: `malzime-single-large-${kurz ? "kurz-" : ""}${lang || "de"}`,
+    antwortSchema: kurz ? kurz.schema : undefined,
+  };
 
   /* v2.5: Nachrichten-Aufbau haengt vom Caching ab — MESSERGEBNIS, nicht Theorie:
        ohne Cache: user[ text, bild ]        (Struktur bis v2.4, unveraendert)
@@ -257,7 +264,7 @@ async function runSingleLargeCall(imageBuffer, mimeType, remainingBudget, lang, 
      loggeKiDauer). */
   /* `opts.messung` (statistik.js) ist dieses Objekt: Textmenge und zusaetzliche
      Versuche, lesbar auch, wenn der Aufruf wirft — nicht fuer die 30-Tage-Zeile. */
-  const dauer = Object.assign(opts.messung || {}, { httpMs: 0, waitMs: 0, wiederholungen: 0, gemessen: false });
+  const dauer = Object.assign(opts.messung || {}, { httpMs: 0, waitMs: 0, wiederholungen: 0, gemessen: false, modell });
   /* Workshop 01.10.2026: Reisst die Verbindung ab (nicht: Antwort von
      Mistral, unser Zeitlimit), wird EINMAL neu gefragt, mit dem Restbudget.
      Der gezeigte Text stammt dann aus einer verworfenen Antwort: Jede Welle des
@@ -267,7 +274,7 @@ async function runSingleLargeCall(imageBuffer, mimeType, remainingBudget, lang, 
   const liveNeu = onLiveText && ((texte) => onLiveText({ ...texte, versuch: 2 }));
   let zweiterVersuchLief = false;
   let parsed = await mitEinemNeuversuchBeiAbbruch(
-    () => callSingleLarge(messages, remainingBudget, "first", cacheKey, onLiveText, dauer),
+    () => callSingleLarge(messages, remainingBudget, "first", aufruf, onLiveText, dauer),
     () => {
       try {
         if (liveNeu) liveNeu({ standard: "", beast: null });
@@ -275,14 +282,14 @@ async function runSingleLargeCall(imageBuffer, mimeType, remainingBudget, lang, 
         /* still: Der Live-Text ist Komfort, nie Pflicht. */
       }
       zweiterVersuchLief = true;
-      return callSingleLarge(messages, remainingBudget, "neuversuch", cacheKey, liveNeu || undefined, dauer);
+      return callSingleLarge(messages, remainingBudget, "neuversuch", aufruf, liveNeu || undefined, dauer);
     }
   );
   if (
     !zweiterVersuchLief &&
     neuversuchNachLeererAntwort(parsed, modellEinstellungen(modellDer(dauer)), remainingBudget)
   ) {
-    parsed = await callSingleLarge(messages, remainingBudget, "neuversuch", cacheKey, undefined, dauer);
+    parsed = await callSingleLarge(messages, remainingBudget, "neuversuch", aufruf, undefined, dauer);
   }
   let missing = parsed
     ? collectMissingForBothModes(parsed)
@@ -322,7 +329,7 @@ async function runSingleLargeCall(imageBuffer, mimeType, remainingBudget, lang, 
     try {
       /* Gleicher cacheKey wie im ersten Versuch — der statische Anfang ist in
          beiden Versuchen bitgleich, der Cache traegt also auch den Retry. */
-      const retryParsed = await callSingleLarge(retryMessages, remainingBudget, "retry", cacheKey, undefined, dauer);
+      const retryParsed = await callSingleLarge(retryMessages, remainingBudget, "retry", aufruf, undefined, dauer);
       if (retryParsed) {
         /* Fehlende Karten aus Retry in Originalergebnis mergen (analog runProfile) */
         for (const mode of ["standard", "beast"]) {
@@ -563,6 +570,7 @@ async function generateBeastAds(boostProfile, standardAds, lang, messung = null,
       maxTokens: modellEinstellungen(modell).werbeMaxTokens,
       temperature: 0.5,
       forceJSON: true,
+      antwortSchema: modellEinstellungen(modell).kurzauftrag ? WERBE_SCHEMA : undefined,
       timeoutMs: modellEinstellungen(modell).werbeZeitgrenzeMs,
       /* Konstanter Cache-Schluessel je Sprache, ohne Nutzerbezug (fest seit
          10.09.2026; vorher per Flag abschaltbar, Audit OPS-008). */
@@ -663,7 +671,7 @@ function loggeKiDauer(dauer) {
   );
 }
 
-async function callSingleLarge(messages, remainingBudget, attemptLabel, cacheKey, onLiveText, dauer) {
+async function callSingleLarge(messages, remainingBudget, attemptLabel, aufruf, onLiveText, dauer) {
   /* VOR dem try: Der Fehlerpfad protokolliert das Profil ebenfalls, und eine
      im try angelegte Variable gibt es im catch nicht. Genau daran sind beim
      ersten Anlauf zwei Pruefungen umgefallen. */
@@ -681,21 +689,20 @@ async function callSingleLarge(messages, remainingBudget, attemptLabel, cacheKey
        Die beiden Werte gehoeren zusammen und werden deshalb GEMEINSAM
        gelesen — genau daran waere ein einzelner Firestore-Schalter
        gescheitert (BUG-2026-08-17-01). */
-    const { werte: betriebswerte, profil, modell: gelesen } = await betriebswerteOderAbbruch();
+    const { werte: betriebswerte, profil } = await betriebswerteOderAbbruch();
     aktivesProfil = profil;
-    if (dauer && !dauer.modell) dauer.modell = gelesen;
-    const modell = dauer ? dauer.modell : gelesen;
+    const modell = dauer.modell;
     const result = await callMistralRaw({
       model: modell /* multimodal */,
       messages,
-      maxTokens: betriebswerte.singleLargeMaxTokens,
+      maxTokens: modellEinstellungen(modell).ausgabeToken || betriebswerte.singleLargeMaxTokens,
       temperature: 0.5 /* Kompromiss zwischen Standard (0.3) und Beast (0.8) */,
       forceJSON: true,
       timeoutMs: budget,
       /* BUG-2026-08-17-01: eigenes Zeitbudget statt der allgemeinen 90 s —
          siehe Herleitung an der Konstante in config.js. */
       timeoutCapMs: wirksameZeitgrenzeMs(betriebswerte.singleLargeTimeoutMs, modell),
-      cacheKey,
+      ...aufruf,
       /* v3.0 Phase 1: Nur gesetzt, wenn der Worker das Live-Text-Flag an hat.
          Ohne Callback bleibt der Request bitgenau der heutige (kein stream). */
       onLiveText: onLiveText || undefined,

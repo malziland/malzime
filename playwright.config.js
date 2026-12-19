@@ -110,8 +110,10 @@ export default defineConfig({
        KOPFZEILEN (Befund G-19, 30.09.2026): Der Server setzt jetzt die
        Kopfzeilen der Produktion aus firebase.json, allen voran die
        Sicherheitsrichtlinie — sonst fiele ein Verstoss dagegen erst live auf.
-       Mehrspurigkeit und Warteschlange 128 bleiben (scripts/e2e-server.py). */
-    command: "python3 scripts/e2e-server.py",
+       Mehrspurigkeit und Warteschlange 128 bleiben (scripts/e2e-server.mjs).
+       NODE STATT PYTHON (19.12.2026): Das Playwright-Abbild der Pipeline
+       enthaelt seit Fassung 1.66 kein python3 mehr. */
+    command: "node scripts/e2e-server.mjs",
     port: 8081,
     // TEST-2026-08-13-K6: Standardmäßig NICHT wiederverwenden. Vorher teilten
     // sich zwei gleichzeitige Läufe Port 8081 — der zweite bekam einen fremden

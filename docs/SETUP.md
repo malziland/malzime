@@ -25,7 +25,7 @@ malziME nutzt seit v1.6.0 ausschliesslich Mistral AI fuer KI-Analysen.
 3. API-Key generieren unter https://console.mistral.ai/api-keys/ — Key NUR EINMAL angezeigt, sofort sichern
 4. Key spaeter als Firebase Secret hinterlegen (Schritt 5, Abschnitt „Firebase Secrets")
 
-Genutztes Modell (in `functions/src/config.js`): `mistral-large-2512` (Large 3), wieder seit 19.11.2026; vom 01.11. bis 19.11.2026 lief `mistral-large-4` (Large 4), das seither als vorbereiteter Rückweg im Code steht. Ein Wechsel ist eine Zeile, die passenden Grenzen hängen am Modell (docs/RUNBOOK.md, „Mistral-Modell wechseln“). Ein Aufruf liefert Bildbeschreibung + beide Profile (seit v2.2), ein zweiter, kleiner Aufruf ohne Bild die Beast-Werbung (seit v2.8). Einen zweiten Analyseweg mit einem anderen Modell gibt es seit 10.09.2026 nicht mehr.
+Genutztes Modell (in `functions/src/config.js`): `mistral-large-2512` (Large 3), wieder seit 19.11.2026; vom 01.11. bis 19.11.2026 lief `mistral-large-4` (Large 4), das seither als vorbereiteter Rückweg im Code steht. Mistral 5 Nano ist als Nachfolger vorbereitet, aber gesperrt, solange Mistral es nur als Vorschau anbietet. Gewechselt wird im Betrieb ohne Auslieferung, die passenden Grenzen hängen am Modell (docs/RUNBOOK.md, „Mistral-Modell wechseln“). Ein Aufruf liefert Bildbeschreibung + beide Profile (seit v2.2), ein zweiter, kleiner Aufruf ohne Bild die Beast-Werbung (seit v2.8). Einen zweiten Analyseweg mit einem anderen Modell gibt es seit 10.09.2026 nicht mehr.
 
 Wenn der Mistral-Call fehlschlaegt, gibt es keinen anderen KI-Provider als Fallback. Der User sieht eine `blocked.apiError`- oder `blocked.overloaded`-Antwort.
 
@@ -191,6 +191,7 @@ Bei Tier-Fotos (SUBJECT=ANIMAL_ONLY) entfaellt der zweite Aufruf — das Easter-
 | Modell | Input | Output |
 |--------|-------|--------|
 | Large 3 (`mistral-large-2512`) | $0.50 | $1.50 |
+| Mistral 5 Nano (`mistral-5-nano`, vorbereitet; Stand 19.12.2026, Vorschau) | $0.105 | $0.30 |
 
 malziME ruft Mistral ueber den EU-Endpunkt auf (fest im Code, `functions/src/config.js`); dafuer
 berechnet Mistral einen Aufpreis auf den Listenpreis. Massgeblich ist die Abrechnung im

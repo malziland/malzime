@@ -442,7 +442,7 @@ JEST_EINSTELLUNG = {
 }
 EINSTELLUNG_SUMMEN = {
     "vitest.config.js": "1851f0fc6e40147a",
-    "playwright.config.js": "4a4332ecf1c585ed",
+    "playwright.config.js": "1dd148b0f05fe665",
     "eslint.config.mjs": "468030e3c89b3468",
     "functions/eslint.config.js": "2d4fdc7b434dd749",
     ".prettierignore": "ee7c566a5bcc22f7",

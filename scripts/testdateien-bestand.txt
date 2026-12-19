@@ -124,6 +124,7 @@ functions/src/__tests__/kennzahlen-im-auftrag.test.js
 functions/src/__tests__/ki-kennzeichnung-ignorieren.test.js
 functions/src/__tests__/ki-zeile-ohne-tokens.test.js
 functions/src/__tests__/kostenbremse-netz.test.js
+functions/src/__tests__/kurzauftrag.test.js
 functions/src/__tests__/laufzeit-wache-zustand.test.js
 functions/src/__tests__/laufzeit-wache.test.js
 functions/src/__tests__/libheif-herkunft.test.js

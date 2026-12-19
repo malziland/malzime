@@ -62,4 +62,13 @@ function loadPrompts(lang) {
   return require(path.join(localesDir, manifest.default, "prompts.js"));
 }
 
-module.exports = { resolveLanguage, loadAnimals, loadPrompts, manifest };
+/* Sprachdateien des Kurzauftrags (kurzauftrag.js): Unterschiede zum normalen
+   Auftrag und die Formvorlagen. Fallback wie oben. */
+function loadDatei(lang, datei) {
+  const modulePath = path.join(localesDir, lang, datei);
+  return require(fs.existsSync(modulePath) ? modulePath : path.join(localesDir, manifest.default, datei));
+}
+const loadKurzauftrag = (lang) => loadDatei(lang, "kurzauftrag.js");
+const loadMuster = (lang) => loadDatei(lang, "muster.js");
+
+module.exports = { resolveLanguage, loadAnimals, loadPrompts, loadKurzauftrag, loadMuster, manifest };

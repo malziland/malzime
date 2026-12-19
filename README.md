@@ -61,6 +61,7 @@ functions/src/              Firebase Cloud Functions (2nd Gen, Node 24, europe-w
   config.js                 Was bewusst nicht einstellbar ist: Mistral-Modell-IDs, EU-Endpunkt, EU-Datenbank, Upload-Grenze, Dateiformate
   db.js                     Firestore-Zugang (benannte Datenbank malzime-eu)
   betriebsprofil.js         Betriebswerte aus Firestore (config/betriebsprofil): Felder, Grenzen, Cache
+  modell-einstellungen.js   Erlaubte Mistral-Modelle und was am Aufruf je Modell anders ist; Nano erst nach bestaetigter Datenschutz-Zusage
   betriebsprofil-kopplung.js  Welche Werte eines Einstellungssatzes zusammenpassen muessen
   produktiv-satz.js         Betriebswerte fuer den echten Betrieb (Quelle fuer config/betriebsprofil)
   test-satz.js              Einstellungssatz fuer die Tests
@@ -87,6 +88,8 @@ functions/src/              Firebase Cloud Functions (2nd Gen, Node 24, europe-w
   mistral.js                Mistral AI: ein Aufruf an Large erstellt Beschreibung + beide Profile (je Analyse mit einer von mehreren Formvorlagen), ein zweiter ohne Bild die Beast-Werbung
   mistral-http.js           Netzschicht zu Mistral: Zeitgrenzen, Wiederholung bei Ueberlast, Antwort als Strom
   mistral-antwort.js        Auswertung der KI-Antwort: Live-Text, fehlende Karten, Maskierung
+  kurzauftrag.js            Auftrag und festes Antwortschema fuer Mistral 5 Nano (vorbereitet), aus dem normalen Auftrag abgeleitet
+  sicherheit.js             Wie sicher sich die KI bei einer Karte ist: Wort oder Zahl
   auftrag-wechsel.js        Was am Analyse-Auftrag je Analyse wechselt: Marken-Sperre und Formvorlage
   ueberlast.js              Wartezeiten und Wiederholung bei 429/502/503/504; kurzer Aussetzer beim Werbe-Aufruf
   verbindungsfehler.js      Verbindungsabriss zu einem fremden Dienst: einmal neu versuchen, Teiltext retten, Grund ohne Adressen protokollieren
@@ -117,7 +120,7 @@ functions/src/              Firebase Cloud Functions (2nd Gen, Node 24, europe-w
   erinnerungs-waechter.js   Meldet, wenn die Wochen-Erinnerung ausbleibt
   zusagen.js                Gemeinsame Fristlogik fuer datierte Zusagen: ZDR-Pruefdatum, Pruefdatum der Barrierefreiheit (Erinnerung + CI-Waechter)
   i18n.js                   Backend-Locale-Loader (loadPrompts, loadAnimals, resolveLanguage)
-  locales/                  Backend-Locale-Dateien (de/prompts.js, de/muster.js, de/animals.js, en/..., manifest.json)
+  locales/                  Backend-Locale-Dateien (de/prompts.js, de/muster.js, de/kurzauftrag.js, de/animals.js, en/..., manifest.json)
   __tests__/                Jest Unit-Tests + fixtures/ fuer json-repair
   scripts/                  Dev-Tools (queue-emulator-loadtest.js — Lasttest gegen den Emulator)
 ```
@@ -387,7 +390,7 @@ GitHub Actions Workflow `.github/workflows/ci.yml`:
 | Backend            | Firebase Cloud Functions (2nd Gen, Node 24, europe-west1)                                                                    |
 | Queue              | Google Cloud Tasks (dosierter Job-Dispatch, europe-west1)                                                                    |
 | Datenbank          | Cloud Firestore (Zaehler, Maintenance-Flag, Queue-Jobs, europe-west1)                                                        |
-| KI-Analyse (aktiv) | Mistral Large (multimodal, Paris/EU) — ein Single-Call erstellt Bildbeschreibung + beide Profile                             |
+| KI-Analyse (aktiv) | Mistral AI (multimodal, Paris/EU) — ein Single-Call erstellt Bildbeschreibung + beide Profile                             |
 | Karten             | Leaflet + OpenStreetMap (self-hosted Lib + OSM-Tiles)                                                                        |
 | Geocoding          | Nominatim (client-seitig, OpenStreetMap Foundation)                                                                          |
 | EXIF-Parsing       | exifr (client-seitig im Browser)                                                                                             |
@@ -453,7 +456,7 @@ und entscheidet, was online geht.
 Bevor etwas online geht, laufen automatische Prüfungen: Tests, Sicherheits- und
 Datenschutzprüfungen. [Der ganze Code ist offen.](https://github.com/malziland/malzime)
 
-Übrigens: Die KI, die dein Foto liest, ist eine andere – Mistral Large, in der EU.
+Übrigens: Die KI, die dein Foto liest, ist eine andere – sie kommt von Mistral AI aus Paris und rechnet in der EU.
 
 ## Lizenz
 

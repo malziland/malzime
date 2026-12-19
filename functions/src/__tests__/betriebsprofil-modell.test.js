@@ -51,7 +51,7 @@ describe("Feld modell im Einstellungssatz", () => {
   });
 
   test.each(ERLAUBTE_MODELLE)("%s mit dem produktiven Satz wird angenommen und protokolliert", async (modell) => {
-    setze({ aktiv: AKTIV, modell, profile: PROFILE });
+    setze({ aktiv: AKTIV, modell, modellFreigabe: modell, profile: PROFILE });
     const stand = await geltendeWerte();
     expect(stand.werte).not.toBeNull();
     expect(stand.modell).toBe(modell);
@@ -67,6 +67,16 @@ describe("Feld modell im Einstellungssatz", () => {
       expect(stand.werte).toBeNull();
       expect(stand.grund).toMatch(/nicht erlaubt/);
       expect(JSON.parse(fehler.mock.calls[0][0]).grund).toMatch(/nicht erlaubt/);
+    }
+  );
+
+  test.each([[undefined], ["mistral-large-4"], [true]])(
+    "Nano mit modellFreigabe %p rechnet nicht, mit Grund im Protokoll",
+    async (modellFreigabe) => {
+      setze({ aktiv: AKTIV, modell: "mistral-5-nano", modellFreigabe, profile: PROFILE });
+      const stand = await geltendeWerte();
+      expect(stand.werte).toBeNull();
+      expect(JSON.parse(fehler.mock.calls[0][0]).grund).toMatch(/nicht freigegeben/);
     }
   );
 

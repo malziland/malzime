@@ -23,7 +23,7 @@
  *
  * DAS MODELL (seit 19.11.2026, Vorgabe Christoph): Das Feld `modell` im
  * Dokument (neben `aktiv`) waehlt, welches Mistral-Modell rechnet — nur eines
- * aus ERLAUBTE_MODELLE (config.js), sonst wird der Satz abgelehnt. Fehlt es,
+ * aus ERLAUBTE_MODELLE (modell-einstellungen.js), sonst wird der Satz abgelehnt. Fehlt es,
  * gilt MISTRAL_MODEL aus config.js. Der aktive Satz muss zum Modell passen
  * (betriebsprofil-kopplung.js); Zeitgrenze und Textmenge je Modell stehen in
  * config.js und wechseln mit. Umschalten: docs/RUNBOOK.md, Abschnitt 3c.
@@ -37,7 +37,7 @@
  */
 
 const { datenbank } = require("./db");
-const { MISTRAL_MODEL, ERLAUBTE_MODELLE } = require("./config");
+const { MISTRAL_MODEL, modellHindernis } = require("./config");
 /* Welche Werte zusammenpassen muessen, und die festen Groessen dazu. */
 const kopplung = require("./betriebsprofil-kopplung");
 
@@ -317,8 +317,9 @@ async function leseFrisch(jetzt) {
       const aktiv = typeof daten.aktiv === "string" ? daten.aktiv : null;
       const profile = daten.profile && typeof daten.profile === "object" ? daten.profile : {};
       const modell = daten.modell === undefined ? MISTRAL_MODEL : daten.modell;
-      if (!ERLAUBTE_MODELLE.includes(modell)) {
-        ergebnis.grund = `Modell ${JSON.stringify(modell)} ist nicht erlaubt (erlaubt: ${ERLAUBTE_MODELLE.join(", ")})`;
+      const hindernis = modellHindernis(modell, daten.modellFreigabe);
+      if (hindernis) {
+        ergebnis.grund = hindernis;
       } else if (!aktiv) {
         ergebnis.grund = "kein aktives Profil benannt";
       } else if (!profile[aktiv]) {

@@ -1094,7 +1094,8 @@ Untergrenze.
      („Milchzähne“, „Zahnwechsel“, „Stimmbruch“);
    - die Aussage, dass sich das Alter nicht bestimmen lässt („Alter und
      Geschlecht werden nicht eindeutig bestimmt“, „nicht eindeutig
-     bestimmbar“, „unbekannt“, „keine Angabe“), und jede Erwähnung von
+     bestimmbar“, „nicht erkennbar“, „schwer zu sagen“, „unbekannt“, „keine
+     Angabe“), und jede Erwähnung von
      „Alter“ als Hauptwort, außer in „mittleres Alter“ und vor einem
      Hauptwort („Alter Mann“). Ergänzt am 19.12.2026: In einem
      Modellvergleich beantwortete die KI ein Kinderfoto so, und Stufe 2 griff
@@ -2122,7 +2123,7 @@ zeigt.
 statt `mistral-large-4` (Large 4, seit 01.11.2026). Was vom Modell abhängt —
 Zeitgrenze des Analyse-Aufrufs, Mindest-Textmenge, Grenzen des Werbe-Aufrufs,
 Nachdenk-Zusatz —, steht je Modell in `MODELL_EINSTELLUNGEN`
-(`functions/src/config.js`) und wechselt mit der einen Zeile `MISTRAL_MODEL`.
+(seit 19.12.2026 in `functions/src/modell-einstellungen.js`) und wechselt mit dem Modell.
 Der Einstellungssatz in Firestore hält Werte, die für beide Modelle passen
 (geprüft in `betriebsprofil-kopplung.test.js`); beim Lesen prüft
 `betriebsprofil-kopplung.js` den Satz gegen das eingestellte Modell und lehnt
@@ -2186,7 +2187,7 @@ im Protokoll jeder Analyse (Feld `model`), in der Zeile des Einstellungssatzes
 
 **Was mitwechselt.** Zeitgrenze des Analyse-Aufrufs, Mindest-Textmenge,
 Grenzen des Werbe-Aufrufs, Nachdenk-Zusatz und der Faktor der Ersatz-Wartezeit
-hängen am Modell (`config.js`). Eine laufende Analyse behält das Modell ihres
+hängen am Modell (`modell-einstellungen.js`). Eine laufende Analyse behält das Modell ihres
 ersten Aufrufs, auch für Nachfrage und Werbe-Aufruf. Passt der aktive Satz
 nicht zum gewählten Modell, wird er abgelehnt; das Umschalt-Skript prüft das
 vor dem Schreiben mit derselben Funktion.

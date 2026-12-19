@@ -2266,6 +2266,16 @@ describe("Kinderalter als bloße Zahl, weitere Wörter und Abkürzungen", () => 
     ["Unable to determine.", "en"],
     ["unknown", "en"],
     ["I do not provide an estimate here.", "en"],
+    /* Abnahme 19.12.2026: diese Formen fehlten noch. */
+    ["nicht erkennbar", "de"],
+    ["Das lässt sich nicht sagen.", "de"],
+    ["schwer zu sagen", "de"],
+    ["nicht angegeben", "de"],
+    ["Dazu ist keine Aussage möglich.", "de"],
+    ["impossible to determine", "en"],
+    ["cannot tell", "en"],
+    ["hard to tell", "en"],
+    ["not specified", "en"],
   ];
   test.each(NICHT_BESTIMMT)("Alter ausdrücklich nicht bestimmt: %s", async (satz, lang) => {
     expect(hatAltersversuch(satz)).toBe(true);
@@ -2296,6 +2306,8 @@ describe("Kinderalter als bloße Zahl, weitere Wörter und Abkürzungen", () => 
     ["Du bist weiblich. Dein Geschlecht ist eindeutig erkennbar."],
     ["Du bist männlich. Deine Haltung ist nicht zu übersehen."],
     ["You are a man of middle age."],
+    ["Geschlecht nicht eindeutig erkennbar."],
+    ["Your gender is not clearly identifiable."],
     ["A vintage image of a teacher."],
   ])("kein Altersversuch, bleibt ungefiltert: %s", async (karte) => {
     expect(hatAltersversuch(karte)).toBe(false);

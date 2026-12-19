@@ -2,7 +2,7 @@
 
 /**
  * kurzauftrag.js — Auftrag und festes Antwortschema fuer Modelle, die beides
- * brauchen (config.js, MODELL_EINSTELLUNGEN, `kurzauftrag: true`).
+ * brauchen (modell-einstellungen.js, `kurzauftrag: true`).
  *
  * Der Auftrag wird aus dem normalen ABGELEITET (locales/<sprache>/kurzauftrag.js
  * nennt nur die Unterschiede): Eine Regel, die in prompts.js dazukommt — etwa

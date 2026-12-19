@@ -694,6 +694,10 @@ Skript, und der Server lehnt das Modell ab:
        node scripts/modell-umschalten.js mistral-5-nano --zusage-bestaetigt
        node scripts/modell-umschalten.js mistral-5-nano --zusage-bestaetigt --ausfuehren
 
+**Vor einem Functions-Rollback (Hebel 4) auf eine Fassung vor 5.8.0 zuerst auf
+`mistral-large-2512` zurückschalten:** Ältere Fassungen kennen Nano nicht, lehnen
+den Einstellungssatz ab, und es liefe keine Analyse.
+
 Prüfen wie in Schritt 4 oben. Zurück: `node scripts/modell-umschalten.js
 mistral-large-2512 --ausfuehren`.
 
@@ -701,6 +705,9 @@ mistral-large-2512 --ausfuehren`.
 Nachfolger eingestellt sein; gemessen und vorbereitet ist Mistral 5 Nano.
 
 ### 4. Functions-Rollback auf einen früheren Stand (~2 min)
+
+Rechnet gerade Mistral 5 Nano und ist das Ziel älter als 5.8.0: zuerst auf Large 3
+zurückschalten (3c).
 
 ```bash
 git fetch --tags

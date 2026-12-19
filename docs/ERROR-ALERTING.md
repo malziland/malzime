@@ -472,6 +472,34 @@ reihen, und eine dauerhaft leere Antwort, die nie eine geschrieben hat.
 
 Was dann zu tun ist: [RUNBOOK.md](RUNBOOK.md), „Nachricht „Beast-Werbung fällt aus““.
 
+## Push „Mistral-Guthaben pruefen“ (seit 19.12.2026)
+
+Eigener Push über denselben ntfy-Weg, Titel „malziME: Mistral-Guthaben
+pruefen“. Ab 04.01.2027 rechnet Mistral über Vorauszahlung ab; ist das Guthaben
+leer, scheitert jede Analyse, bis jemand auflädt. Der Alarm „Analyse
+gescheitert“ kommt daneben weiterhin, nennt aber die Ursache nicht.
+
+- **Wann:** Mistral antwortet mit HTTP 402, oder mit 403 und einem
+  Abrechnungs-Code ab 2300. Die Nachricht nennt die Ursache nach dem Code
+  (Guthaben leer, Ausgabengrenze, Zahlung gescheitert, Konto angehalten).
+  Vorher warnt sie nicht: Den Kontostand fragt malziME nicht ab.
+- **Wie oft:** nach der ersten Ablehnung innerhalb von rund einer Minute, danach
+  erst wieder bei einer Ablehnung mindestens 60 Minuten nach der letzten
+  Nachricht (59 Minuten nicht, 60 schon; `guthaben-wache.test.js`). Nach dem
+  Aufladen kommt nichts mehr.
+- **Woher:** Der Arbeiter vermerkt Zeitpunkt und Code in `stats/guthaben-wache`,
+  der Aufräumdienst (`reapJobs`, jede Minute) liest und sendet. Kein Inhalt,
+  keine Kennung.
+- **Zustellung — lieber doppelt als keine:** Vor dem Versand reserviert die Wache
+  die Nachricht für fünf Minuten; als gemeldet gilt sie erst, wenn der Versand
+  Erfolg meldet. Sonst versucht es nach Ablauf der Reservierung der nächste Lauf.
+- **Wenn die Wache selbst ausfällt:** Lässt sich die Ablehnung nicht vermerken,
+  steht die Fehlerzeile `guthaben-wache-nicht-vermerkt` im Protokoll; fünf Läufe
+  ohne Messung in Folge ergeben `guthaben-wache-nicht-messbar`.
+
+Was dann zu tun ist: [RUNBOOK.md](RUNBOOK.md), „Nachricht „Mistral-Guthaben
+pruefen““.
+
 ## Was passiert dann?
 
 - Loggt eine Function einen Fehler, kommt eine Benachrichtigung — bei malziME

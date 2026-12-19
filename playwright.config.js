@@ -17,8 +17,12 @@ export default defineConfig({
        klar, dass die Arbeiterzahl wirkt und die Reissleine das Problem war.
      Jetzt beides zusammen: vier Arbeiter UND `test.slow()` fuer den teuren Test
      (siehe e2e/sprachumschalter.test.js). Diese Kombination gab es vorher nie.
-     Mehr als vier bringt nichts: Der Pipeline-Rechner hat vier Kerne. */
-  workers: process.env.CI ? 4 : undefined,
+     Mehr als vier bringt nichts: Der Pipeline-Rechner hat vier Kerne.
+     AUCH AUF DEM MAC VIER (19.12.2026): Ohne Angabe nimmt Playwright dort die
+     Haelfte der Kerne, also sieben. Testet daneben eine zweite Sitzung, reissen
+     reihenweise Tests ihre Zeitgrenze (Lauf nach 25 Minuten abgebrochen). Mit
+     vier: 6,7 Minuten neben einer testenden Sitzung. */
+  workers: 4,
   /* BEFUND 31.08.2026 (Runde 4, F-8): Hier stand nichts zu `retries` —
      Playwright nimmt dann 0. Das Ergebnis war richtig, aber es war keine
      Entscheidung, sondern eine Vorgabe, die niemand geprueft hatte.

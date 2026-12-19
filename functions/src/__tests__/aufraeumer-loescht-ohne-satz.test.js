@@ -18,12 +18,14 @@ jest.mock("../db", () => ({ datenbank: () => mockDatenbank }));
 jest.mock("../queue-storage", () => ({ deleteImage: jest.fn(async () => true) }));
 /* Seit 16.10.2026 zaehlt der Aufraeumdienst vor dem Loeschen (statistik.js)
    und fragt die Wartezeit-Wache (wartezeit-wache.js), seit 21.10.2026 auch
-   die Werbe-Wache (werbe-wache.js). Alle drei haben eigene Pruefungen
-   (statistik.test.js, zaehlen-vor-dem-loeschen.test.js,
-   wartezeit-wache.test.js, werbe-wache.test.js); hier bleiben sie stumm. */
+   die Werbe-Wache (werbe-wache.js), seit 19.12.2026 die Guthaben-Wache
+   (guthaben-wache.js). Alle haben eigene Pruefungen (statistik.test.js,
+   zaehlen-vor-dem-loeschen.test.js, wartezeit-wache.test.js,
+   werbe-wache.test.js, guthaben-wache.test.js); hier bleiben sie stumm. */
 jest.mock("../statistik", () => ({ zaehleVorDemLoeschen: jest.fn(async () => ({ gezaehlt: 0, gescheitert: 0 })) }));
 jest.mock("../wartezeit-wache", () => ({ pruefeWartezeit: jest.fn(async () => ({ status: "im-rahmen" })) }));
 jest.mock("../werbe-wache", () => ({ pruefeWerbung: jest.fn(async () => ({ status: "im-rahmen" })) }));
+jest.mock("../guthaben-wache", () => ({ pruefeGuthaben: jest.fn(async () => ({ status: "im-rahmen" })) }));
 jest.mock("../counter", () => ({ releaseHourlySlot: jest.fn(async () => {}) }));
 
 const { SATZ } = require("../test-satz");

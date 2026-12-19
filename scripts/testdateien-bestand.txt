@@ -87,6 +87,7 @@ functions/src/__tests__/freigabe-ueber-die-hilfe.test.js
 functions/src/__tests__/fremd-meldungen-script.test.js
 functions/src/__tests__/fremddateien-script.test.js
 functions/src/__tests__/gepackte-anfragen.test.js
+functions/src/__tests__/guthaben-wache.test.js
 functions/src/__tests__/handle-enqueue.test.js
 functions/src/__tests__/handle-erinnerung.test.js
 functions/src/__tests__/handle-errors.test.js

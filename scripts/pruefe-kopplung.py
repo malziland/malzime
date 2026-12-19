@@ -288,12 +288,12 @@ ABHAENGIGKEITS_GRENZEN = {
     # des gewaehlten Modells an den Browser. Auf 17: laufzeit-wache.js misst gegen
     # die wirksame Zeitgrenze des Modells (Abnahme 19.11.2026 P2-3).
     "config": 17,
-    # ANGEHOBEN 16.10.2026 von 10 auf 13: db.js ist mit Absicht die EINZIGE
-    # Stelle, an der eine Datenbankverbindung entsteht (db-zentral.test.js).
-    # Wer eine eigene Sammlung oder Marke schreibt (statistik.js,
-    # wartezeit-wache.js), haengt daran — Durchreichen waere die schlechtere
-    # Kopplung.
-    "db": 13,
+    # ANGEHOBEN 16.10.2026 von 10 auf 13, 19.12.2026 auf 14: db.js ist mit Absicht
+    # die EINZIGE Stelle, an der eine Datenbankverbindung entsteht
+    # (db-zentral.test.js). Wer eine eigene Sammlung oder Marke schreibt
+    # (statistik.js, wartezeit-wache.js, guthaben-wache.js), haengt daran —
+    # Durchreichen waere die schlechtere Kopplung.
+    "db": 14,
 }
 
 

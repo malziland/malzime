@@ -39,6 +39,7 @@ jest.mock("../queue-storage", () => ({ deleteImage: jest.fn() }));
 jest.mock("../statistik", () => ({ zaehleVorDemLoeschen: jest.fn(async () => ({ gezaehlt: 0, gescheitert: 0 })) }));
 jest.mock("../wartezeit-wache", () => ({ pruefeWartezeit: jest.fn(async () => ({ status: "im-rahmen" })) }));
 jest.mock("../werbe-wache", () => ({ pruefeWerbung: jest.fn(async () => ({ status: "im-rahmen" })) }));
+jest.mock("../guthaben-wache", () => ({ pruefeGuthaben: jest.fn(async () => ({ status: "im-rahmen" })) }));
 jest.mock("../counter", () => ({ releaseHourlySlot: jest.fn() }));
 jest.mock("../db", () => ({
   datenbank: () => ({

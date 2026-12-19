@@ -26,6 +26,7 @@ jest.mock("../queue-storage", () => ({
 jest.mock("../statistik", () => ({ zaehleVorDemLoeschen: jest.fn(async () => ({ gezaehlt: 0, gescheitert: 0 })) }));
 jest.mock("../wartezeit-wache", () => ({ pruefeWartezeit: jest.fn(async () => ({ status: "im-rahmen" })) }));
 jest.mock("../werbe-wache", () => ({ pruefeWerbung: jest.fn(async () => ({ status: "im-rahmen" })) }));
+jest.mock("../guthaben-wache", () => ({ pruefeGuthaben: jest.fn(async () => ({ status: "im-rahmen" })) }));
 jest.mock("../counter", () => ({
   releaseHourlySlot: jest.fn(),
 }));
@@ -71,7 +72,10 @@ describe("reapJobs", () => {
     const { pruefeWerbung } = require("../werbe-wache");
     const melder = jest.fn();
     const werbeMelder = jest.fn();
-    await reapJobs({ melder, werbeMelder });
+    const { pruefeGuthaben } = require("../guthaben-wache");
+    const guthabenMelder = jest.fn();
+    await reapJobs({ melder, werbeMelder, guthabenMelder });
+    expect(pruefeGuthaben).toHaveBeenCalledWith({ melder: guthabenMelder });
     expect(pruefeWartezeit).toHaveBeenCalledWith({ melder });
     expect(pruefeWerbung).toHaveBeenCalledWith({ melder: werbeMelder });
   });

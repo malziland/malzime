@@ -218,6 +218,8 @@ async function hostingAdressenNachstellen(page) {
     (url) => REWRITES.has(url.pathname),
     async (route) => {
       const adresse = new URL(route.request().url());
+      /* 127.0.0.1: ohne Namensaufloesung, siehe sprachumschalter-unterseiten.test.js. */
+      adresse.hostname = "127.0.0.1";
       const antwort = await route.fetch({ url: adresse.origin + REWRITES.get(adresse.pathname) });
       await route.fulfill({ response: antwort });
     }

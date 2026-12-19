@@ -610,7 +610,7 @@ async function generateBeastAds(boostProfile, standardAds, lang, messung = null,
        die Werbe-Wache. Vorgabe Christoph 21.10.2026; Abwaegung:
        docs/SECURITY-MODEL.md, "Kurze Aussetzer beim Werbe-Aufruf". */
     const aussetzer = istKurzerAussetzer(err);
-    if (messung) messung.werbeAufruf = aussetzer ? "aussetzer" : "fehler";
+    if (messung) Object.assign(messung, { werbeAufruf: aussetzer ? "aussetzer" : "fehler", werbeFehler: err });
     (aussetzer ? console.warn : console.error)(
       JSON.stringify({
         severity: aussetzer ? "WARNING" : "ERROR",
@@ -786,7 +786,7 @@ async function callSingleLarge(messages, remainingBudget, attemptLabel, aufruf, 
        scheiterte). Diese Warnung sagt, WARUM; ein Tierfoto, das trotzdem
        sein Profil bekommt, loest so keinen Fehlalarm mehr aus. */
     /* Erster Abriss: Warnung, es folgt ein Neuversuch (runSingleLargeCall). */
-    if (dauer) textmengeZaehlen(dauer, { wiederholungen: err && err.wiederholungen });
+    if (dauer) textmengeZaehlen(Object.assign(dauer, { kiFehler: err }), { wiederholungen: err && err.wiederholungen });
     if (
       attemptLabel === "first" &&
       neuversuchNachZeitgrenze(err, modellEinstellungen(modellDer(dauer)), remainingBudget)

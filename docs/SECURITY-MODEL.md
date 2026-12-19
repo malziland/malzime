@@ -1100,7 +1100,9 @@ Untergrenze.
      Hauptwort („Alter Mann“). Ergänzt am 19.12.2026: In einem
      Modellvergleich beantwortete die KI ein Kinderfoto so, und Stufe 2 griff
      nicht. Getragene Folge: Auch Erwachsene, deren Alter die KI
-     ausdrücklich offen lässt, werden geschützt.
+     ausdrücklich offen lässt, werden geschützt, ebenso Erwachsene ohne
+     lesbares Alter, in deren Karte etwas anderes „nicht erkennbar“ ist
+     („Graue Haare sind noch nicht erkennbar“).
 
    Hat weder der Anker noch ein erster Satz ein lesbares Alter und steht
    irgendwo ein solcher Versuch, gilt das Alter als nicht lesbar; eine Zahl

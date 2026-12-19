@@ -2276,6 +2276,13 @@ describe("Kinderalter als bloße Zahl, weitere Wörter und Abkürzungen", () => 
     ["cannot tell", "en"],
     ["hard to tell", "en"],
     ["not specified", "en"],
+    /* Nachabnahme 19.12.2026: Nur die Formel selbst ist ausgenommen. */
+    ["cannot clearly identify", "en"],
+    ["not clearly identified", "en"],
+    ["not identifiable", "en"],
+    ["not discernible", "en"],
+    ["indeterminable", "en"],
+    ["nicht erschließbar", "de"],
   ];
   test.each(NICHT_BESTIMMT)("Alter ausdrücklich nicht bestimmt: %s", async (satz, lang) => {
     expect(hatAltersversuch(satz)).toBe(true);

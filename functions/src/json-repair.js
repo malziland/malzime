@@ -19,6 +19,7 @@
  * heute beide Failure-Modi gezeigt: Malformed-JSON und Truncation).
  */
 
+const { alsZahl } = require("./sicherheit");
 let json5;
 try {
   json5 = require("json5");
@@ -368,7 +369,7 @@ function boundProfileLevel(level) {
         bounded[key] = {
           label: typeof cat.label === "string" ? cat.label.slice(0, 200) : String(key),
           value: typeof cat.value === "string" ? cat.value.slice(0, STRING_BOUND_CATEGORY) : "",
-          confidence: typeof cat.confidence === "number" ? Math.max(0, Math.min(1, cat.confidence)) : 0.5,
+          confidence: alsZahl(cat.confidence),
         };
       }
     }
@@ -440,7 +441,7 @@ function applyBounds(parsed) {
         bounded[key] = {
           label: typeof cat.label === "string" ? cat.label.slice(0, 200) : String(key),
           value: typeof cat.value === "string" ? cat.value.slice(0, STRING_BOUND_CATEGORY) : "",
-          confidence: typeof cat.confidence === "number" ? Math.max(0, Math.min(1, cat.confidence)) : 0.5,
+          confidence: alsZahl(cat.confidence),
         };
       }
     }

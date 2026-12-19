@@ -27,8 +27,8 @@
    Kommentare an den Stellen, wo die Begründung nicht offensichtlich ist. */
 const T1_NORMAL = {
   mistralTimeoutMs: 90000,
-  /* GILT FUER JEDES ERLAUBTE MODELL (seit 19.11.2026, config.js
-     MODELL_EINSTELLUNGEN). Die Textmenge reicht dem Modell, das am meisten
+  /* GILT FUER JEDES ERLAUBTE MODELL (seit 19.11.2026,
+     modell-einstellungen.js). Die Textmenge reicht dem Modell, das am meisten
      braucht (Large 4: Das Nachdenken zaehlt zu den Antwort-Token, 31.10.2026
      rund 10.500 je Analyse, Spitze 15.500); Large 3 braucht rund 2.800. Die
      410 s verlangt die Kopplung fuer 16000 Token bei der langsamsten je

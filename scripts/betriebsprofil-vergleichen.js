@@ -32,7 +32,7 @@ const wurzel = pfad.resolve(__dirname, "..");
 const { createRequire } = require("module");
 const req = createRequire(pfad.join(wurzel, "functions", "package.json"));
 const { PROFILE, AKTIV, AUSGEMUSTERT } = require(pfad.join(wurzel, "functions", "src", "produktiv-satz.js"));
-const { MISTRAL_MODEL, ERLAUBTE_MODELLE } = require(pfad.join(wurzel, "functions", "src", "config.js"));
+const { MISTRAL_MODEL, modellHindernis } = require(pfad.join(wurzel, "functions", "src", "config.js"));
 
 /* Dokumentdaten holen: aus der Datei (Probe) oder aus der echten Datenbank. */
 async function dokumentLesen() {
@@ -79,9 +79,8 @@ function abweichungen(daten, heute = new Date(), aus = AUSGEMUSTERT) {
      scripts/modell-umschalten.js): Es darf vom Repo abweichen, sonst haette
      jedes Umschalten die naechste Auslieferung gesperrt. Abweichung ist nur
      ein Wert, den der Betrieb ablehnen wuerde. Fehlt es, gilt config.js. */
-  if (daten.modell !== undefined && !ERLAUBTE_MODELLE.includes(daten.modell)) {
-    liste.push(`modell: DB=${JSON.stringify(daten.modell)} ist nicht erlaubt (${ERLAUBTE_MODELLE.join(", ")})`);
-  }
+  const hindernis = daten.modell === undefined ? null : modellHindernis(daten.modell, daten.modellFreigabe);
+  if (hindernis) liste.push(`modell: DB=${JSON.stringify(daten.modell)} — ${hindernis}`);
   const dbProfile = daten.profile && typeof daten.profile === "object" ? daten.profile : {};
   for (const [name, repo] of Object.entries(PROFILE)) {
     const db = dbProfile[name];

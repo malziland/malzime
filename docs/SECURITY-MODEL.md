@@ -2176,8 +2176,9 @@ gebraucht, obwohl nur ein Name wechselte.
 **Warum das die frühere Regel „Modell bleibt im Code“ nicht bricht.** Die Regel
 schützte die Zusage, welches Modell rechnet: Ein Schreibzugriff sollte die
 Analyse nicht still auf ein fremdes Modell lenken können. Das bleibt so —
-wählbar ist nur, was im Code in `MODELL_EINSTELLUNGEN` steht (heute Large 3 und
-Large 4, beide am EU-Endpunkt, beide von „Mistral Large, in der EU“ gedeckt).
+wählbar ist nur, was im Code in `MODELL_EINSTELLUNGEN` steht (Large 3 und
+Large 4; seit 19.12.2026 auch Mistral 5 Nano, gesperrt bis zur bestätigten
+Datenschutz-Zusage, eigener Abschnitt unten), alle am EU-Endpunkt.
 Jeder andere Wert legt den Satz still, statt ihn zu übernehmen. Ein neues
 Modell braucht weiterhin Code, Messung und Auslieferung. Sichtbar ist die Wahl
 im Protokoll jeder Analyse (Feld `model`), in der Zeile des Einstellungssatzes
@@ -2190,9 +2191,50 @@ ersten Aufrufs, auch für Nachfrage und Werbe-Aufruf. Passt der aktive Satz
 nicht zum gewählten Modell, wird er abgelehnt; das Umschalt-Skript prüft das
 vor dem Schreiben mit derselben Funktion.
 
-**Restrisiko.** Wer Schreibrechte auf Firestore hat, kann zwischen den zwei
+**Restrisiko.** Wer Schreibrechte auf Firestore hat, kann zwischen den
 erlaubten Modellen wechseln, ohne dass der Quelltext es zeigt. Die Rechtstexte
 bleiben dabei wahr; sichtbar ist die Wahl in `/api/stats`.
+
+## Mistral 5 Nano vorbereitet, aber gesperrt (19.12.2026)
+
+**Entscheidung.** Mistral 5 Nano ist als Nachfolger von Large 3 (Abschaltung
+30.04.2027) fertig eingebaut: eigener, aus dem normalen abgeleiteter Auftrag
+(`kurzauftrag.js`), festes Antwortschema, eigene Grenzen. Es rechnet nicht. Der
+Einstellungssatz wird abgelehnt, solange neben `modell` nicht das Feld
+`modellFreigabe` denselben Namen trägt (`modellHindernis` in
+`modell-einstellungen.js`); das Umschalt-Skript schreibt es nur mit
+`--zusage-bestaetigt`.
+
+**Begründung.** Mistral nimmt Modelle im Vorschau-Stand von der Zusage aus, Ein-
+und Ausgaben nicht zu speichern. Unsere Datenschutzerklärung sagt das aber zu. Ein
+Umschalten aus Gewohnheit oder Versehen darf diese Zusage nicht brechen können.
+
+**Messung** (19.12.2026, 14 Fotos mit bekanntem Alter, je drei Läufe, echter
+Programmweg; Nano deutsch im Vergleich mit Large 3): Dauer im Median 44 gegen
+33 s, längste 65 gegen 39 s; 42 von 42 vollständig bei beiden; Abweichung beim
+Alter von Kindern 1,1 Jahre bei beiden, bei Erwachsenen 4,1 gegen 9,4 Jahre;
+Kinderschutz 21 von 21 bei beiden; Kosten je 1.000 Analysen rund 4,70 gegen
+6,80 $. Englisch: Median 39 s, 42 von 42, Kinderschutz 21 von 21; in 2 von 42
+Läufen kam die eigene Werbeliste nicht zustande und die des Hauptaufrufs blieb
+stehen.
+
+**Preis.** Die deutschen Texte sind öfter holprig (blind gelesen rund jede fünfte
+Textstelle, Large 3 rund jede hundertste). Ein Korrekturdurchgang wurde
+gemessen und verworfen: 24 bis 45 s länger und teurer, der Rest blieb.
+
+**Was sich für Large 3 und Large 4 ändert:** nichts; Auftrag, Grenzen und
+Aufruf sind in `mistral-modell-aus-satz.test.js` festgehalten.
+
+**Website.** Die Kurzvorstellung nennt statt „Mistral Large“ jetzt den Anbieter
+Mistral AI. Datenschutzerklärung und Nutzungsbedingungen nennen kein Modell und
+gelten unverändert, sobald Schritt 2 der Anleitung (`docs/RUNBOOK.md`, 3c)
+bestätigt ist.
+
+**Restrisiko.** Wer Schreibrechte auf Firestore hat, könnte beide Felder von Hand
+setzen. Das ist ein bewusster Eingriff, kein Versehen, und in `/api/stats` sichtbar.
+
+**Bedingung für Neubewertung.** Mistral gibt Nano offiziell frei, ändert Namen oder
+Preis, oder die Nachmessung vor dem Umschalten weicht ab.
 
 ## Hochladen: stille Wiederholung, Auftragsnummer aus einer Zufallszahl des Browsers (17.12.2026)
 

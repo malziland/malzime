@@ -3,22 +3,26 @@
  *
  * Seit 19.11.2026 waehlt das Feld `modell` im Dokument config/betriebsprofil,
  * welches Modell rechnet (functions/src/betriebsprofil.js). Zeitgrenze,
- * Textmenge und Werbe-Aufruf haengen am Modell (config.js,
- * MODELL_EINSTELLUNGEN) und wechseln mit. Wirkung nach hoechstens rund
+ * Textmenge und Werbe-Aufruf haengen am Modell (functions/src/
+ * modell-einstellungen.js) und wechseln mit. Wirkung nach hoechstens rund
  * 30 Sekunden (Zwischenspeicher je Instanz); eine laufende Analyse bleibt bei
  * ihrem Modell. Anleitung: docs/RUNBOOK.md, Abschnitt 3c.
  *
  * SICHERUNGEN, weil dieses Skript in die Produktionsdatenbank schreibt:
- *   · nur Modelle aus ERLAUBTE_MODELLE (config.js);
+ *   · nur erlaubte Modelle (modell-einstellungen.js);
+ *   · Mistral 5 Nano nur mit --zusage-bestaetigt: Solange Mistral es als
+ *     Vorschau fuehrt, gilt die Zusage „nichts wird gespeichert“ dafuer nicht.
+ *     Was vorher zu pruefen ist, steht in docs/RUNBOOK.md, Abschnitt 3c;
  *   · der aktive Satz muss zum Modell passen — mit derselben Pruefung, die im
  *     Betrieb entscheidet; sonst liefe danach keine Analyse;
  *   · ohne --ausfuehren wird nur angezeigt;
- *   · es schreibt NUR das Feld modell (update) und misst danach nach;
+ *   · es schreibt NUR die Felder modell und (bei Nano) modellFreigabe (update) und misst danach nach;
  *   · es weigert sich, wenn FIRESTORE_EMULATOR_HOST gesetzt ist.
  *
  * Aufruf:
  *   node scripts/modell-umschalten.js mistral-large-2512               nur anzeigen
  *   node scripts/modell-umschalten.js mistral-large-2512 --ausfuehren  wirklich schreiben
+ *   node scripts/modell-umschalten.js mistral-5-nano --zusage-bestaetigt [--ausfuehren]
  *   … --projekt <projekt-id>                                           anderes Projekt als "malzime"
  */
 const pfad = require("path");
@@ -31,7 +35,7 @@ if (process.env.FIRESTORE_EMULATOR_HOST) {
   process.exit(1);
 }
 
-const { FIRESTORE_DATABASE_ID, ERLAUBTE_MODELLE, MISTRAL_MODEL } = require(
+const { FIRESTORE_DATABASE_ID, modellHindernis, MISTRAL_MODEL } = require(
   pfad.join(wurzel, "functions", "src", "config.js")
 );
 const { _pruefe } = require(pfad.join(wurzel, "functions", "src", "betriebsprofil.js"));
@@ -41,8 +45,19 @@ const ausfuehren = process.argv.includes("--ausfuehren");
 const projektStelle = process.argv.indexOf("--projekt");
 const PROJEKT = projektStelle === -1 ? "malzime" : process.argv[projektStelle + 1];
 
-if (!ERLAUBTE_MODELLE.includes(modell)) {
-  console.error(`ABBRUCH: "${modell || ""}" ist nicht erlaubt. Erlaubt: ${ERLAUBTE_MODELLE.join(", ")}`);
+/* Dieselbe Pruefung wie im Betrieb (betriebsprofil.js). Die Bestaetigung gilt
+   nur fuer genau dieses Modell und wird mitgeschrieben. */
+const braucheFreigabe = modellHindernis(modell) !== null && modellHindernis(modell, modell) === null;
+const bestaetigt = process.argv.includes("--zusage-bestaetigt");
+const hindernis = modellHindernis(modell, bestaetigt ? modell : undefined);
+if (hindernis) {
+  console.error(`ABBRUCH: ${hindernis}`);
+  if (braucheFreigabe) {
+    console.error(
+      "Erst pruefen, dann mit --zusage-bestaetigt aufrufen: Das Modell ist offiziell veroeffentlicht (keine " +
+        "Vorschau) und Mistral speichert dafuer nichts (docs/RUNBOOK.md, Abschnitt 3c)."
+    );
+  }
   process.exit(2);
 }
 if (!PROJEKT || PROJEKT.startsWith("--")) {
@@ -75,11 +90,11 @@ const ref = getFirestore(FIRESTORE_DATABASE_ID).doc("config/betriebsprofil");
   console.log(`Pruefung:   Satz "${daten.aktiv}" passt zu ${modell}`);
 
   if (!ausfuehren) {
-    console.log(`\nNur angezeigt. Zum Umschalten: node scripts/modell-umschalten.js ${modell} --ausfuehren`);
+    console.log(`\nNur angezeigt. Zum Umschalten denselben Befehl mit --ausfuehren aufrufen.`);
     process.exit(0);
   }
 
-  await ref.update({ modell });
+  await ref.update(braucheFreigabe ? { modell, modellFreigabe: modell } : { modell });
   const zurueck = (await ref.get()).data();
   if (zurueck.modell !== modell) {
     console.error(`FEHLER: zurueckgelesen "${zurueck.modell}", erwartet "${modell}"`);

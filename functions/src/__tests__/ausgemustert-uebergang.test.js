@@ -101,7 +101,13 @@ describe("Abgleich: Feld modell", () => {
   });
 
   test.each(ERLAUBTE_MODELLE)("%s ist keine Abweichung", (modell) => {
-    expect(abweichungen({ ...wieImRepo(), modell })).toEqual([]);
+    expect(abweichungen({ ...wieImRepo(), modell, modellFreigabe: modell })).toEqual([]);
+  });
+
+  test("Nano ohne bestaetigte Datenschutz-Zusage ist eine Abweichung", () => {
+    expect(abweichungen({ ...wieImRepo(), modell: "mistral-5-nano" })).toEqual([
+      expect.stringMatching(/^modell: .*nicht freigegeben/),
+    ]);
   });
 
   test.each([["mistral-small-latest"], [""], [null]])("%p ist eine Abweichung", (modell) => {

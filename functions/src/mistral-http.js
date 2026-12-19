@@ -197,6 +197,7 @@ async function callMistralRawUnthrottled({
   maxTokens,
   temperature,
   forceJSON,
+  antwortSchema,
   timeoutMs,
   timeoutCapMs,
   cacheKey,
@@ -210,15 +211,18 @@ async function callMistralRawUnthrottled({
      Flags (Standard aus = kein `stream: true`, nirgends). */
   const streamen = typeof onLiveText === "function";
 
+  const { aufrufZusatz, ohneTemperatur } = modellEinstellungen(model);
   const body = {
     model,
     messages,
     max_tokens: maxTokens,
-    temperature,
-    ...modellEinstellungen(model).aufrufZusatz,
+    ...(ohneTemperatur ? {} : { temperature }),
+    ...aufrufZusatz,
   };
   if (streamen) body.stream = true;
   if (forceJSON) body.response_format = { type: "json_object" };
+  /* Festes Schema nur fuer Modelle mit Kurzauftrag (kurzauftrag.js). */
+  if (antwortSchema) body.response_format = { type: "json_schema", json_schema: antwortSchema };
   /* v2.5: Prompt-Caching. `prompt_cache_key` erhoeht die Chance, dass Mistral
      den immer gleichen Prompt-ANFANG (unser statischer Anweisungstext, ~9.500
      der 10.821 Eingabe-Tokens) wiederverwendet statt neu zu berechnen —

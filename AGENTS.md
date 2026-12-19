@@ -76,8 +76,9 @@ functions/src/       Firebase Cloud Functions 2nd Gen (Node 24, europe-west1) �
   betriebsprofil.js  Die einstellbaren Werte (Liste: docs/BETRIEBSPROFILE.md), ihre Grenzen
                      und das Lesen aus Firestore; ist der Satz nur gerade nicht lesbar, gilt
                      der zuletzt gueltig gelesene weiter. Vier Obergrenzen SIND Datenschutzzusagen.
-                     Feld `modell` waehlt das Mistral-Modell (nur ERLAUBTE_MODELLE; Umschalten:
+                     Feld `modell` waehlt das Mistral-Modell (nur ERLAUBTE_MODELLE, Nano nur mit Feld `modellFreigabe`; Umschalten:
                      scripts/modell-umschalten.js)
+  modell-einstellungen.js  Die erlaubten Mistral-Modelle und was am Aufruf je Modell anders ist; Mistral 5 Nano nur mit bestaetigter Datenschutz-Zusage (modellHindernis); weitergereicht von config.js
   betriebsprofil-kopplung.js  Welche Werte eines Satzes zusammenpassen muessen, auch zum gewaehlten Modell (reine Rechnung, von betriebsprofil.js aufgerufen)
   produktiv-satz.js  Die Werte fuer den echten Betrieb — Quelle fuer config/betriebsprofil und fuer die Spalte „heute“ der Doku
   test-satz.js       Der Einstellungssatz fuer die Tests, an einer Stelle
@@ -100,6 +101,8 @@ functions/src/       Firebase Cloud Functions 2nd Gen (Node 24, europe-west1) �
   mistral.js         Mistral AI: runSingleLargeCall (Large macht Beschreibung + beide Profile in EINEM Call; je Analyse geht eine der Formvorlagen mit) + generateBeastAds (zweiter Aufruf ohne Bild)
   mistral-http.js    Netzschicht zu Mistral: Zugangsschluessel, Zeitgrenzen, Antwort als Strom, Ueberlastmeldung erkennen
   mistral-antwort.js  Antwort der KI auseinandernehmen (reine Funktionen): Live-Text, fehlende Karten, Maskierung (escapeXml)
+  kurzauftrag.js     Auftrag und festes Antwortschema fuer Modelle mit `kurzauftrag: true` (heute nur Mistral 5 Nano, vorbereitet, nicht in Betrieb): aus dem normalen Auftrag abgeleitet, jede Regel dort gilt damit auch hier
+  sicherheit.js      Wie sicher sich die KI bei einer Karte ist: Wort (Nano) oder Zahl (Large), fuer die Anzeige immer Zahl
   auftrag-wechsel.js  Was am Analyse-Auftrag je Analyse wechselt: die Marken-Sperre hinter dem Bild und die Formvorlage am Ende (beide gewuerfelt, fuer Tests und Messungen vorgebbar)
   ueberlast.js       Was ein Mistral-Aufruf tut, wenn Mistral ablehnt (429) oder kurz weg ist (502, 503, 504); was beim Werbe-Aufruf als kurzer Aussetzer gilt (istKurzerAussetzer)
   json-repair.js     Defensiver JSON-Parser fuer LLM-Outputs (direkt -> heuristisch -> json5 -> Truncation-Recovery)
@@ -139,9 +142,11 @@ functions/src/       Firebase Cloud Functions 2nd Gen (Node 24, europe-west1) �
     manifest.json    Verfuegbare Sprachen + Default
     de/prompts.js    Deutsche Prompts (Analyse-Auftrag mit Alterskalibrierung und SUBJECT-Klassifikation: ein Regelteil, daran je eine Formvorlage = singleLargePromptVarianten; beastAdsSystem/beastAdsUser, Marken-Sperre, injectionWarning)
     de/muster.js     Deutsche Formvorlagen am Ende des Analyse-Auftrags (reine Daten: mehrere ausgefuellte Beispiel-Antworten, je Analyse geht eine mit; Regeln fuer eine neue Vorlage im Kopf der Datei)
+    de/kurzauftrag.js  Deutsche Unterschiede des Kurzauftrags (reine Daten; jede Aenderung braucht eine neue Messung)
     de/animals.js    Deutsche Tier-Easter-Egg-Profile
     en/prompts.js    Englische Prompts (Spiegelung von de/prompts.js)
     en/muster.js     Englische Formvorlagen (Spiegelung von de/muster.js)
+    en/kurzauftrag.js  Englische Unterschiede des Kurzauftrags (Spiegelung von de/kurzauftrag.js)
   __tests__/         Jest Unit-Tests + fixtures/ fuer json-repair
   scripts/           Dev-Tools (Lasttests, Forschungs-Skripte)
 
@@ -226,7 +231,7 @@ Einzelbefehle:
 ## Mistral-Architektur (seit v1.6.0)
 
 Die komplette KI-Pipeline laeuft ueber Mistral AI, in genau einem Weg:
-`runSingleLargeCall` in `mistral.js` schickt das Bild EINMAL an Mistral Large 3 (`mistral-large-2512`; seit 19.11.2026 wieder; im Betrieb umschaltbar auf Large 4 über das Feld `modell` im Einstellungssatz, nur zwischen `ERLAUBTE_MODELLE` in `config.js`, Wechsel: docs/RUNBOOK.md „Mistral-Modell wechseln“)
+`runSingleLargeCall` in `mistral.js` schickt das Bild EINMAL an Mistral Large 3 (`mistral-large-2512`; seit 19.11.2026 wieder; im Betrieb umschaltbar auf Large 4 und, sobald Mistral es offiziell freigibt, auf Mistral 5 Nano über das Feld `modell` im Einstellungssatz, nur zwischen `ERLAUBTE_MODELLE` in `modell-einstellungen.js`, Wechsel: docs/RUNBOOK.md „Mistral-Modell wechseln“)
 und erhaelt Beschreibung + beide Profile (Normal + Beast) in einer Antwort. Laeuft im
 Queue-Worker `handle-process-job.js`; SUBJECT-Klassifikation + Privacy-Risks werden
 aus den `subject`/`visible_text`-Feldern der Antwort abgeleitet. Der Auftrag endet
@@ -256,7 +261,7 @@ Wenn Mistral nicht antwortet, gibt es keinen anderen KI-Provider als Fallback. D
 - Whoever adds or deletes a test file under `functions/src/__tests__`, `public/__tests__` or `e2e` updates `scripts/testdateien-bestand.txt` in the same commit (`python3 scripts/pruefe-kopplung.py --bestand` prints the list)
 - Whoever changes a step in one of the six required CI jobs, in the job `datumspruefungen` (the checks that depend on the date — audit gate, deadline of the ZDR promise, time-bomb probe; not a required check, the required check `pruefungen` collects its result, and only this job may run them), or in the helper job `test-e2e-teil` (the browser tests, split across several machines with `--shard`; the required check `test-e2e` only collects their results), also updates `SCHRITTFOLGE_CI` in `scripts/pruefe-deploy-riegel.py` (`python3 scripts/pruefe-deploy-riegel.py --vertrag-schritte` prints it)
 - Checks that walk the whole directory (the clock guard and the vendored checks under `scripts/pruefungen/`) ask git themselves and read only what git knows (no ignored private folders); before the push they run exactly as in the pipeline
-- Both profiles (normal + boost) come from ONE call (`runSingleLargeCall` in `mistral.js`); the prompt text lives in `locales/*/prompts.js` — one rule part, followed by one of several format templates from `locales/*/muster.js` (`singleLargePromptVarianten`, one per analysis). Whoever adds or changes a template follows the rules in the header of `de/muster.js` and mirrors it in `en/muster.js`
+- Both profiles (normal + boost) come from ONE call (`runSingleLargeCall` in `mistral.js`); the prompt text lives in `locales/*/prompts.js` — one rule part, followed by one of several format templates from `locales/*/muster.js` (`singleLargePromptVarianten`, one per analysis). Whoever adds or changes a template follows the rules in the header of `de/muster.js` and mirrors it in `en/muster.js`. The prompt for Mistral 5 Nano is derived from the same text (`kurzauftrag.js`, differences in `locales/*/kurzauftrag.js`): a changed passage that no longer matches fails `kurzauftrag.test.js`, and a changed German prompt needs a new measurement with Nano before its checksum there is updated
 - Bei Aenderungen an der Architektur oder neuen Features: README.md, AGENTS.md, CHANGELOG.md, docs/SETUP.md und docs/SELF-HOSTING.md aktualisieren
 - Bei neuen Features: Dokumentation und Anleitungen mitliefern
 - dateTimeOriginal wird NICHT an die KI gesendet (verleitet zu falschen Altersschaetzungen)

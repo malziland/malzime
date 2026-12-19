@@ -49,8 +49,10 @@ Firestore-Datenbank `malzime-eu`, Dokument **`config/betriebsprofil`**:
 mit.
 
 **Das Feld `modell` wählt das Mistral-Modell** (seit 19.11.2026). Erlaubt sind
-nur die Modelle mit eigenen Einstellungen in `functions/src/config.js`
-(`MODELL_EINSTELLUNGEN`, heute Large 3 und Large 4); jeder andere Wert legt den
+nur die Modelle mit eigenen Einstellungen in `functions/src/modell-einstellungen.js`
+(`MODELL_EINSTELLUNGEN`: Large 3, Large 4 und, vorbereitet, Mistral 5 Nano). Nano
+rechnet nur, wenn daneben das Feld `modellFreigabe` denselben Modellnamen trägt; das
+Umschalt-Skript schreibt es mit (docs/RUNBOOK.md, 3c). Jeder andere Wert legt den
 Satz still. Fehlt das Feld, gilt die Vorgabe `MISTRAL_MODEL` aus `config.js`.
 Der aktive Satz muss zum gewählten Modell passen (genug Text), sonst wird er
 abgelehnt. Zeitgrenze des Aufrufs, Werbe-Aufruf, Ersatz-Wartezeit und Tipp-Anlauf wechseln
@@ -70,7 +72,7 @@ abgelehnt — es gibt nichts, womit sich das fehlende Feld ersetzen ließe.
 
 | Feld | heute | Bedeutung |
 |---|---|---|
-| `singleLargeTimeoutMs` | 410000 | Obergrenze für einen Analyse-Aufruf; jedes Modell hat eine eigene, kleinere (`config.js`, `MODELL_EINSTELLUNGEN`: Large 3 300 s, Large 4 200 s) |
+| `singleLargeTimeoutMs` | 410000 | Obergrenze für einen Analyse-Aufruf; jedes Modell hat eine eigene, kleinere (`modell-einstellungen.js`: Large 3 300 s, Large 4 und Nano 200 s) |
 | `singleLargeMaxTokens` | 16000 | Wie viel Text die KI ausgeben darf |
 | `mistralTimeoutMs` | 90000 | Zeitgrenze der übrigen Aufrufe |
 | `requestBudgetMs` | 480000 | Gesamtbudget eines Durchlaufs |
@@ -82,7 +84,7 @@ abgelehnt — es gibt nichts, womit sich das fehlende Feld ersetzen ließe.
 | `parallelitaet` | 15 | Wie viele Analysen gleichzeitig laufen |
 | `queueRatePerSekunde` | 0.5 | Wie schnell die Warteschlange Aufträge losschickt |
 | `warteschlangeTiefe` | 100 | Ab wie vielen Wartenden abgelehnt wird, wenn keine gemessene Dauer vorliegt |
-| `durchschnittsdauerSekunden` | 80 | Ausgangswert der Wartezeit-Ansage, gemessen an Large 4; je Modell mal `dauerFaktor` (`config.js`: Large 3 0,5, Large 4 1), nur solange keine gemessene Dauer vorliegt |
+| `durchschnittsdauerSekunden` | 80 | Ausgangswert der Wartezeit-Ansage, gemessen an Large 4; je Modell mal `dauerFaktor` (`modell-einstellungen.js`: Large 3 0,5, Large 4 1, Nano 0,6), nur solange keine gemessene Dauer vorliegt |
 | `stundenlimit` | 500 | Analysen pro Zeitfenster |
 | `stundenfensterMinuten` | 60 | Größe dieses Fensters |
 | `adressLimit` | 500 | Anfragen je Internetanschluss |

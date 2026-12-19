@@ -70,8 +70,9 @@ describe("Regel 2: Budget plus Werbe-Aufruf plus Reserve passen in die Zeitgrenz
     expect(aufruf).toMatch(/timeoutMs:\s*modellEinstellungen\(modell\)\.werbeZeitgrenzeMs/);
     const { modellEinstellungen } = require("../config");
     const laengste = Math.max(
-      modellEinstellungen("mistral-large-2512").werbeZeitgrenzeMs,
-      modellEinstellungen("mistral-large-4").werbeZeitgrenzeMs
+      ...["mistral-large-2512", "mistral-large-4", "mistral-5-nano"].map(
+        (m) => modellEinstellungen(m).werbeZeitgrenzeMs
+      )
     );
     expect(laengste).toBe(betriebsprofil._WERBE_AUFRUF_HOECHSTENS_MS);
   });
@@ -138,8 +139,8 @@ describe("Modell und Einstellungssatz passen zusammen", () => {
     return ergebnis;
   }
 
-  test("das eingestellte Modell ist eines der erlaubten, und es sind genau Large 3 und Large 4", () => {
-    expect(ERLAUBTE_MODELLE).toEqual(["mistral-large-2512", "mistral-large-4"]);
+  test("das eingestellte Modell ist eines der erlaubten, und es sind genau Large 3, Large 4 und Nano", () => {
+    expect(ERLAUBTE_MODELLE).toEqual(["mistral-large-2512", "mistral-large-4", "mistral-5-nano"]);
     expect(ERLAUBTE_MODELLE).toContain(MISTRAL_MODEL);
   });
 
@@ -160,11 +161,17 @@ describe("Modell und Einstellungssatz passen zusammen", () => {
   test.each([
     ["mistral-large-2512", 5000],
     ["mistral-large-4", 16000],
+    ["mistral-5-nano", 16000],
   ])("%s: genau %i Token gelten, einer weniger wird abgelehnt", (modell, grenze) => {
     expect(pruefeMitModell(modell, { ...T1_NORMAL, singleLargeMaxTokens: grenze })).toBeNull();
     expect(pruefeMitModell(modell, { ...T1_NORMAL, singleLargeMaxTokens: grenze - 1 })).toMatch(
       new RegExp(`singleLargeMaxTokens \\(${grenze - 1}\\) ist fuer ${modell} zu klein`)
     );
+  });
+
+  test("eine eigene Antwortgrenze passt in die Zeitgrenze des Modells (Nano: langsamster Aufruf 19.12.2026 243 Token/s)", () => {
+    const { ausgabeToken, analyseZeitgrenzeMs } = modellEinstellungen("mistral-5-nano");
+    expect(ausgabeToken / 243).toBeLessThanOrEqual(analyseZeitgrenzeMs / 1000);
   });
 
   test("der Analyse-Aufruf nimmt die kleinere Zeitgrenze aus Satz und Modell", () => {

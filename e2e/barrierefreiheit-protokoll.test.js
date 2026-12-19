@@ -955,7 +955,7 @@ async function textAnpassungMessen(page, bildschirm) {
   ]) {
     /* Der Stil kommt als eigene Datei von derselben Adresse, nicht eingebettet:
        Die Browser-Tests laufen mit der Sicherheitsrichtlinie der Produktion
-       (scripts/e2e-server.py, Befund G-19), und die erlaubt nur Stile von
+       (scripts/e2e-server.mjs, Befund G-19), und die erlaubt nur Stile von
        'self'. Ein eingebetteter Stil wuerde blockiert — die Messung saehe dann
        die unveraenderte Seite und meldete faelschlich "besteht". Eine
        Nutzereinstellung (Browser-Erweiterung, Lesehilfe) unterliegt der

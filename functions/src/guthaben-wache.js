@@ -139,7 +139,13 @@ function reservieren(ref, jetzt) {
 async function pruefeGuthaben({ melder = null, jetzt = Date.now() } = {}) {
   try {
     const ref = datenbank().doc(DOKUMENT);
-    const { status: lage, code } = await mitZeitgrenze(reservieren(ref, jetzt));
+    /* Erst nur lesen: Im Normalfall ist nichts zu melden, und der
+       Aufraeumdienst oeffnet nicht jede Minute eine Transaktion. */
+    const snap = await mitZeitgrenze(ref.get());
+    const { letzteAblehnung, letzteMeldung } = (snap.exists && snap.data()) || {};
+    const { status: lage, code } = meldepflichtig(letzteAblehnung, letzteMeldung)
+      ? await mitZeitgrenze(reservieren(ref, jetzt))
+      : { status: "im-rahmen" };
     /* "reserviert" ist kein Erfolg: Scheitert nur die Marke nach dem Versand,
        soll die Zaehlung ueber die Wartezeit hinweg bis zur Fehlerzeile kommen. */
     if (lage === "im-rahmen") fehlerInFolge = 0;

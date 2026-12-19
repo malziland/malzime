@@ -82,6 +82,8 @@ describe("Nachricht", () => {
   test("ohne Ablehnung keine Nachricht", async () => {
     expect(await wache.pruefeGuthaben({ melder, jetzt: T })).toEqual({ status: "im-rahmen" });
     expect(melder).not.toHaveBeenCalled();
+    /* Nur ein Lesezugriff, keine Transaktion: Das laeuft jede Minute. */
+    expect(speicher.protokoll.map((z) => z.art)).toEqual(["get"]);
   });
 
   test("die erste Ablehnung meldet sofort, der naechste Lauf nicht noch einmal", async () => {

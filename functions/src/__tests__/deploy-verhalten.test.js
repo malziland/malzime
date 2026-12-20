@@ -537,6 +537,14 @@ describe("deploy.sh — Verhalten der Riegel", () => {
     expect(r.ausgabe).toMatch(/aelter als 1560 min/);
   });
 
+  /* Das Projekt heisst auf GitHub seit 20.12.2026 "malziME". GitHub selbst
+     unterscheidet Gross- und Kleinschreibung nicht, der Vergleich im Riegel
+     darf es auch nicht. */
+  test("Nachtlauf des eigenen Projekts zaehlt in der Schreibweise malziME", () => {
+    const eigener = nachtLauf(10, { head_repository: { full_name: "malziland/malziME" } });
+    expect(deploy({ ATTRAPPE_NACHT_LAEUFE: nacht(eigener) }).code).toBe(0);
+  });
+
   /* Befund J-03: ein frischer Lauf aus einem Fork (Zweig "main") zaehlt nicht. */
   test("ein frischer Fork-Lauf verdeckt keinen fehlenden eigenen Nachtlauf", () => {
     const r = deploy({

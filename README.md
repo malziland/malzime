@@ -1,13 +1,13 @@
 # malziME — Was KI aus deinem Foto liest
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue)](https://github.com/malziland/malzime/blob/main/LICENSE)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue)](https://github.com/malziland/malziME/blob/main/LICENSE)
 [![Firebase Hosting](https://img.shields.io/badge/Firebase-Hosting-FFCA28?logo=firebase&logoColor=black)](https://malzi.me)
 ![Node.js](https://img.shields.io/badge/Node.js-24-339933?logo=node.js&logoColor=white)
-[![CI](https://github.com/malziland/malzime/actions/workflows/ci.yml/badge.svg)](https://github.com/malziland/malzime/actions/workflows/ci.yml)
-[![Lighthouse Performance](https://img.shields.io/badge/Performance-%E2%89%A580-brightgreen?logo=lighthouse)](https://github.com/malziland/malzime/actions/workflows/ci.yml)
-[![Lighthouse Accessibility](https://img.shields.io/badge/Accessibility-100-brightgreen?logo=lighthouse)](https://github.com/malziland/malzime/actions/workflows/ci.yml)
-[![Lighthouse Best Practices](https://img.shields.io/badge/Best_Practices-100-brightgreen?logo=lighthouse)](https://github.com/malziland/malzime/actions/workflows/ci.yml)
-[![Lighthouse SEO](https://img.shields.io/badge/SEO-100-brightgreen?logo=lighthouse)](https://github.com/malziland/malzime/actions/workflows/ci.yml)
+[![CI](https://github.com/malziland/malziME/actions/workflows/ci.yml/badge.svg)](https://github.com/malziland/malziME/actions/workflows/ci.yml)
+[![Lighthouse Performance](https://img.shields.io/badge/Performance-%E2%89%A580-brightgreen?logo=lighthouse)](https://github.com/malziland/malziME/actions/workflows/ci.yml)
+[![Lighthouse Accessibility](https://img.shields.io/badge/Accessibility-100-brightgreen?logo=lighthouse)](https://github.com/malziland/malziME/actions/workflows/ci.yml)
+[![Lighthouse Best Practices](https://img.shields.io/badge/Best_Practices-100-brightgreen?logo=lighthouse)](https://github.com/malziland/malziME/actions/workflows/ci.yml)
+[![Lighthouse SEO](https://img.shields.io/badge/SEO-100-brightgreen?logo=lighthouse)](https://github.com/malziland/malziME/actions/workflows/ci.yml)
 
 > **[malzi.me](https://malzi.me)** — Jetzt ausprobieren
 
@@ -155,8 +155,8 @@ Datenschutz ist kein Feature — es ist das Fundament:
 
 ```bash
 # 1. Repo klonen
-git clone https://github.com/malziland/malzime.git
-cd malzime
+git clone https://github.com/malziland/malziME.git
+cd malziME
 
 # 1b. Einmalig einrichten — setzt den Push-Riegel und prueft die Werkzeuge.
 #     Ohne diesen Schritt laeuft die Vorabpruefung NICHT vor einem Push.
@@ -340,7 +340,7 @@ messbar"** statt stillschweigend gruen, wenn ihre Grundlage fehlt.
 ## Tests
 
 Alle Suiten laufen automatisiert in der CI bei jedem Push und Pull Request
-([GitHub Actions](https://github.com/malziland/malzime/actions)) — der
+([GitHub Actions](https://github.com/malziland/malziME/actions)) — der
 verbindliche Stand ist immer der letzte CI-Lauf, deshalb stehen hier bewusst
 keine festen Testzahlen.
 
@@ -455,7 +455,7 @@ malziland - learning | training | consulting e.U. Er gibt Ziel, Inhalt und Gesta
 und entscheidet, was online geht.
 
 Bevor etwas online geht, laufen automatische Prüfungen: Tests, Sicherheits- und
-Datenschutzprüfungen. [Der ganze Code ist offen.](https://github.com/malziland/malzime)
+Datenschutzprüfungen. [Der ganze Code ist offen.](https://github.com/malziland/malziME)
 
 Übrigens: Die KI, die dein Foto liest, ist eine andere – sie kommt von Mistral AI aus Paris und rechnet in der EU.
 

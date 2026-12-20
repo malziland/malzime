@@ -5,8 +5,8 @@ Danke fuer dein Interesse! malziME ist ein Open-Source-Lern-Tool und freut sich 
 ## Schnellstart
 
 ```bash
-git clone https://github.com/malziland/malzime.git
-cd malzime
+git clone https://github.com/malziland/malziME.git
+cd malziME
 
 # Backend-Dependencies
 cd functions && npm install && cd ..

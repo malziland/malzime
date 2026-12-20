@@ -504,7 +504,7 @@ else
     # eine einzelne Verspaetung loest die Meldung also nicht aus.
     NACHT_ZEITPLAN_GRENZE_MINUTEN=2880
     NACHT=$(gh api "repos/malziland/malzime/actions/workflows/sicherheit-nachts.yml/runs?branch=main&status=completed&per_page=20" \
-      --jq '[.workflow_runs[] | select(.head_repository.full_name == "malziland/malzime" and (.event == "schedule" or .event == "workflow_dispatch") and (.conclusion == "success" or .conclusion == "failure"))] | (if length == 0 then "fehlt fehlt" else (.[0] | .created_at + " " + .head_sha) end) + " " + (map(select(.event == "schedule")) | if length == 0 then "fehlt" else .[0].created_at end)' \
+      --jq '[.workflow_runs[] | select((.head_repository.full_name // "" | ascii_downcase) == "malziland/malzime" and (.event == "schedule" or .event == "workflow_dispatch") and (.conclusion == "success" or .conclusion == "failure"))] | (if length == 0 then "fehlt fehlt" else (.[0] | .created_at + " " + .head_sha) end) + " " + (map(select(.event == "schedule")) | if length == 0 then "fehlt" else .[0].created_at end)' \
       2>/dev/null || echo "nicht-abrufbar nicht-abrufbar nicht-abrufbar")
     # Drei Felder: Zeit und Commit des juengsten gelaufenen Laufs, dann die Zeit
     # des juengsten Laufs nach Zeitplan.

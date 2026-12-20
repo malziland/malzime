@@ -310,7 +310,7 @@ englischen Seiten dazukamen und hier noch 46 stand.
 
 Die Browser-Maschinen sind vollständig abgedeckt. **Die Hilfsmittel sind es nicht** — sie
 laufen auf Betriebssystemen, die dem Prüfer nicht zur Verfügung stehen. Deshalb ist unter
-[Issue #155](https://github.com/malziland/malzime/issues/155) öffentlich um Rückmeldung von
+[Issue #155](https://github.com/malziland/malziME/issues/155) öffentlich um Rückmeldung von
 Menschen gebeten worden, die mit diesen Hilfsmitteln arbeiten.
 
 ---
@@ -335,7 +335,7 @@ Gründen:
    required to determine if a site is accessible."
 
 Beide Punkte laufen auf dasselbe hinaus: Es fehlt nicht Arbeit am Code, sondern Menschen,
-die mit ihren Hilfsmitteln zuhören. Deshalb [Issue #155](https://github.com/malziland/malzime/issues/155).
+die mit ihren Hilfsmitteln zuhören. Deshalb [Issue #155](https://github.com/malziland/malziME/issues/155).
 
 ### 5.2 Wiederkehrende Muster
 

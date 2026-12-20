@@ -171,7 +171,7 @@ Der CI-Workflow laeuft automatisch bei Push und Pull Request. Er fuehrt Tests, L
 Zwei weitere Workflows laufen mit: `libheif-bau.yml` (baut den HEIC-Dekoder nach, nur
 bei Änderungen an ihm; braucht nichts außer dem eingebauten `GITHUB_TOKEN`) und
 `sicherheit-nachts.yml` (täglich; meldet Sicherheitslücken und Abkündigungen). Dessen
-Job `alarm`, der Push aufs Handy, läuft nur im Original-Repository `malziland/malzime`
+Job `alarm`, der Push aufs Handy, läuft nur im Original-Repository `malziland/malziME`
 — in einem Fork wird er übersprungen. Wer ihn im eigenen Fork nutzen will, setzt die
 GitHub-Secrets `NTFY_URL_EU` und `NTFY_TOPIC_EU` und passt die Bedingung
 `github.repository` im Workflow an. Der Deploy-Riegel hält alle fünf Workflows,
@@ -365,4 +365,4 @@ die Preise ist dein eigenes Mistral-Konto.
 
 ## Fragen?
 
-Oeffne ein [Issue auf GitHub](https://github.com/malziland/malzime/issues) — wir helfen gerne.
+Oeffne ein [Issue auf GitHub](https://github.com/malziland/malziME/issues) — wir helfen gerne.

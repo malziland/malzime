@@ -122,6 +122,7 @@ describe("modellEinstellungen — was je Modell am Aufruf anders ist", () => {
 
   test("Large 3 ruft ohne Zusatz auf und traegt seit 19.11.2026 seine eigenen Grenzen", () => {
     expect(modellEinstellungen("mistral-large-2512")).toEqual({
+      zusageBelegt: true /* P4-K01: rechnet ohne Freigabe */,
       aufrufZusatz: {},
       werbeMaxTokens: 600,
       werbeZeitgrenzeMs: 30_000,

@@ -6,6 +6,8 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ladeSeite, foto, antwort, exifMitDurchgereichtenBytes, TEXTE } from "./ganze-seite.js";
 
+const PUBLIC = join(dirname(fileURLToPath(import.meta.url)), "..");
+
 vi.mock("../js/exif.js", (original) => exifMitDurchgereichtenBytes(original));
 
 const FRIST = { timeout: 6000 };
@@ -173,6 +175,45 @@ describe("Jede Wartestelle endet mit einer Aussage (P1-K03)", () => {
   });
 });
 
+/* Zwei Unterseiten mit eigenem Abruf; ein haengendes Netz haelt sich an den Abbruch. */
+describe("Unterseiten: Haengt das Netz, steht am Ende eine Meldung", () => {
+  const seiteLaden = (datei) => {
+    vi.resetModules();
+    document.documentElement.innerHTML = readFileSync(join(PUBLIC, datei), "utf8").replace(
+      /<script[\s\S]*?<\/script>/g,
+      ""
+    );
+    window.matchMedia = () => ({ matches: true, addEventListener() {} });
+    vi.useFakeTimers();
+  };
+  const haengt = (o = {}) =>
+    new Promise((_, nein) => o.signal?.addEventListener("abort", () => nein(new DOMException("x", "AbortError"))));
+  afterEach(() => vi.useRealTimers());
+
+  it.each([
+    ["der Fingerabdruck selbst", () => undefined, /gescheitert/],
+    [
+      "eine einzelne Datei",
+      (u) => (u === "/build-info.json" ? { dateien: { "app.js": "sha256:0" } } : undefined),
+      /1 Datei/,
+    ],
+  ])("Echtheits-Pruefung: %s", async (_name, liefert, text) => {
+    seiteLaden("datenschutz.html");
+    vi.spyOn(globalThis, "fetch").mockImplementation((u, o) => {
+      const rumpf = liefert(u);
+      return rumpf ? Promise.resolve({ ok: true, json: async () => rumpf }) : haengt(o);
+    });
+    document.documentElement.lang = "de";
+    await import("../js/echtheit-pruefen.js");
+    document.getElementById("echtheitKnopf").click();
+    await vi.advanceTimersByTimeAsync(59000);
+    expect(document.getElementById("echtheitErgebnis").textContent).toBe("");
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(document.getElementById("echtheitErgebnis").textContent).toMatch(text);
+    expect(document.getElementById("echtheitKnopf").disabled).toBe(false);
+  });
+});
+
 /* Der Fehler hinter P1-K03 war ein Netzaufruf ohne Zeitgrenze, auf den der
    Ablauf wartet. Ein neuer faellt hier auf: Er geht ueber fetchWithTimeout oder
    mitFrist (js/netz-hilfen.js) — oder steht mit Grund in dieser Liste. */
@@ -182,6 +223,7 @@ describe("Kein Netzaufruf ohne Zeitgrenze", () => {
     "js/auftrag-abmelden.js": 1 /* niemand wartet darauf */,
     "js/error-logger.js": 1 /* niemand wartet darauf */,
     "js/foto-helfer.js": 1 /* liegt innerhalb der Lese-Frist (exif.js, leseFoto) */,
+    "js/echtheit-pruefen.js": 1 /* eigene Frist von 60 s, umfasst den Rumpf */,
     "js/geocoding.js": 1 /* eigene Frist von 15 s, umfasst den Rumpf */,
     "js/heic.js": 1 /* mitFrist um das ganze Laden (heicZuCanvas) */,
     "js/demo.js": 1 /* mitFrist um holeBild */,
@@ -189,7 +231,6 @@ describe("Kein Netzaufruf ohne Zeitgrenze", () => {
     "js/telemetry-logger.js": 2 /* niemand wartet darauf */,
     "js/ui.js": 1 /* Nebenabfrage je 30 s, niemand wartet darauf */,
   };
-  const PUBLIC = join(dirname(fileURLToPath(import.meta.url)), "..");
   const ohneFrist = (quelle) =>
     quelle
       .replace(/\/\*[\s\S]*?\*\//g, "")

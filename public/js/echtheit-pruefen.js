@@ -19,13 +19,17 @@
  * Ergebnis, einmal.
  */
 
-import { fetchWithTimeout, mitFrist } from "./netz-hilfen.js";
-
 const ZIEL = "/build-info.json";
 const GLEICHZEITIG = 6;
 /* Haengt eine Datei, ist das ein Messproblem und kein Grund, ewig „Prüfe …“ zu
-   zeigen (P1-K03). Je Datei, einschliesslich des Lesens. */
+   zeigen (P1-K03). Je Datei, einschliesslich des Lesens. Bewusst hier statt
+   aus netz-hilfen.js: Die Datenschutzseite laedt nur dieses eine Skript. */
 const FRIST_MS = 60000;
+function hole(adresse) {
+  const schalter = new AbortController();
+  setTimeout(() => schalter.abort(), FRIST_MS);
+  return fetch(adresse, { cache: "no-store", signal: schalter.signal });
+}
 
 /* Zweisprachig ohne Sprachdatei: Diese Seiten laden bewusst keine
    Uebersetzungs-Maschine (geprueft in e2e/sprachumschalter-unterseiten.test.js).
@@ -140,9 +144,9 @@ export function initEchtheitspruefung() {
     schreibe(T.holen);
     let info;
     try {
-      const antwort = await fetchWithTimeout(ZIEL, { cache: "no-store" }, FRIST_MS);
+      const antwort = await hole(ZIEL);
       if (!antwort.ok) throw new Error("HTTP " + antwort.status);
-      info = await antwort.jsonMitTimeout();
+      info = await antwort.json();
     } catch (err) {
       schreibe(T.nichtErreichbar(err.message), "problem");
       abschluss("messproblem", T.gescheitert);
@@ -174,9 +178,9 @@ export function initEchtheitspruefung() {
 
     async function eine([pfad, soll]) {
       try {
-        const a = await mitFrist(fetch("/" + pfad, { cache: "no-store" }), FRIST_MS);
+        const a = await hole("/" + pfad);
         if (!a.ok) throw new Error("HTTP " + a.status);
-        const ist = await summeVon(await mitFrist(a.arrayBuffer(), FRIST_MS));
+        const ist = await summeVon(await a.arrayBuffer());
         if (ist === soll) {
           gleich++;
           if (dateien.length <= 12 || fertig % 8 === 0) schreibe(T.ok(pfad));

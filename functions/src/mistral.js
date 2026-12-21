@@ -45,11 +45,10 @@ const {
 const {
   extrahiereLiveText,
 
-  REQUIRED_CARDS,
-  findMissingCards,
   escapeXml,
   ohneWerbeAbsagen,
 } = require("./mistral-antwort");
+const { fehlendeKarten, ergaenze } = require("./mistral-nachfrage");
 const {
   hatAltersPlatzhalter,
   istAlterUnlesbar,
@@ -291,9 +290,7 @@ async function runSingleLargeCall(imageBuffer, mimeType, remainingBudget, lang, 
   ) {
     parsed = await callSingleLarge(messages, remainingBudget, "neuversuch", aufruf, undefined, dauer);
   }
-  let missing = parsed
-    ? collectMissingForBothModes(parsed)
-    : { standard: REQUIRED_CARDS.slice(), beast: REQUIRED_CARDS.slice() };
+  const missing = fehlendeKarten(parsed);
 
   /* Retry bei Unvollständigkeit — analog zu runProfile. Nur ein Retry. */
   const stillIncomplete = missing.standard.length > 0 || missing.beast.length > 0;
@@ -328,24 +325,7 @@ async function runSingleLargeCall(imageBuffer, mimeType, remainingBudget, lang, 
       /* Gleicher cacheKey wie im ersten Versuch — der statische Anfang ist in
          beiden Versuchen bitgleich, der Cache traegt also auch den Retry. */
       const retryParsed = await callSingleLarge(retryMessages, remainingBudget, "retry", aufruf, undefined, dauer);
-      if (retryParsed) {
-        /* Fehlende Karten aus Retry in Originalergebnis mergen (analog runProfile) */
-        for (const mode of ["standard", "beast"]) {
-          if (!parsed[mode]) parsed[mode] = retryParsed[mode];
-          else if (retryParsed[mode]) {
-            if (!parsed[mode].categories) parsed[mode].categories = {};
-            const retryCats = retryParsed[mode].categories || {};
-            for (const key of REQUIRED_CARDS) {
-              if (!parsed[mode].categories[key] && retryCats[key]) {
-                parsed[mode].categories[key] = retryCats[key];
-              }
-            }
-            if (!parsed[mode].profileText && retryParsed[mode].profileText) {
-              parsed[mode].profileText = retryParsed[mode].profileText;
-            }
-          }
-        }
-      }
+      if (retryParsed) ergaenze(parsed, retryParsed);
     } catch (err) {
       console.log(
         JSON.stringify({
@@ -622,13 +602,6 @@ async function generateBeastAds(boostProfile, standardAds, lang, messung = null,
     );
     return null;
   }
-}
-
-function collectMissingForBothModes(parsed) {
-  return {
-    standard: parsed.standard ? findMissingCards(parsed.standard) : REQUIRED_CARDS.slice(),
-    beast: parsed.beast ? findMissingCards(parsed.beast) : REQUIRED_CARDS.slice(),
-  };
 }
 
 /* BUG-2026-08-28-02: Traegt ein geretteter Profilblock ueberhaupt Text? Reine

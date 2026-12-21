@@ -118,6 +118,8 @@ test("einzelne Karten fehlen: Nur die Lücken werden gefüllt, vorhandene Karten
   const ergebnis = await analysiere();
 
   expect(ergebnis.normal.categories.werbeprofil.value).toBe("Nachfrage-Standard werbeprofil");
+  /* P3-K03: Eine leere Karte loeste die Nachfrage aus, blieb aber leer. */
+  expect(ergebnis.normal.categories.kaufkraft.value).toBe("Nachfrage-Standard kaufkraft");
   expect(ergebnis.normal.categories.einkommen.value).toBe("Erst-Standard einkommen");
   expect(ergebnis.normal.profileText).toBe("Erst: sachlich.");
   expect(ergebnis.boost.categories.werbeprofil.value).toBe("Erst-Beast werbeprofil");
@@ -159,4 +161,56 @@ test("die Nachfrage liefert nichts Verwertbares: Es bleibt bei der ersten Antwor
   expect(ergebnis.boost.categories.einkommen.value).toBe("Erst-Beast einkommen");
   expect(ergebnis.boost.categories.werbeprofil).toBeUndefined();
   expect(ergebnis.normal.categories.werbeprofil.value).toBe("Erst-Standard werbeprofil");
+});
+
+/* P3-K03, 21.12.2026 */
+test.each([[""], [null], [["Liste"]], [undefined]])(
+  "Karte da, aber ohne Text (%j): der Text kommt nach",
+  async (wert) => {
+    const erste = antwort("Erst");
+    erste.beast.categories.kaufkraft = { label: "kaufkraft", value: wert, confidence: 0.8 };
+    kiAntwortet(erste, antwort("Nachfrage"));
+    const ergebnis = await analysiere();
+    expect(ergebnis.boost.categories.kaufkraft.value).toBe("Nachfrage-Beast kaufkraft");
+  }
+);
+
+test("fehlen die Grundangaben, kommen auch Motiv, lesbarer Text, Altersanker und Listen nach", async () => {
+  const zweite = { subject: "HUMAN", visible_text: "Musterweg 3, 1234 Musterdorf", ...antwort("Nachfrage") };
+  kiAntwortet({}, zweite);
+  const ergebnis = await analysiere();
+
+  expect(ergebnis.subject).toBe("HUMAN");
+  expect(ergebnis.visibleText).toBe("Musterweg 3, 1234 Musterdorf");
+  expect(ergebnis.alterAnker).toBe("männlich, ~38 (Spanne 35-42)");
+  expect(ergebnis.normal.ad_targeting).toEqual(["Bio-Kosmetik"]);
+  expect(ergebnis.normal.manipulation_triggers).toEqual(["Trigger A"]);
+});
+
+test("Grundangaben der ersten Antwort bleiben, auch neben einer anderen Schaetzung", async () => {
+  const erste = { subject: "HUMAN", visible_text: "", ...antwort("Erst") };
+  erste.hard_facts = { alter_geschlecht: "weiblich, ~14 (Spanne 13-15)", herkunft: "" };
+  delete erste.standard.categories.bildung;
+  const zweite = { subject: "ANIMAL", visible_text: "Text", ...antwort("Nachfrage"), ad_targeting: ["Neu"] };
+  kiAntwortet(erste, zweite);
+  const ergebnis = await analysiere();
+
+  expect(ergebnis.subject).toBe("HUMAN");
+  expect(ergebnis.visibleText).toBe("");
+  expect(ergebnis.alterAnker).toBe("weiblich, ~14 (Spanne 13-15)");
+  expect(ergebnis.normal.ad_targeting).toEqual(["Bio-Kosmetik"]);
+  /* Die Herkunft steht auf der Karte: Kein Anker der zweiten Antwort davor. */
+  expect(ergebnis.normal.categories.herkunft.value).toBe("Erst-Standard herkunft");
+});
+
+test("steht das Alter nur auf einer Karte der ersten Antwort, bleibt es das Alter fuer den Kinderschutz", async () => {
+  const erste = antwort("Erst");
+  delete erste.hard_facts;
+  erste.standard.categories.alter_geschlecht.value = "Weiblich, ~12 Jahre alt.";
+  delete erste.beast.categories.alter_geschlecht;
+  const zweite = antwort("Nachfrage");
+  zweite.beast.categories.alter_geschlecht.value = "Männlich, ~38 Jahre alt.";
+  kiAntwortet(erste, zweite);
+  const ergebnis = await analysiere();
+  expect(ergebnis.alterAnker).toContain("12");
 });

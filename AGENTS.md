@@ -87,7 +87,7 @@ functions/src/       Firebase Cloud Functions 2nd Gen (Node 24, europe-west1) �
                      (netzUeberZeitstempel): Faellt der Zaehler bei Andrang aus
                      — er schreibt in EIN Dokument —, zaehlt das Netz statt zu
                      schreiben und haelt die Kostenbremse aufrecht.
-  notify.js          ntfy Push-Benachrichtigungen bei Limit-Erreichung
+  notify.js          ntfy Push-Benachrichtigungen: Meldung bei Limit-Erreichung und der Versandweg der Wachen und Erinnerungen
   animal.js          Motiv-Entscheidung am Feld subject der KI-Antwort (classifySubject), Tierart aus dem Beschreibungstext (detectAnimalType) + Easter-Egg-Profile (Hund/Katze/Vogel/...)
   middleware.js      Rate Limiting (IP-basiert, Grenze+Fenster aus dem Einstellungssatz), IP-Extraktion
   upload.js          Multipart + JSON Body Parsing
@@ -215,7 +215,8 @@ Einzelbefehle:
 - Selbst gehostet heisst selbst gewartet: Dependabot und npm audit sehen `public/lib` nicht. Das
   uebernimmt der Nachtlauf `sicherheit-nachts.yml` (`scripts/pruefe-fremd-meldungen.mjs`); eine
   neue Bibliothek unter `public/lib` braucht dort einen Eintrag, sonst wird der Lauf rot. Derselbe
-  Lauf beobachtet den selbst betriebenen ntfy-Server (Fassung gespiegelt in
+  Lauf fragt die Website von aussen ab (`scripts/pruefe-erreichbarkeit.mjs`: Startseite, Zertifikat,
+  Wartungsmodus) und beobachtet den selbst betriebenen ntfy-Server (Fassung gespiegelt in
   `.github/fremd-dienste/ntfy/VERSION`; nach jedem Update des Dienstes nachziehen)
 - Bot-Schutz: Rate Limiting (IP) + Honeypot + Timing-Check
 - CSP: nur 'self' + OpenStreetMap Tiles + Cloud Functions Endpoint + Nominatim + die nie erreichbare Foto-Adresse des Ausweichwegs (`https://foto-lokal.invalid`)
@@ -258,7 +259,7 @@ Wenn Mistral nicht antwortet, gibt es keinen anderen KI-Provider als Fallback. D
 - Run `cd functions && npm run lint && npm run format:check` before committing backend changes
 - Run `npm run lint:frontend && npm run format:frontend:check` before committing frontend changes
 - The cache-buster `?v=YYYYMMDDNN` is bumped by `scripts/deploy.sh` on every deploy (every deploy includes the website) — never by hand
-- Whoever changes a file under `.github/workflows/`, `.github/dependabot.yml` or one of the tool configs pinned there (`vitest.config.js`, `playwright.config.js`, `eslint.config.mjs`, `functions/eslint.config.js`, `.prettierignore`, `functions/jest.setup.js`) updates its checksum in `scripts/pruefe-deploy-riegel.py` in the same commit (`python3 scripts/pruefe-deploy-riegel.py --vertrag-summen` prints the new values); Dependabot's bumps of pinned actions are exempt. Whoever changes an npm script behind a required CI step, or the Jest settings in `functions/package.json`, updates the pinned wording there (`NPM_SKRIPTE`) in the same commit
+- Whoever changes a file under `.github/workflows/`, `.github/dependabot.yml` or one of the tool configs pinned there (`vitest.config.js`, `playwright.config.js`, `eslint.config.mjs`, `functions/eslint.config.js`, `.prettierignore`, `.prettierrc`, `functions/.prettierrc`, `functions/jest.setup.js`) updates its checksum in `scripts/pruefe-deploy-riegel.py` in the same commit (`python3 scripts/pruefe-deploy-riegel.py --vertrag-summen` prints the new values); Dependabot's bumps of pinned actions are exempt. Whoever changes an npm script behind a required CI step, or the Jest settings in `functions/package.json`, updates the pinned wording there (`NPM_SKRIPTE`) in the same commit
 - Whoever adds or deletes a test file under `functions/src/__tests__`, `public/__tests__` or `e2e` updates `scripts/testdateien-bestand.txt` in the same commit (`python3 scripts/pruefe-kopplung.py --bestand` prints the list)
 - Whoever changes a step in one of the six required CI jobs, in the job `datumspruefungen` (the checks that depend on the date — audit gate, deadline of the ZDR promise, time-bomb probe; not a required check, the required check `pruefungen` collects its result, and only this job may run them), or in the helper job `test-e2e-teil` (the browser tests, split across several machines with `--shard`; the required check `test-e2e` only collects their results), also updates `SCHRITTFOLGE_CI` in `scripts/pruefe-deploy-riegel.py` (`python3 scripts/pruefe-deploy-riegel.py --vertrag-schritte` prints it)
 - Checks that walk the whole directory (the clock guard and the vendored checks under `scripts/pruefungen/`) ask git themselves and read only what git knows (no ignored private folders); before the push they run exactly as in the pipeline

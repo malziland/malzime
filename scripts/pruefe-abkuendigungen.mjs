@@ -116,7 +116,8 @@ async function laeufeLesen() {
      falschen Alarm ausgeloest. */
   const SEITEN_MAX = 5;
   const zaehlt = (l, aufMain) =>
-    l.head_repository?.full_name === repo &&
+    // GitHub unterscheidet Gross/Klein im Projektnamen nicht.
+    l.head_repository?.full_name?.toLowerCase() === repo.toLowerCase() &&
     !["cancelled", "skipped", "action_required"].includes(l.conclusion) &&
     (!aufMain || l.event !== "pull_request");
   async function suche(abfrage, aufMain) {

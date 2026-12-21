@@ -63,7 +63,8 @@ jobs:
       # Die reine update-type-Pruefung sieht nur das Etikett des aeusseren
       # Pakets, nicht was im Lockfile darunter passiert. Fuer Code, der im
       # Produktivbetrieb Uploads verarbeitet, ist das zu wenig.
-      # Backend-WERKZEUGE (eslint, prettier, jest) laufen weiterhin durch.
+      # Seit OPS-006 (unten) gilt das fuer alles unter functions/, auch fuer
+      # die Werkzeuge (eslint, prettier, jest).
       - name: Auto-Merge (patch + minor, ohne Backend-Produktivpakete)
         # OPS-006 (Audit 2026-08-10): Die Ausnahme prueft NICHT mehr auf
         # Gleichheit. Vorher musste `dependency-type` exakt 'direct:production'

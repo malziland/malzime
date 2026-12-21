@@ -63,6 +63,13 @@ export default [
     },
   },
   {
+    /* Hilfsdatei des Foto-Ausweichwegs (P6-K04, 21.12.2026): Der Browser laedt
+       sie als einfaches Skript, nicht als Modul. Ihre Browser-Namen nennt sie
+       selbst im Kopf (`global`-Zeile). */
+    files: ["public/foto-helfer-sw.js"],
+    languageOptions: { ecmaVersion: 2022, sourceType: "script" },
+  },
+  {
     files: ["public/__tests__/**/*.js"],
     languageOptions: {
       ecmaVersion: 2022,
@@ -113,11 +120,9 @@ export default [
         sessionStorage: "readonly",
         localStorage: "readonly",
         MutationObserver: "readonly",
-        /* Für den Test des Modus-Speichers: `localStorage` als Gegenprobe
-           (die Wahl darf dort NICHT landen), `Storage` zum Nachstellen eines
-           defekten Speichers wie im privaten Safari-Modus. */
-        localStorage: "readonly",
-        MutationObserver: "readonly",
+        /* Für den Test des Modus-Speichers: `localStorage` (oben) als
+           Gegenprobe (die Wahl darf dort NICHT landen), `Storage` zum
+           Nachstellen eines defekten Speichers wie im privaten Safari-Modus. */
         Storage: "readonly",
       },
     },

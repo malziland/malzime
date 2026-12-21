@@ -250,6 +250,18 @@ describe("pruefe-abkuendigungen: Netzweg", () => {
     expect(r.aus).not.toContain("UNGESEHEN");
   });
 
+  /* Beifund 21.12.2026: Nach der Umbenennung des Projekts nennt GitHub den
+     Namen in anderer Schreibweise als ein alter Remote-Eintrag. */
+  test("Projektname in anderer Gross-/Kleinschreibung: eigene Laeufe zaehlen trotzdem", () => {
+    const k = karte();
+    for (const e of Object.values(k)) {
+      for (const l of e.body.workflow_runs || []) l.head_repository = { full_name: "Test/REPO" };
+    }
+    const r = netzLauf(k);
+    expect(r.aus).toContain("Gelesen: 2 Lauf/Laeufe");
+    expect(r.code).toBe(0);
+  });
+
   test("Hinweis an diesem Lauf (nur im Pull Request) wird gefunden: rot", () => {
     const r = netzLauf(karte({ autoMergeHinweis: true }));
     expect(r.code).toBe(1);

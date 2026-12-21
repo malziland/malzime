@@ -96,6 +96,7 @@ PRUEFJOBS_NACHTS = {
     "npm-luecken": "node scripts/audit-gate.mjs functions .",
     "mitgelieferte-bibliotheken": "node scripts/pruefe-fremd-meldungen.mjs",
     "abkuendigungen": "node scripts/pruefe-abkuendigungen.mjs",
+    "erreichbarkeit": "node scripts/pruefe-erreichbarkeit.mjs",
 }
 # Pruefsummen der Pipeline-Dateien, VOLLSTAENDIG (Befund J-01, 30.09.2026).
 # Die erste Fassung schrieb nur einzelne Jobs fest und liess jede Zeile mit
@@ -122,7 +123,7 @@ PRUEFJOBS_NACHTS = {
 # `release.yml` und `dependabot-automerge.yml` laufen mit Schreibrechten;
 # `dependabot.yml` bestimmt, welche Pakete ueberhaupt Updates bekommen.
 VERTRAG_SUMMEN = {
-    "sicherheit-nachts.yml": "d02de7a2194c0d76",
+    "sicherheit-nachts.yml": "1268ed27f9e16cf0",
     "libheif-bau.yml": "39f0db0be0a0a3e0",
     "ci.yml": "d732c3a5833df01c",
     "release.yml": "1fd803f6e5167738",
@@ -406,8 +407,8 @@ NPM_SKRIPTE = {
     "package.json": {
         "test:frontend": "vitest run",
         "test:e2e": "playwright test",
-        "lint:frontend": "eslint --max-warnings=0 public/js/ public/app.js public/__tests__/",
-        "format:frontend:check": "prettier --check public/js/ public/app.js public/__tests__/",
+        "lint:frontend": "eslint --max-warnings=0 eslint.config.mjs public/js/ public/*.js public/__tests__/",
+        "format:frontend:check": "prettier --check public/js/ public/*.js public/__tests__/",
         "test": "npm run test:backend && npm run test:frontend",
         "test:backend": "npm test --prefix functions",
         "lint": "npm run lint:frontend && npm run lint --prefix functions",
@@ -443,9 +444,13 @@ JEST_EINSTELLUNG = {
 EINSTELLUNG_SUMMEN = {
     "vitest.config.js": "1851f0fc6e40147a",
     "playwright.config.js": "c16cec286c14a22d",
-    "eslint.config.mjs": "468030e3c89b3468",
+    "eslint.config.mjs": "d2913f0c42baef58",
     "functions/eslint.config.js": "2d4fdc7b434dd749",
     ".prettierignore": "ee7c566a5bcc22f7",
+    # P6-K03 (21.12.2026): `"requirePragma": true` darin, und Prettier prueft
+    # nichts mehr und meldet trotzdem "All matched files use Prettier code style!".
+    ".prettierrc": "60c6d92e0206d2b9",
+    "functions/.prettierrc": "60c6d92e0206d2b9",
     "functions/jest.setup.js": "b938133bac01c11a",
 }
 # Dateien, die es NICHT gibt und nicht geben darf, ohne dass sie hier stehen:
@@ -453,9 +458,22 @@ EINSTELLUNG_SUMMEN = {
 # (`vitest.config.ts` hat Vorrang vor `vitest.config.js`), und eine `.npmrc`
 # kann jedes npm-Skript ins Leere laufen lassen (`script-shell`). Je Ordner die
 # Muster der Dateinamen; was in EINSTELLUNG_SUMMEN steht, ist ausgenommen.
+# `.gitleaks.toml` und `.gitleaksignore` nehmen Ordner oder Funde aus der
+# Geheimnis-Suche (P6-K03). Wer eine davon braucht, traegt sie oben als
+# festgeschriebene Datei ein.
+_PRETTIER_DATEIEN = (".prettierrc", ".prettierrc.*", "prettier.config.*", "package.yaml")
 EINSTELLUNG_FREMD = {
-    "": ("vitest.config.*", "vite.config.*", "vitest.workspace.*", "playwright.config.*", "eslint.config.*", ".npmrc"),
-    "functions": ("jest.config.*", "eslint.config.*", ".prettierignore", ".npmrc"),
+    "": (
+        "vitest.config.*", "vite.config.*", "vitest.workspace.*", "playwright.config.*", "eslint.config.*", ".npmrc",
+        ".gitleaks.toml", ".gitleaksignore", *_PRETTIER_DATEIEN,
+    ),
+    "functions": ("jest.config.*", "eslint.config.*", ".prettierignore", ".npmrc", *_PRETTIER_DATEIEN),
+}
+# Prettier nimmt die Einstellung, die der geprueften Datei am naechsten liegt:
+# In diesen Ordnern gilt deshalb jede Tiefe, auch fuer eine `package.json`.
+EINSTELLUNG_FREMD_TIEF = {
+    "public": (*_PRETTIER_DATEIEN, "package.json"),
+    "functions/src": (*_PRETTIER_DATEIEN, "package.json"),
 }
 
 
@@ -954,6 +972,11 @@ def vertrag_npm():
                         f"{pfad}: npm-Skript '{vorsilbe}{name}' — npm fuehrt es ungefragt mit '{name}' aus; "
                         "es koennte den Lauf veraendern, ohne dass sich dessen Wortlaut aendert"
                     )
+        if "prettier" in daten:
+            m.append(
+                f"{pfad}: der Schluessel 'prettier' geht der festgeschriebenen .prettierrc vor — "
+                "die Formatpruefung waere damit umgestellt"
+            )
         eigene = {**(daten.get("dependencies") or {}), **(daten.get("devDependencies") or {})}
         for paket, skript in SKRIPT_PAKETE.get(pfad, {}).items():
             if paket not in eigene:
@@ -982,12 +1005,14 @@ def vertrag_einstellungen():
             m.append(f"{pfad} fehlt — die Datei bestimmt, was ein Pflicht-Schritt prueft")
         elif _summe_roh(pfad) != soll:
             m.append(f"{pfad} weicht vom festgeschriebenen Stand ab (Pruefsumme der ganzen Datei)")
-    for ordner, muster in EINSTELLUNG_FREMD.items():
+    orte = [(o, mu, False) for o, mu in EINSTELLUNG_FREMD.items()]
+    orte += [(o, mu, True) for o, mu in EINSTELLUNG_FREMD_TIEF.items()]
+    for ordner, muster, tief in orte:
         verzeichnis = WURZEL / ordner if ordner else WURZEL
         if not verzeichnis.is_dir():
             continue
-        for eintrag in sorted(verzeichnis.iterdir()):
-            pfad = f"{ordner}/{eintrag.name}" if ordner else eintrag.name
+        for eintrag in sorted(verzeichnis.rglob("*") if tief else verzeichnis.iterdir()):
+            pfad = eintrag.relative_to(WURZEL).as_posix()
             if pfad not in EINSTELLUNG_SUMMEN and any(fnmatch.fnmatchcase(eintrag.name, mu) for mu in muster):
                 m.append(
                     f"{pfad} ist nicht vorgesehen — die Datei stellt ein Pruefwerkzeug um, "
@@ -1302,7 +1327,7 @@ def main():
         "keine zusaetzliche Wartezeit' war sachlich falsch: Er laeuft IN einem "
         "der langen Jobs und verlaengert ihn — Befund M-P3 der Runde 8.)",
     }
-    # Waechter, die aeussere Quellen lesen (GitHub-API: Sicherheitsmeldungen der
+    # Waechter, die aeussere Quellen lesen (die Website selbst; GitHub-API: Sicherheitsmeldungen der
     # Hersteller, Hinweise an den Laeufen auf main). Sie laufen NICHT vor dem
     # Push und NICHT im Pull Request: Eine neue fremde Meldung wuerde sonst
     # jeden unbeteiligten Pull Request blockieren — genau das ist am 2026-07-01
@@ -1315,6 +1340,8 @@ def main():
         "der mitgelieferten Bibliotheken, liest die GitHub-API",
         "pruefe-abkuendigungen.mjs": "Abkuendigungshinweise an den Laeufen "
         "auf main, liest die GitHub-API",
+        "pruefe-erreichbarkeit.mjs": "fragt die laufende Website ab — ein "
+        "Pull Request aendert daran nichts",
     }
     skripte = [d for d in skripte if d.name not in AUSGENOMMEN]
 

@@ -36,7 +36,7 @@ The deliberate trade-offs — each with its reasoning and the condition for re-e
 - **Queue worker not publicly reachable**: `processJob` runs with `invoker: private` — only Google Cloud Tasks can invoke it, authenticated via an OIDC service-account token
 - **No tracking**: No cookies, no analytics, no advertising
 - **GPS never reaches our servers**: Coordinates are read in the browser and used there for the map. Reverse geocoding goes directly from the browser to OpenStreetMap Nominatim — the coordinates leave the browser, but never touch malziME infrastructure
-- **Content Security Policy**: Strict whitelist (self + OpenStreetMap tiles + Nominatim + the project's own Cloud Run endpoints); forms may only submit to the site itself (`form-action 'self'`)
+- **Content Security Policy**: Strict whitelist (self + OpenStreetMap tiles + Nominatim + the project's own Cloud Run endpoints + `https://foto-lokal.invalid`, an address that never exists: only a helper script inside the browser answers it, for photos Android refuses to read directly); forms may only submit to the site itself (`form-action 'self'`)
 - **HSTS** — enforced for two years including subdomains; the `preload` directive is sent,
   but the site is deliberately **not** on the browser preload list (see `docs/SECURITY-MODEL.md`)
 - **Rate limiting**: Per-IP request limits
@@ -64,6 +64,6 @@ All production secrets are stored in Google Cloud Secret Manager and bound to Cl
 Required secrets:
 - `ADMIN_SECRET_EU` — Bearer token for admin endpoints (Boost, Reset, Maintenance)
 - `MISTRAL_API_KEY_EU` — Mistral AI API key (paid tier)
-- `NTFY_URL_EU`, `NTFY_TOPIC_EU` — optional, for limit-reached push notifications
+- `NTFY_URL_EU`, `NTFY_TOPIC_EU` — optional push notifications for the operator: hourly limit reached, long waiting times, AI billing problems (e.g. credit used up), ad generation failing, and the reminders for the half-yearly checks. Without them the service runs, but none of these warnings arrives
 
 All four are bound to `europe-west1` (user-managed replication) since 2026-09-09; the `_EU` suffix marks that.

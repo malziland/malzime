@@ -83,18 +83,19 @@ malziME hat ein vollstaendiges i18n-System — aktuell sind Deutsch und Englisch
 2. Uebersetze alle Werte (Keys nicht aendern!)
 3. Fuege den Sprachcode in `public/locales/manifest.json` hinzu: `"languages": ["de", "XX"]`
 
-### Backend (Prompts + Tierprofile)
+### Backend (Prompts, Formvorlagen, Tierprofile, Kinderschutz)
 
-1. Erstelle `functions/src/locales/XX/prompts.js` — kopiere `de/prompts.js` als Vorlage
-2. Erstelle `functions/src/locales/XX/animals.js` — kopiere `de/animals.js` als Vorlage
-3. Fuege den Sprachcode in `functions/src/locales/manifest.json` hinzu
+Vier Dateien je Sprache, dazu die Wortlisten des Kinderschutzes und der Sprachcode in
+`functions/src/locales/manifest.json`. Die Schritte stehen in
+[docs/SETUP.md](docs/SETUP.md), „Neue Sprache hinzufuegen". Fehlt etwas davon, wird
+`npm test` rot (`sprachen-vollstaendig.test.js`).
 
 ### Testen
 
 - `?lang=XX` an die URL anhaengen um die Sprache zu testen
 - Frontend-Tests: `npm run test:frontend`
 - Backend-Tests: `cd functions && npm test`
-- Die i18n-Guardian-Tests pruefen automatisch, dass keine Strings fehlen
+- Der i18n-Guardian meldet fehlende Texte der Website, `sprachen-vollstaendig.test.js` fehlende Teile auf dem Server
 
 ### Wichtig bei Uebersetzungen
 

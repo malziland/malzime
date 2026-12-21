@@ -177,7 +177,7 @@ GitHub-Secrets `NTFY_URL_EU` und `NTFY_TOPIC_EU` und passt die Bedingung
 `github.repository` im Workflow an. Der Deploy-Riegel hält alle fünf Workflows,
 `.github/dependabot.yml` und die Einstellungsdateien der Prüfwerkzeuge (`vitest.config.js`,
 `playwright.config.js`, beide ESLint-Einstellungen, `.prettierignore`,
-`functions/jest.setup.js`) per Prüfsumme fest,
+beide `.prettierrc`, `functions/jest.setup.js`) per Prüfsumme fest,
 dazu den Wortlaut der npm-Skripte hinter den Pflicht-Schritten: Nach jeder Änderung an
 einer dieser Stellen die neue Summe bzw. den neuen Wortlaut eintragen
 (`python3 scripts/pruefe-deploy-riegel.py --vertrag-summen` zeigt die Summen), sonst wird
@@ -197,11 +197,12 @@ Die UI-Texte, KI-Prompts und Tier-Profile liegen in Locale-Dateien:
 | `public/locales/de.json`, `en.json` | Alle Frontend-UI-Strings (beide Dateien brauchen dieselben Schluessel) |
 | `functions/src/locales/de/prompts.js`, `en/prompts.js` | KI-Prompts (Regelteil des Analyse-Auftrags, die zwei Teile des Werbe-Aufrufs, Marken-Sperre) |
 | `functions/src/locales/de/muster.js`, `en/muster.js` | Die ausgefuellten Beispiel-Antworten am Ende des Analyse-Auftrags; je Analyse geht eine mit. Regeln fuer eine neue Vorlage stehen im Kopf von `de/muster.js` |
+| `functions/src/locales/de/kurzauftrag.js`, `en/kurzauftrag.js` | Unterschiede des Kurzauftrags (nur fuer Modelle, die ihn brauchen) |
 | `functions/src/locales/de/animals.js`, `en/animals.js` | Tier-Easter-Egg-Profile |
 
 Wenn du die Texte anpassen oder eine neue Sprache hinzufuegen willst:
 - Frontend: Kopiere `de.json` nach `XX.json`, uebersetze die Werte, trage den Code in `manifest.json` ein
-- Backend: Erstelle `functions/src/locales/XX/prompts.js` + `XX/animals.js`, trage den Code in `manifest.json` ein
+- Backend: vier Dateien je Sprache **und** die Wortlisten des Kinderschutzes — die Schritte stehen in [SETUP.md](SETUP.md), „Neue Sprache hinzufuegen". Ohne `muster.js` lehnt der Server in dieser Sprache jede Analyse ab, ohne die Wortlisten hat der Kinderschutz-Filter in ihr Luecken
 - Testen mit `?lang=XX` in der URL
 
 ### 5g. Firebase Secrets

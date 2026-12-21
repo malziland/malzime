@@ -181,6 +181,7 @@ functions/src/__tests__/satz-gegen-doku.test.js
 functions/src/__tests__/schreiben-vor-der-antwort.test.js
 functions/src/__tests__/server-paket.test.js
 functions/src/__tests__/skript-rechte.test.js
+functions/src/__tests__/sprachen-vollstaendig.test.js
 functions/src/__tests__/statistik-phasen.test.js
 functions/src/__tests__/statistik.test.js
 functions/src/__tests__/throttle.test.js

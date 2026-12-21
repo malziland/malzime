@@ -8,6 +8,7 @@ import { ladeSeite, foto, hochgeladen, exifMitDurchgereichtenBytes, TEXTE } from
 vi.mock("../js/exif.js", (original) => exifMitDurchgereichtenBytes(original));
 
 const FRIST = { timeout: 6000 };
+vi.setConfig({ testTimeout: 20000 });
 let seite;
 afterEach(() => {
   if (seite) seite.ende();

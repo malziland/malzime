@@ -57,6 +57,18 @@ export function initDemo(bereit = Promise.resolve()) {
   });
 }
 
+/* P1-K05: Nur ein wirklich geliefertes Bild zaehlt. Eine Fehlerseite (404, 503)
+   oder die Anmeldeseite eines Schul-WLANs kommt ebenfalls als Antwort an —
+   sie wurde bis dahin als Foto weitergereicht, und das Kind las „Bild konnte
+   nicht geoeffnet werden“ statt „Verbindung pruefen“. */
+async function holeBild(url) {
+  const antwort = await fetch(url);
+  if (!antwort.ok) throw new Error(`HTTP ${antwort.status}`);
+  const blob = await antwort.blob();
+  if (!blob.type.startsWith("image/")) throw new Error("kein_bild");
+  return blob;
+}
+
 async function loadDemoImage(url, name) {
   /* BUG-2026-10-03-45: Das Bild wird erst geladen, dann analysiert — im
      Schul-WLAN dauert das. Kommt in dieser Zeit eine neuere Auswahl (ein
@@ -87,8 +99,7 @@ async function loadDemoImage(url, name) {
   if (prev) URL.revokeObjectURL(prev.src);
 
   try {
-    const response = await fetch(url);
-    const blob = await response.blob();
+    const blob = await holeBild(url);
     if (ueberholt()) return;
     const file = new File([blob], `demo-${name}.jpg`, { type: "image/jpeg" });
     /* PRIV-2026-10-03-38: Diese Datei ist ein Beispielbild. Für ihre erfundenen

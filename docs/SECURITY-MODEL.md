@@ -2357,8 +2357,10 @@ gespeicherten Analysen mit Large 3 kam der Fall nicht vor.
 **Entscheidung.** Scheitert das Hochladen eines Fotos an der Verbindung (der
 Aufruf wirft, statt zu antworten), versucht der Browser es bis zu zweimal neu
 (`public/js/einreichen.js`). Damit dabei kein Foto doppelt ankommt, schickt er je
-Foto eine zweite Zufallszahl mit (`einreichung`, bei jedem Versuch dieselbe). Der
-Server leitet daraus die Auftragsnummer ab (SHA-256 mit festem Vorsatz, 20
+Foto eine zweite Zufallszahl mit (`einreichung`, bei jedem Versuch dieselbe).
+Wiederholt wird seit 21.12.2026 auch, wenn der Server zugesagt hat, die Antwort
+aber vor ihrem Ende abreißt oder 15 Sekunden ausbleibt: Ohne sie kennt der
+Browser den Auftrag nicht. Der Server leitet daraus die Auftragsnummer ab (SHA-256 mit festem Vorsatz, 20
 Zeichen aus Buchstaben und Ziffern, `auftragsNummerFuer` in
 `functions/src/einreichung.js`). Kommen zwei Versuche gleichzeitig, verliert der
 zweite beim Anlegen (Firestore `create`, nie überschreiben), gibt seinen Platz im
@@ -2548,3 +2550,33 @@ wieder frei.
 **Restrisiko.** Kommt der Vermerk nach dem Versand nicht an, folgt nach einer Minute
 eine zweite Nachricht. Fällt der Zähler ganz aus und lässt sich nichts vermerken, bleibt
 die alte Grenze: je Instanz höchstens eine je fünf Minuten.
+
+## Die Foto-Hilfsdatei im Browser: abmelden auch beim Verlassen (21.12.2026)
+
+**Lage.** Manche Android-Geräte geben Chrome ein gewähltes Foto nicht heraus.
+Dafür meldet die Seite beim Laden eine kleine Hilfsdatei an
+(`public/foto-helfer-sw.js`, ein Service Worker) und meldet sie wieder ab,
+sobald sie die Seite steuert, spätestens nach fünf Sekunden. Sie arbeitet für
+den offenen Tab weiter und verschwindet mit ihm.
+
+**Was fehlte.** Wurde der Tab in diesen ersten Sekunden geschlossen, lief die
+Abmeldung nie, und die Hilfsdatei blieb im Browser angemeldet, bis jemand die
+Seite wieder öffnete. Im Browser nachgestellt. Zurück blieb nur Programmcode:
+kein Foto, kein Ergebnis, keine Angabe zur Person. Der Satz „Tab zu – alles weg“
+stimmte trotzdem nicht ganz.
+
+**Entschieden.** Das Verlassen der Seite (`pagehide`) meldet ebenfalls ab
+(`js/foto-helfer.js`; Beweis `e2e/foto-hilfsdatei.test.js`).
+
+**Restrisiko, bewusst getragen.** Stürzt der Browser in diesen Sekunden ab oder
+beendet Android ihn ohne Ankündigung, läuft auch `pagehide` nicht. Dann bleibt
+der Programmcode bis zum nächsten Besuch liegen; der meldet ihn ab.
+
+**Verworfen (vorerst).** Die Hilfsdatei erst anmelden, wenn jemand die
+Fotoauswahl öffnet: Dann gäbe es das Fenster nur bei Menschen, die wirklich ein
+Foto wählen. Ob sie die Seite dann rechtzeitig steuert, ist am Gerät nicht
+gemessen; kommt sie zu spät, scheitern genau die Fotos, für die es sie gibt.
+
+**Neu bewerten,** wenn der Zeitpunkt der Anmeldung am Prüfgerät gemessen wurde,
+die Hilfsdatei etwas zwischenspeichern soll oder der Lesefehler in Chrome
+behoben ist.

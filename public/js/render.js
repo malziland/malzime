@@ -26,9 +26,8 @@ function applyBarWidths(container) {
 }
 
 /* Markiert am <html>, ob gerade ein vollstaendiges Ergebnis sichtbar ist.
-   Steuert allein das Kleben des Umschalters (siehe styles.css) — ohne
-   Ergebnis gibt es nichts zu vergleichen, dann soll er im Fluss bleiben und
-   auf der Startseite keinen Platz kosten. */
+   Daran erkennt der Beast-Lockruf, dass es ein Profil gibt, auf das er zeigen
+   kann (js/beast-lockruf.js). Der Umschalter selbst klebt seit v3.9.0 immer. */
 function setHasResult(on) {
   const root = document.documentElement;
   if (on) root.setAttribute("data-has-result", "1");

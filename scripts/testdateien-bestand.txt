@@ -16,12 +16,14 @@ e2e/druck-abbruch.test.js
 e2e/echtheit-pruefung.test.js
 e2e/fehlerbilder.test.js
 e2e/formularziele.test.js
+e2e/foto-hilfsdatei.test.js
 e2e/karte.test.js
 e2e/keyboard.test.js
 e2e/kopfbereich.test.js
 e2e/kurzvorstellung.test.js
 e2e/live-anzeige.test.js
 e2e/modus-merken.test.js
+e2e/problemfaelle-fotoauswahl.test.js
 e2e/problemfaelle.test.js
 e2e/realitaets-check.test.js
 e2e/sicherheitsrichtlinie.test.js
@@ -231,11 +233,13 @@ public/__tests__/abfolgen-pruefrunde.test.js
 public/__tests__/abloesung.test.js
 public/__tests__/absturz-wache.test.js
 public/__tests__/analyse-ausgaenge.test.js
+public/__tests__/analyse-schritte.test.js
 public/__tests__/api-basis.test.js
 public/__tests__/api.test.js
 public/__tests__/aussentext-ohne-auszeichnung.test.js
 public/__tests__/beast-lockruf.test.js
 public/__tests__/beispielbild-karten.test.js
+public/__tests__/beispielbild-nach-foto.test.js
 public/__tests__/beispielbild-ort.test.js
 public/__tests__/bild-typ.test.js
 public/__tests__/cache-kennung.test.js
@@ -246,6 +250,7 @@ public/__tests__/demo-bilder.test.js
 public/__tests__/demo-klick-vor-i18n.test.js
 public/__tests__/druck-wache.test.js
 public/__tests__/einreichen.test.js
+public/__tests__/einreihen-antwort.test.js
 public/__tests__/en-keine-doppelung.test.js
 public/__tests__/error-logger-puffer.test.js
 public/__tests__/escapeHtml.test.js
@@ -257,6 +262,7 @@ public/__tests__/foto-helfer.test.js
 public/__tests__/geocoding.test.js
 public/__tests__/geraeteangaben-deckung.test.js
 public/__tests__/heic.test.js
+public/__tests__/honigtopf.test.js
 public/__tests__/i18n-guardian.test.js
 public/__tests__/i18n-linksprache.test.js
 public/__tests__/i18n-rechtslinks.test.js
@@ -271,6 +277,7 @@ public/__tests__/lizenzen-vollstaendig.test.js
 public/__tests__/marke-vollstaendig.test.js
 public/__tests__/melde-vertrag.test.js
 public/__tests__/modus-speicher.test.js
+public/__tests__/neue-auswahl.test.js
 public/__tests__/queue-livetext.test.js
 public/__tests__/queue-verbindungsabbruch.test.js
 public/__tests__/queue.test.js
@@ -282,6 +289,7 @@ public/__tests__/render.test.js
 public/__tests__/sichtbare-fehler-gemeldet.test.js
 public/__tests__/sourcemap-verweise.test.js
 public/__tests__/sprachumschalter.test.js
+public/__tests__/sprachwechsel-abfolgen.test.js
 public/__tests__/state.test.js
 public/__tests__/stats.test.js
 public/__tests__/sticky-toggle.test.js
@@ -290,4 +298,6 @@ public/__tests__/telemetry-ohne-geraet.test.js
 public/__tests__/texte.test.js
 public/__tests__/ui.test.js
 public/__tests__/wake-lock.test.js
+public/__tests__/warten-ohne-ende.test.js
+public/__tests__/wieder-online.test.js
 public/__tests__/zweites-foto-upload.test.js

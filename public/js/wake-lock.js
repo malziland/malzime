@@ -11,8 +11,7 @@
    Fehler stumm, wir hatten null Diagnose-Daten. Werte: "not-attempted",
    "unsupported", "acquired", "denied:<FehlerName>".
 
-   Seit 10.09.2026 ein eigenes Modul (vorher Teil von api.js); das Verhalten
-   ist unverändert. */
+   Seit 10.09.2026 ein eigenes Modul (vorher Teil von api.js). */
 let wakeLock = null;
 let status = "not-attempted";
 /* v1.10.8: Guard gegen Doppel-Anfrage. acquireWakeLock wird jetzt aus dem
@@ -22,6 +21,10 @@ let status = "not-attempted";
    nach `await`-Punkten wuerde auf iOS mit NotAllowedError scheitern und den
    bereits gewonnenen Status ueberschreiben. */
 let wakeLockRequested = false;
+/* Braucht gerade ein Durchgang den wachen Bildschirm? Steht von der ersten
+   Anfrage bis zur Freigabe, auch wenn der Browser die Sperre zwischendurch
+   nimmt oder verweigert. */
+let gewollt = false;
 /* Zaehlt Anforderungen und Freigaben. Die Zusage des Browsers kommt erst eine
    Aufgabe nach der Anforderung; endet die Analyse davor (Datei zu gross,
    Datei fehlt), fand die Freigabe nichts zum Freigeben — und die Zusage, die
@@ -40,6 +43,7 @@ export function wakeLockStatus() {
    synchronen change/drop-Handler (app.js) aufgerufen, nicht erst tief in der
    asynchronen analyzeImage-Pipeline. */
 export async function acquireWakeLock() {
+  gewollt = true;
   if (wakeLockRequested) return;
   wakeLockRequested = true;
   if (!("wakeLock" in navigator)) {
@@ -61,11 +65,23 @@ export async function acquireWakeLock() {
     if (meine !== laufendeNummer) return;
     /* Verweigert/nicht verfügbar — kein Abbruch, läuft ohne Wake-Lock weiter. */
     wakeLock = null;
+    wakeLockRequested = false; /* das naechste Antippen darf wieder fragen */
     status = "denied:" + (err && err.name ? err.name : "unknown");
   }
 }
 
+/* P1-K10: Wird die Seite verborgen (andere App, anderer Tab), gibt der Browser
+   die Sperre von selbst frei. Beim Zurueckkommen wird sie neu angefordert,
+   solange der Durchgang laeuft — sonst schlaeft das Geraet beim Warten ein. */
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible" || !gewollt) return;
+  if (wakeLock && !wakeLock.released) return;
+  wakeLockRequested = false;
+  acquireWakeLock();
+});
+
 export function releaseWakeLock() {
+  gewollt = false;
   /* Guard zuruecksetzen, damit die naechste Analyse wieder anfordern darf. */
   wakeLockRequested = false;
   /* Eine Zusage, die noch unterwegs ist, gilt ab jetzt als freigegeben. */

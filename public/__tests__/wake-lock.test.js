@@ -18,6 +18,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  modul.releaseWakeLock(); /* sonst hoert das Modul dieses Tests im naechsten noch mit */
   if (ursprung) Object.defineProperty(navigator, "wakeLock", ursprung);
   else delete navigator.wakeLock;
 });
@@ -78,5 +79,66 @@ describe("wake-lock", () => {
 
   it("Freigeben ohne gehaltene Sperre wirft nicht", () => {
     expect(() => modul.releaseWakeLock()).not.toThrow();
+  });
+
+  /* P1-K10 (Audit 21.12.2026): Beim Wechsel in eine andere App gibt der Browser
+     die Sperre von selbst frei. Danach schlief das Geraet mitten im Warten ein. */
+  describe("nach einem Tab-Wechsel", () => {
+    /* Wie der Browser: jede Zusage traegt `released`. */
+    const sperren = [];
+    const zusage = async () => {
+      const s = { released: false, release: vi.fn(async () => void (s.released = true)) };
+      sperren.push(s);
+      return s;
+    };
+    const wechsel = async (stand) => {
+      Object.defineProperty(document, "visibilityState", { value: stand, configurable: true });
+      if (stand === "hidden") for (const s of sperren) s.released = true;
+      document.dispatchEvent(new Event("visibilitychange"));
+      await new Promise((r) => setTimeout(r, 0));
+    };
+    beforeEach(() => (sperren.length = 0));
+    afterEach(() => {
+      delete document.visibilityState;
+    });
+
+    it("wird die Sperre waehrend eines Durchgangs neu angefordert", async () => {
+      const request = vi.fn(zusage);
+      setzeWakeLock(request);
+      await modul.acquireWakeLock();
+      await wechsel("hidden");
+      expect(request).toHaveBeenCalledTimes(1);
+      await wechsel("visible");
+      expect(request).toHaveBeenCalledTimes(2);
+      expect(sperren[1].released).toBe(false);
+      modul.releaseWakeLock();
+      expect(sperren[1].release).toHaveBeenCalledTimes(1);
+    });
+
+    it("bleibt eine noch gehaltene Sperre unangetastet, und ohne Durchgang geschieht nichts", async () => {
+      const request = vi.fn(zusage);
+      setzeWakeLock(request);
+      await modul.acquireWakeLock();
+      await wechsel("visible");
+      expect(request).toHaveBeenCalledTimes(1);
+      modul.releaseWakeLock();
+      await wechsel("hidden");
+      await wechsel("visible");
+      expect(request).toHaveBeenCalledTimes(1);
+    });
+
+    it("wird die neue Anfrage verweigert, sagt der Stand das, und das naechste Foto fragt wieder", async () => {
+      const nein = Object.assign(new Error("nein"), { name: "NotAllowedError" });
+      const request = vi.fn(zusage);
+      setzeWakeLock(request);
+      await modul.acquireWakeLock();
+      request.mockRejectedValueOnce(nein);
+      await wechsel("hidden");
+      await wechsel("visible");
+      expect(modul.wakeLockStatus()).toBe("denied:NotAllowedError");
+      await modul.acquireWakeLock(); /* das Antippen des naechsten Fotos */
+      expect(request).toHaveBeenCalledTimes(3);
+      expect(modul.wakeLockStatus()).toBe("acquired");
+    });
   });
 });

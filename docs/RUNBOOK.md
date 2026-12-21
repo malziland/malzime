@@ -1099,7 +1099,9 @@ Chromium 157 aus Googles Snapshot-Ablage (Paket `org.chromium.chrome`).
 **Seit 16.09.2026 werden auch diese sichtbaren Meldungen erfasst** (Phase in
 Klammern): Datei fehlt (`datei-fehlt`), Datei zu groß (`datei-zu-gross`, mit
 Größe), fertig ohne Ergebnis (`ergebnis-leer`), Einreihen ohne Auftragsnummer
-(`einreihen-ohne-auftrag`), Auftrag verworfen (`auftrag-verworfen`),
+(`einreihen-ohne-auftrag`), Auftrag verworfen (`auftrag-verworfen`), das
+versteckte Bot-Feld war ausgefüllt (`analyse-blockiert` mit `errorDetail`
+`honigtopf`, seit 21.12.2026: fast immer ein Autofill-Werkzeug),
 Wiederaufnahme ohne Verbindung (`resume-verbindung`) sowie eine Dateiauswahl,
 die ohne Datei zurückkam (`auswahl-leer`; `auswahl-leer-nach-foto`, wenn im Tab
 vorher schon ein Foto gewählt war).
@@ -1109,7 +1111,11 @@ wie lange die Auswahl offen war, gemessen ab dem Tippen auf die Auswahl (0 =
 nicht gemessen). Sofort leer zurück oder erst nach einer Weile — was das am
 Gerät bedeutet, zeigt erst der Versuch dort. Nicht mit „Abbrechen“
 gleichsetzen: In Chromium löst ein echtes Abbrechen ohne vorheriges Foto gar
-keine Meldung aus (Abnahme 14.10.2026; am Samsung-Gerät nicht geprüft).
+keine Meldung aus (Abnahme 14.10.2026; am Samsung-Gerät nicht geprüft). Seit
+21.12.2026 gilt das auch nach einem Foto: Das Antippen leert die vorige Wahl,
+damit dieselbe Datei noch einmal gewählt werden kann; ein Abbrechen danach
+ändert für den Browser nichts mehr. Die Phase `auswahl-leer-nach-foto` sollte
+dadurch seltener werden und steht dann nicht mehr für ein bloßes Abbrechen.
 
 **Seit 09.11.2026 gibt es einen Ausweichweg** (Ursache am Prüfgerät nachgestellt:
 Chrome merkt sich bei der Auswahl die Zeitangabe des Fotos; legt Android die

@@ -38,10 +38,18 @@ function swVorhanden() {
    abmelden IMMER (finally), auch wenn die Steuerung nie kommt. */
 const STEUERUNG_FRIST_MS = 5000;
 
+/* TAB VORHER ZU (P4-K04): Schliesst jemand den Tab, bevor die Hilfsdatei
+   steuert, liefe das Abmelden unten nie, und sie bliebe im Browser. Darum
+   meldet auch das Verlassen der Seite ab. Bei einem Absturz hilft das nicht;
+   Abwaegung in docs/SECURITY-MODEL.md, „Die Foto-Hilfsdatei im Browser“. */
 export async function starteFotoHelfer() {
   let anmeldung = null;
+  const beimVerlassen = () => {
+    if (anmeldung) anmeldung.unregister().catch(() => {});
+  };
   try {
     if (!swVorhanden()) return "kein-sw";
+    window.addEventListener("pagehide", beimVerlassen);
     anmeldung = await navigator.serviceWorker.register(SKRIPT, { scope: "/" });
     if (!navigator.serviceWorker.controller) {
       const gesteuert = new Promise((fertig) => {
@@ -66,6 +74,7 @@ export async function starteFotoHelfer() {
         /* bestmoeglich */
       }
     }
+    window.removeEventListener("pagehide", beimVerlassen);
   }
 }
 

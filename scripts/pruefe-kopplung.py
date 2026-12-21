@@ -236,7 +236,7 @@ ZEILEN_GRENZEN = {
     "public/js/auftrag-abfrage.js": 160,
     # 08.10.2026: aus api.js herausgeloest, als die Datei ueber ihre Grenze wuchs.
     "public/js/auftrag-abmelden.js": 115,
-    "public/js/netz-hilfen.js": 78,
+    "public/js/netz-hilfen.js": 115,  # 21.12.2026: Fristen fuer Antwort-Rumpf und Laden (P1-K03, P1-K06)
     "public/js/foto-vorschau.js": 60,
     # 16.10.2026, neu: die dauerhaften Zaehler (Rechnung, Zaehlen vor dem
     # Loeschen, Sammler der oeffentlichen Schnittstellen). Gemessen 563 plus

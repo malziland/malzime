@@ -1,3 +1,4 @@
+const { randomUUID } = require("crypto");
 const { FieldValue } = require("firebase-admin/firestore");
 const { datenbank } = require("./db");
 const { geltendeWerte } = require("./betriebsprofil");
@@ -254,7 +255,7 @@ async function checkAndIncrement() {
   /* Die Marke dieses Einlasses und sein Zustand fuer eine Transaktion, die das
      Zeitlimit ueberlebt (GENAU EINMAL IM FENSTER, oben). */
   const stempel = neuerZaehlerStempel();
-  const lauf = { start: Date.now(), zeitlimit: false, verzichtet: false };
+  const lauf = { start: Date.now(), zeitlimit: false, verzichtet: false, eingetragen: false };
   for (let attempt = 0; attempt <= ABORTED_RETRIES; attempt++) {
     try {
       const db = datenbank();
@@ -306,18 +307,30 @@ async function checkAndIncrement() {
         const recent = filterRecent(data.recentAnalyses, now, windowMs);
 
         /* Hat der Worker die Marke schon nachgetragen, ist der Auftrag
-             gezaehlt. Gefragt wird nur im Nachlauf: Im Normalfall kann die
-             eigene Marke nicht drinstehen, und ein zufaellig gleicher Wert
-             eines anderen Auftrags wuerde diesen sonst verschlucken. */
-        if (lauf.zeitlimit && recent.includes(stempel)) {
-          return { allowed: true, retryAfterSeconds: 0, count: recent.length, limit: null, hourlyTotal: recent.length };
-        }
+             gezaehlt. Gefragt wird nur im Nachlauf und wenn ein frueherer
+             Durchlauf schon eingetragen hat (P2-K02: Ging nur die Bestaetigung
+             verloren, wiederholt die Bibliothek den ganzen Durchlauf). Im
+             ersten Durchlauf kann die eigene Marke nicht drinstehen, und ein
+             zufaellig gleicher Wert eines anderen Auftrags wuerde diesen sonst
+             verschlucken. */
+        const schonDrin = (lauf.zeitlimit || lauf.eingetragen) && recent.includes(stempel);
 
         /* BIZ-2026-08-20-28: Ein abgelaufener Boost faellt hier zurueck — aber nur,
            wenn er gerade nicht gebraucht wird (siehe wirksamesLimit). Der
            Rueckfall wird gleich mitgeschrieben, damit /stats und der naechste
            Aufruf dasselbe sehen. */
         const { limit, verfallen: boostVerfallen } = wirksamesLimit(data, recent.length, satzwerte?.stundenlimit);
+
+        if (schonDrin) {
+          return {
+            allowed: true,
+            retryAfterSeconds: 0,
+            count: recent.length,
+            limit,
+            hourlyTotal: recent.length,
+            justReached: recent.length === limit,
+          };
+        }
 
         /* Limit erreicht → blockieren */
         if (recent.length >= limit) {
@@ -335,6 +348,7 @@ async function checkAndIncrement() {
         /* Der Eintrag ist die Marke des Auftrags, nicht die Uhrzeit dieses
              Durchlaufs — nur so finden Nachtrag und Freigabe genau ihn. */
         recent.push(stempel);
+        lauf.eingetragen = true;
         const justReached = recent.length === limit;
 
         if (snap.exists) {
@@ -502,12 +516,15 @@ async function incrementTotals() {
     const ref = db.doc(TOTALS_DOC);
 
     const { todayDate, weekStart, monthKey, yearKey } = getDateKeys();
+    const marke = randomUUID();
 
     await db.runTransaction(async (tx) => {
       const snap = await tx.get(ref);
       const data = snap.exists ? snap.data() : {};
 
-      const updates = { allTime: (data.allTime || 0) + 1 };
+      /* Eigener Stand nach verlorener Bestaetigung: nicht zweimal zaehlen (P2-K02). */
+      if (data.letzteMarke === marke) return;
+      const updates = { allTime: (data.allTime || 0) + 1, letzteMarke: marke };
 
       /* Tages-Zähler */
       if (data.todayDate === todayDate) {
@@ -698,17 +715,20 @@ async function boostLimit(amount = 100) {
   }
   const obergrenze = satzwerte.stundenlimit * satzwerte.boostFaktor;
   const fristMs = satzwerte.boostFristMs;
+  const marke = randomUUID();
   try {
     ergebnis = await db.runTransaction(async (tx) => {
       const snap = await tx.get(ref);
       const daten = snap && snap.exists ? snap.data() : null;
+      /* Eigener Stand nach verlorener Bestaetigung: nicht zweimal anheben (P2-K02). */
+      if (daten && daten.boostMarke === marke) return { limit: daten.limit, abgelehnt: false };
       const aktuell = Number((daten && daten.limit) || satzwerte.stundenlimit);
       const gewuenscht = aktuell + amount;
       if (gewuenscht > obergrenze) {
         return { limit: aktuell, aktuell, gewuenscht, abgelehnt: true, grund: "obergrenze" };
       }
       /* BIZ-2026-08-20-28: mit Ablaufdatum statt fuer immer. */
-      tx.set(ref, { limit: gewuenscht, limitBis: Date.now() + fristMs }, { merge: true });
+      tx.set(ref, { limit: gewuenscht, limitBis: Date.now() + fristMs, boostMarke: marke }, { merge: true });
       return { limit: gewuenscht, abgelehnt: false, gueltigBis: Date.now() + fristMs };
     });
   } catch (err) {

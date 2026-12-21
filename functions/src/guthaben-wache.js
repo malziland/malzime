@@ -29,6 +29,7 @@
  * jede Minute dieselbe Nachricht (Abnahme 19.12.2026).
  */
 
+const { randomUUID } = require("crypto");
 const { datenbank } = require("./db");
 const { mitZeitgrenze, wienerZeit } = require("./wachen-hilfen");
 
@@ -116,13 +117,20 @@ function baueMeldung(code, letzteAblehnung = null) {
 /* Reserviert die Nachricht, falls eine faellig ist — in einer Transaktion,
    damit zwei Laeufe nicht zugleich senden. Rueckgabe: { status, code, abgelehntUm }. */
 function reservieren(ref, jetzt) {
+  /* Zufallszahl je Aufruf: Geht nur die Bestaetigung der Datenbank verloren,
+     trifft die Wiederholung auf die EIGENE Reservierung (Bauart von P2-K02). */
+  const lauf = randomUUID();
+  let reserviert = null;
   return datenbank().runTransaction(async (tx) => {
     const snap = await tx.get(ref);
-    const { letzteAblehnung, letzteMeldung, reserviertBis, code = null } = (snap.exists && snap.data()) || {};
+    const daten = (snap.exists && snap.data()) || {};
+    if (reserviert && daten.lauf === lauf) return reserviert;
+    const { letzteAblehnung, letzteMeldung, reserviertBis, code = null } = daten;
     if (!meldepflichtig(letzteAblehnung, letzteMeldung, jetzt)) return { status: "im-rahmen" };
     if (typeof reserviertBis === "number" && jetzt < reserviertBis) return { status: "reserviert" };
-    tx.set(ref, { reserviertBis: jetzt + RESERVIERUNG_MS }, { merge: true });
-    return { status: "faellig", code, abgelehntUm: letzteAblehnung };
+    tx.set(ref, { reserviertBis: jetzt + RESERVIERUNG_MS, lauf }, { merge: true });
+    reserviert = { status: "faellig", code, abgelehntUm: letzteAblehnung };
+    return reserviert;
   });
 }
 

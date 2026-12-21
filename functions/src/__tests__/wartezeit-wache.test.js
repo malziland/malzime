@@ -15,6 +15,8 @@ const wache = require("../wartezeit-wache");
 const T = Date.UTC(2026, 9, 16, 7, 0, 0);
 const SEK = 1000;
 const MIN = 60 * SEK;
+/* Seit 21.12.2026 traegt die Marke eine Zufallszahl des Laufs, der sie setzte. */
+const EIGENER_LAUF = expect.any(String);
 
 let warnungen;
 let fehler;
@@ -96,7 +98,7 @@ describe("Hoechstens eine Nachricht je 30 Minuten", () => {
   test("zweiter Befund 29:59 spaeter: still; 30:00 spaeter: wieder eine Nachricht", async () => {
     wartend("a", 6 * MIN);
     await wache.pruefeWartezeit({ melder, jetzt: T });
-    expect(speicher.lies("stats/wartezeit-wache")).toEqual({ letzterAlarm: T });
+    expect(speicher.lies("stats/wartezeit-wache")).toEqual({ letzterAlarm: T, lauf: EIGENER_LAUF });
 
     const spaeter1 = T + 30 * MIN - SEK;
     speicher.lege("jobs/b", { status: "queued", createdAt: spaeter1 - 7 * MIN, startedAt: null });
@@ -123,7 +125,7 @@ describe("Die Marke bleibt nur, wenn die Nachricht hinausging (Abnahme-Befund P2
     wartend("a", 6 * MIN);
     const r = await wache.pruefeWartezeit({ melder, jetzt: T });
     expect(r.status).toBe("gemeldet");
-    expect(speicher.lies("stats/wartezeit-wache")).toEqual({ letzterAlarm: T });
+    expect(speicher.lies("stats/wartezeit-wache")).toEqual({ letzterAlarm: T, lauf: EIGENER_LAUF });
   });
 
   test("melder liefert false (ntfy weg oder abgewiesen): Marke zurueck, Warnung nicht zugestellt, naechster Lauf meldet", async () => {
@@ -131,14 +133,14 @@ describe("Die Marke bleibt nur, wenn die Nachricht hinausging (Abnahme-Befund P2
     melder.mockResolvedValueOnce(false);
     const r = await wache.pruefeWartezeit({ melder, jetzt: T });
     expect(r.status).toBe("nicht-zugestellt");
-    expect(speicher.lies("stats/wartezeit-wache")).toEqual({ letzterAlarm: null });
+    expect(speicher.lies("stats/wartezeit-wache")).toEqual({ letzterAlarm: null, lauf: EIGENER_LAUF });
     expect(warnTexte()).toContain("wartezeit-wache-nicht-zugestellt");
     expect(warnTexte()).not.toContain('"status":"gemeldet"');
     /* Eine Minute spaeter: keine 30-Minuten-Sperre, der zweite Versuch geht hinaus. */
     const r2 = await wache.pruefeWartezeit({ melder, jetzt: T + MIN });
     expect(r2.status).toBe("gemeldet");
     expect(melder).toHaveBeenCalledTimes(2);
-    expect(speicher.lies("stats/wartezeit-wache")).toEqual({ letzterAlarm: T + MIN });
+    expect(speicher.lies("stats/wartezeit-wache")).toEqual({ letzterAlarm: T + MIN, lauf: EIGENER_LAUF });
   });
 
   test("melder wirft: Marke zurueck auf die vorige, Warnung, Wache wirft nicht", async () => {
@@ -146,7 +148,7 @@ describe("Die Marke bleibt nur, wenn die Nachricht hinausging (Abnahme-Befund P2
     wartend("a", 6 * MIN);
     melder.mockRejectedValueOnce(new Error("Netz weg"));
     await expect(wache.pruefeWartezeit({ melder, jetzt: T })).resolves.toMatchObject({ status: "nicht-zugestellt" });
-    expect(speicher.lies("stats/wartezeit-wache")).toEqual({ letzterAlarm: T - 40 * MIN });
+    expect(speicher.lies("stats/wartezeit-wache")).toEqual({ letzterAlarm: T - 40 * MIN, lauf: EIGENER_LAUF });
     expect(warnTexte()).toContain("wartezeit-wache-nicht-zugestellt");
   });
 
@@ -154,7 +156,7 @@ describe("Die Marke bleibt nur, wenn die Nachricht hinausging (Abnahme-Befund P2
     wartend("a", 6 * MIN);
     const r = await wache.pruefeWartezeit({ jetzt: T });
     expect(r.status).toBe("nicht-zugestellt");
-    expect(speicher.lies("stats/wartezeit-wache")).toEqual({ letzterAlarm: null });
+    expect(speicher.lies("stats/wartezeit-wache")).toEqual({ letzterAlarm: null, lauf: EIGENER_LAUF });
   });
 
   test("hat inzwischen eine andere Instanz gemeldet, bleibt deren Marke stehen", async () => {

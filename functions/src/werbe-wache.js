@@ -52,6 +52,7 @@
  * Analyseweg.
  */
 
+const { randomUUID } = require("crypto");
 const { datenbank } = require("./db");
 const { wienerZeit } = require("./wachen-hilfen");
 
@@ -271,9 +272,13 @@ async function durchgang({ melder = null, jetzt = Date.now() } = {}) {
 
     /* Fortschreiben und, wenn faellig, die Nachricht reservieren — in einer
        Transaktion. Hat inzwischen ein anderer Lauf gezaehlt (Stand verschoben),
-       zaehlt dieser nicht noch einmal. */
+       zaehlt dieser nicht noch einmal. Den eigenen Stand nach einer verlorenen
+       Bestaetigung der Datenbank erkennt er an `lauf` (Bauart von P2-K02). */
+    const lauf = randomUUID();
+    let geschrieben = null;
     const schritt = await db.runTransaction(async (tx) => {
       const snap = await tx.get(ref);
+      if (geschrieben && snap.exists && snap.data().lauf === lauf) return geschrieben;
       const z = normalisiere(snap.exists ? snap.data() : {});
       if (z.geprueftBis !== z0.geprueftBis) return { andererLauf: true };
       const neu = fortschreiben(z, ereignisse);
@@ -283,8 +288,9 @@ async function durchgang({ melder = null, jetzt = Date.now() } = {}) {
         neu.reserviertFuer = neu.ausfallSeit;
         neu.reserviertBis = jetzt + RESERVIERUNG_MS;
       }
-      tx.set(ref, neu);
-      return { neu, faellig };
+      tx.set(ref, { ...neu, lauf });
+      geschrieben = { neu, faellig };
+      return geschrieben;
     });
     if (schritt.andererLauf) return { status: "anderer-lauf" };
 

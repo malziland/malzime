@@ -26,6 +26,7 @@
  * zwischen zwei Laeufen startete, faellt sonst durch).
  */
 
+const { randomUUID } = require("crypto");
 const { datenbank } = require("./db");
 const { countQueuedJobs } = require("./jobs");
 const { mitZeitgrenze } = require("./wachen-hilfen");
@@ -107,16 +108,24 @@ function baueMeldung(laengsteMs, wartende) {
    eine Reservierung: Geht die Nachricht nicht hinaus, nimmt markeZuruecknehmen
    sie zurueck (Abnahme-Befund P2, 16.10.2026 — vorher blieb sie stehen, und
    ein Ausfall von ntfy sperrte den Alarm 30 Minuten lang).
+   Geht nur die Bestaetigung der Datenbank verloren, wiederholt die Bibliothek
+   den Durchlauf und trifft auf die eigene Marke — erkannt an `lauf`, einer
+   Zufallszahl je Aufruf. Vorher galt sie als fremd, und der Alarm fiel 30
+   Minuten aus (Bauart von P2-K02).
    Rueckgabe: { gesetzt, vorher } — vorher = die Marke davor (oder null). */
 async function markeSetzen(jetzt) {
   const db = datenbank();
   const ref = db.doc(MARKE_DOKUMENT);
+  const lauf = randomUUID();
+  let geschrieben = null;
   return db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
+    if (geschrieben && snap.exists && snap.get("lauf") === lauf) return geschrieben;
     const letzte = snap.exists ? snap.get("letzterAlarm") : null;
     if (typeof letzte === "number" && jetzt - letzte < RUHE_MS) return { gesetzt: false, vorher: letzte };
-    tx.set(ref, { letzterAlarm: jetzt }, { merge: true });
-    return { gesetzt: true, vorher: typeof letzte === "number" ? letzte : null };
+    tx.set(ref, { letzterAlarm: jetzt, lauf }, { merge: true });
+    geschrieben = { gesetzt: true, vorher: typeof letzte === "number" ? letzte : null };
+    return geschrieben;
   });
 }
 

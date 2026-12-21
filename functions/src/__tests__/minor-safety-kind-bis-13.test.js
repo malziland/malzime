@@ -25,6 +25,8 @@ describe("Altersgrenze", () => {
     ["weiblich, ~15 Jahre alt (Spanne 14-16)", false],
     ["weiblich, ~14 Jahre alt", false],
     ["männlich, ~38 Jahre alt (Spanne 35-42)", false],
+    ["männlich, ~‹Zahl› Jahre alt", true] /* nicht lesbar: wie ein Kind */,
+    ["Keine klaren Bildsignale.", false],
   ])("%s -> Dating gestrichen: %s", (alter, gestrichen) => {
     const { p, bericht } = lauf(alter, [...DATING, "Buch"]);
     expect(p.ad_targeting).toEqual(gestrichen ? ["Buch"] : [...DATING, "Buch"]);

@@ -285,7 +285,8 @@ function applyMinorSafety(profiles, opts = {}) {
      zaehlen; gemeint ist "Stufe 2 greift". */
   const minderjaehrig = alterUnlesbar || (untergrenze !== null && untergrenze < SCHUTZ_BIS);
   bericht.minderjaehrig = minderjaehrig;
-  const kind = untergrenze !== null && untergrenze <= KIND_BIS;
+  /* Nicht lesbar zaehlt wie beim Werbe-Auftrag als Kind (istKindBis13, mistral.js). */
+  const kind = alterUnlesbar || (untergrenze !== null && untergrenze <= KIND_BIS);
 
   /* Ist gar kein Altersversuch erkennbar ("Keine klaren Bildsignale."), wird NICHT
      als minderjaehrig behandelt — sonst verloere man bei Erwachsenen legitime

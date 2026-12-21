@@ -105,7 +105,9 @@ function serverStarten(rawBodyModus) {
   });
 
   return new Promise((resolve) => {
-    const server = app.listen(0, () => resolve({ server, basis: `http://127.0.0.1:${server.address().port}` }));
+    const server = app.listen(0, "127.0.0.1", () =>
+      resolve({ server, basis: `http://127.0.0.1:${server.address().port}` })
+    );
   });
 }
 

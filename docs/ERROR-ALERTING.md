@@ -86,8 +86,8 @@ geschlossenem Tab gesehen hätte):
 | `grund` | Bedeutung |
 |---|---|
 | `blocked.overloaded` | Mistral überlastet, auch nach den Wiederholungen |
-| `blocked.apiError` | technischer Fehler: KI-Aufruf ohne Ergebnis oder Foto nicht ladbar |
-| `blocked.profileBlocked` | kein verwertbares Profil (KI hat abgelehnt oder unlesbar geantwortet) — seit 13.11.2026 KEINE Fehlerzeile mehr, sondern die Warnung `analyse-abgelehnt`; gemeldet erst gehäuft (unten) |
+| `blocked.apiError` | technischer Fehler: KI-Aufruf ohne Ergebnis, Antwort auch im zweiten Versuch leer oder unlesbar, oder Foto nicht ladbar |
+| `blocked.profileBlocked` | die KI hat abgelehnt — seit 13.11.2026 KEINE Fehlerzeile mehr, sondern die Warnung `analyse-abgelehnt`; gemeldet erst gehäuft (unten) |
 | `blocked.configMissing` | Einstellungssatz fehlt oder ist ungültig — sofort handeln |
 | `profil_leer_standard`, `profil_leer_beast` | nur ein Teil gerettet, im genannten Modus steht „leeres Profil“ |
 | `ergebnis_speichern` | die Analyse war fertig, das Ergebnis ließ sich in drei Versuchen nicht in die Datenbank schreiben; das Kind sah „technischer Fehler“ (Warnungen `ergebnis-speichern-fehlgeschlagen` davor) |
@@ -137,13 +137,14 @@ oder antwortet zu langsam (mehr als 3 Neuversuche an einem Tag)“ (seit
 daran), zählt die log-basierte Metrik `ki_verbindungsabriss` (Filter: Dienst
 `processjob`, `jsonPayload.status="abbruch-neuversuch"`) über 24 Stunden. Sie
 meldet gehäufte Neuversuche auch dann, wenn jeder gelang. Gezählt wird ein
-Abriss der Verbindung und — nur bei Large 4 — die Zeitgrenze ohne Antwort;
+Abriss der Verbindung, eine Fehlermeldung, die Mistral mitten in der Antwort
+schickt, und — nur bei Large 4 — die Zeitgrenze ohne Antwort;
 welches von beiden, zeigt das Feld `error` (docs/RUNBOOK.md, „Verbindungsabriss“).
 Am 18.11.2026 waren alle 23 Neuversuche Zeitgrenzen.
 
 **Absagen der KI: erst gehäuft (seit 13.11.2026).** Schreibt die KI zu einem
-Foto kein Profil, auch nicht auf die Nachfrage (`blocked.profileBlocked`: meist
-eine Absage zum Bildinhalt, seltener eine unlesbare Antwort), schreibt
+Foto kein Profil, auch nicht auf die Nachfrage (`blocked.profileBlocked`:
+eine Absage zum Bildinhalt; eine unlesbare Antwort gilt seit 21.12.2026 als Fehler), schreibt
 `functions/src/analyse-ausgang.js` statt der Fehlerzeile die Warnung
 `alert: "analyse-abgelehnt"`. Sie löst weder „Analyse gescheitert“ noch
 „Fehler im Server“ aus. Die log-basierte Metrik `ki_ablehnung` (Filter:
@@ -323,7 +324,7 @@ Nicht aus Google Cloud, sondern aus GitHub: Der Workflow
 `.github/workflows/sicherheit-nachts.yml` prüft täglich (geplant 03:43 UTC, von
 GitHub oft Stunden später gestartet) auf neue
 Sicherheitslücken (npm-Pakete, Herstellermeldungen zu `public/lib`) und auf
-Abkündigungshinweise von GitHub. Ist auf `main` einer seiner Prüf-Jobs rot oder
+Abkündigungshinweise von GitHub, und ob die Website von außen erreichbar ist. Ist auf `main` einer seiner Prüf-Jobs rot oder
 abgebrochen, schickt der Job `alarm` einen **ntfy-Push mit Stufe „urgent" (5)** an
 denselben ntfy-Server und dasselbe Thema wie die übrigen Alarme.
 

@@ -667,14 +667,21 @@ Modell oder ein Satz, der nicht zum Modell passt, legt den Satz still — dann
 läuft keine Analyse, und die satzWache meldet sich. Das Umschalt-Skript
 verhindert beides vor dem Schreiben.
 
+**Vorher, außer bei Large 3:** Ohne Weiteres rechnet nur Large 3; jedes andere
+Modell ist gesperrt, bis die Datenschutz-Zusage dafür bestätigt ist. Prüfen, dass
+Mistral das Modell offiziell führt (keine Vorschau) und dafür Ein- und Ausgaben
+nicht speichert (Liste der Ausnahmen in der Doku, Stand im Dashboard); den Beleg
+mit Datum ablegen. Ohne `--zusage-bestaetigt` weigert sich das Skript, und der
+Server lehnt das Modell ab.
+
 **Schritte (rund 5 Minuten):**
 1. Anzeigen, was sich ändern würde (schreibt nichts):
 
-       node scripts/modell-umschalten.js mistral-large-4
+       node scripts/modell-umschalten.js mistral-large-4 --zusage-bestaetigt
 
-2. Umschalten (schreibt nur das Feld `modell` und liest es zurück):
+2. Umschalten (schreibt die Felder `modell` und `modellFreigabe` und liest sie zurück):
 
-       node scripts/modell-umschalten.js mistral-large-4 --ausfuehren
+       node scripts/modell-umschalten.js mistral-large-4 --zusage-bestaetigt --ausfuehren
 
 3. Rund eine Minute warten (Zwischenspeicher je Instanz 30 s). Eine laufende
    Analyse bleibt bei ihrem Modell, auch bei Nachfrage und Werbe-Aufruf.
@@ -707,8 +714,9 @@ entfernen oder auf denselben Wert setzen.
 
 **Nicht anfassen:** Die Rechtstexte und die Kurzvorstellung nennen Mistral AI als
 Anbieter und die EU, aber kein Modell; sie gelten für jedes erlaubte Modell. Die
-Zusage, dass Mistral nichts speichert, gilt für die ganze Organisation, aber
-nicht für Modelle, die Mistral als Vorschau führt. Ein weiteres Modell braucht
+Zusage, dass Mistral nichts speichert, ist für Large 3 belegt. Modelle, die
+Mistral als Vorschau führt, nimmt es davon aus; für jedes andere Modell braucht
+es einen eigenen Beleg. Ein weiteres Modell braucht
 eine eigene Messung, einen Eintrag in `MODELL_EINSTELLUNGEN` (mit Auslieferung)
 und diese Prüfung.
 
@@ -1173,7 +1181,9 @@ vorgeschaltete Netz von Cloudflare) hat die Verbindung beendet):
 Fehlermeldung sah, sagt nur die Zeile `analyse-gescheitert` oben.)
 
 **Verbindungsabriss (seit 01.10.2026).** Reißt die Verbindung zu Mistral ab
-(`error` = „terminated“ oder „fetch failed“), rettet das Programm zuerst einen
+(`error` = „terminated“, „fetch failed“ oder „Mistral meldet einen Fehler in der
+Antwort (Code …)“; seit 21.12.2026 stehen dort nur Status und Fehlercode, nie der
+Text der Antwort), rettet das Programm zuerst einen
 schon fast fertigen Text; sonst fragt es EINMAL neu (Warnung
 `abbruch-neuversuch`). Auf dem Bildschirm verschwindet dabei der halbe Text des
 ersten Versuchs, und der neue tippt von vorn. Erst wenn das Kind am Ende eine
@@ -1203,8 +1213,13 @@ Der Filter (`functions/src/minor-safety.js`) ist eine Wortliste
 wenn darin ein Wort der Liste steht: bei allen zu Pornografie, Waffen und
 Extremismus, bei möglicherweise Minderjährigen zusätzlich zu Alkohol, Tabak,
 Wetten, Kredit, Diät, Schönheits-OP und Drogen (Entscheidung vom 04.10.2026:
-Drogen werden bei möglicherweise Minderjährigen wie Alkohol behandelt). Treffer
-im Fließtext meldet er, ohne dort etwas zu streichen. Ein Werbeeintrag ohne
+Drogen werden bei möglicherweise Minderjährigen wie Alkohol behandelt). Beginnt die Altersspanne bei 13 oder darunter
+oder ist das Alter nicht lesbar, fallen auch Dating-Angebote weg. Steht im
+Fazit oder in einer Karte ein Wort zu Pornografie, Waffen oder Extremismus,
+meldet er es und entfernt bei möglicherweise Minderjährigen den ganzen Satz,
+bevor das Ergebnis erscheint; in der Überschrift einer Karte ersetzt er es bei
+jedem Alter. Ein Alarm heißt also: Die KI hat das Wort geschrieben, nicht: ein
+Kind hat es gelesen. Wörter der übrigen Themen zählt er im Text nur. Ein Werbeeintrag ohne
 Listenwort geht durch und hinterlässt keine Spur im Log; was die Liste fängt
 und was nicht, zeigt die Prüfreihe
 `functions/src/__tests__/minor-safety-woerter.test.js`.
@@ -1428,13 +1443,14 @@ Der Workflow `.github/workflows/sicherheit-nachts.yml` läuft täglich, geplant 
 03:43 UTC; GitHub startet ihn oft Stunden später (Messung im Kommentar der Datei).
 Ist auf `main` einer seiner Prüf-Jobs rot, kommt ein ntfy-Push mit Stufe „urgent"
 (Titel „malziME: Sicherheit nachts ROT", Link zum Lauf; Einrichtung in
-`docs/ERROR-ALERTING.md`). Die drei Prüf-Jobs; der Name des roten Jobs sagt, was zu
+`docs/ERROR-ALERTING.md`). Die vier Prüf-Jobs; der Name des roten Jobs sagt, was zu
 tun ist:
 
 | Roter Job | Bedeutung | Was tun |
 |---|---|---|
 | `npm-luecken` | Neue High/Critical-Lücke in einem npm-Paket (beide Bäume, auch Werkzeuge) | Wie „Audit-Gate rot" oben. Oft kommt Dependabot binnen eines Tages mit einem PR; sonst selbst anheben |
 | `mitgelieferte-bibliotheken` | Veröffentlichte Herstellermeldung zu einer Bibliothek unter `public/lib` oder zum selbst betriebenen ntfy-Server; ein neuer Ordner unter `public/lib` ohne Beobachtung; oder **VERALTET**: für den ntfy-Server gibt es seit mehr als 30 Tagen eine neuere Fassung (sein Hersteller führt keine Sicherheitsmeldungen, Korrekturen stehen nur in den Versionshinweisen) | Betroffen: Bibliothek neu bauen (libheif, siehe unten) oder neu kopieren. **Unklar**: am Quelltext des Herstellers klären; ist unser Stand nachweislich nicht betroffen, begründeter Eintrag mit Ablaufdatum in `.github/fremd-meldungen-ausnahmen.json`. **VERALTET**: Versionshinweise lesen, den Dienst über seinen eigenen Bauweg auf die neue Fassung heben und im selben Zug die erste Zeile von `.github/fremd-dienste/ntfy/VERSION` nachziehen (`scripts/verify-infrastructure.sh` hält sie gegen den laufenden Dienst); zurückstellen nur mit begründetem Eintrag `FASSUNG-<neue Fassung>` und Ablaufdatum in derselben Ausnahmeliste. **Vorwarnung (seit 07.11.2026):** Liegt die neuere Fassung mehr als 20 Tage, bleibt der Job grün, meldet `BALD FAELLIG … rot in N Tag(en)` und schickt an Tag 21, 24, 27 und 30 eine ruhige Push-Nachricht „malziME: Update bald faellig“ (Stufe 3) — dann gleich heben, nicht bis Tag 31 warten |
+| `erreichbarkeit` | malzi.me antwortet nicht oder nicht mit unserer Seite, das Zertifikat gilt weniger als 14 Tage, oder der Wartungsmodus ist an | Lauf öffnen, die Zeile „FEHLT“ lesen. Startseite: DNS und Hosting prüfen („Vorfall 2026-08-10“). Zertifikat: Firebase-Konsole, Hosting, Domain. Wartungsmodus gewollt? Sonst `sh scripts/wartungsmodus.sh aus` |
 | `abkuendigungen` | GitHub meldet an einem Lauf auf main einen abgekündigten Baustein oder eine Frist | Betroffene Action anheben (mit SHA-Pin, Release-Notes lesen). Ist bewusst nichts zu tun, begründeter Eintrag mit Ablaufdatum in `.github/abkuendigungen-ausnahmen.json` |
 
 „MESSUNG NICHT DURCHFÜHRBAR" (Rückgabewert 2) ist kein Fund, aber auch kein
@@ -1455,7 +1471,7 @@ Schutz still ausfällt, und was sie auffängt:
   `NACHT_GRENZE_MINUTEN` in `scripts/deploy.sh`; die Kriterien stehen in
   `docs/SECURITY-MODEL.md`. Geprüft wird nicht die Farbe: Ein roter Nachtlauf hat
   Alarm gegeben. Fehlt ein solcher Lauf, bricht das Skript ab; dann: `gh workflow run
-  sicherheit-nachts.yml`, abwarten (rund eine Minute), erneut deployen.
+  sicherheit-nachts.yml`, abwarten (rund eine Minute, bei einem Mangel an der Website gut 16), erneut deployen.
 
   **Dieser Auffang hält einen stehenden Zeitplan nicht an.** Dem Riegel genügt auch
   ein von Hand gestarteter Lauf, und die Auslieferkette startet einen fehlenden Lauf
@@ -1562,7 +1578,9 @@ leeres Ergebnis ohne diese Angaben ist ein Messfehler, kein Befund.
 Der Deploy-Riegel (`scripts/verify-infrastructure.sh`) prüft bei jedem Deploy:
 Weiche zeigt auf `betrieb-eu`, Aufbewahrung wie oben (Sollwert
 `LOG_AUFBEWAHRUNG_TAGE` im Skript, gegen die Datenschutzerklärung gehalten von
-`log-aufbewahrung.test.js`), IP-Ausschluss aktiv, Diagnose-Filter unverändert.
+`log-aufbewahrung.test.js`), IP-Ausschluss aktiv, Diagnose-Weiche mit
+unverändertem Filter und Ziel, `client-diagnostics` in europe-west1 mit 30 Tagen,
+alle Zeitpläne eingeschaltet.
 
 ### Aufbewahrung des Betriebs-Speichers umstellen
 

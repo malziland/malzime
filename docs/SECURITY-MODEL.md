@@ -860,7 +860,8 @@ Kontrollbaus ist deshalb nur ein Driftmelder für die Bauumgebung.
 beiden Bäumen einschließlich der Werkzeuge (der PR-Riegel prüfte bis 30.09.2026 den
 Wurzelbaum nicht, Befund OSS-2026-09-30-06), die Herstellermeldungen zu jeder
 Bibliothek und jeder einzelnen Datei unter `public/lib` und die Abkündigungshinweise
-von GitHub an den jüngsten Läufen jedes Workflows. Die Prüfungen mit fremden Quellen
+von GitHub an den jüngsten Läufen jedes Workflows, dazu ob die Website von außen
+erreichbar ist. Die Prüfungen mit fremden Quellen
 laufen bewusst nicht im Pull Request: Eine neue fremde Meldung dürfte nicht jeden
 unbeteiligten PR blockieren (2026-07-01). Der netzfreie Teil — ist jede Bibliothek
 überhaupt beobachtet? — läuft dagegen in jedem Pull Request und vor dem Push.
@@ -1410,7 +1411,8 @@ Wörter eines Textes zurück, an dem die KI noch schreibt: Ein halb angekommenes
 Wort steht auf keiner Liste und war sonst kurz lesbar. Fertige Texte erscheinen
 ganz.
 
-**Dating bis 13 (21.12.2026).** Beginnt die Altersspanne bei 13 oder darunter,
+**Dating bis 13 (21.12.2026).** Beginnt die Altersspanne bei 13 oder darunter oder
+ist das Alter nicht lesbar (dann gilt auch der Werbe-Auftrag für Kinder),
 fallen auch Dating-Angebote aus der Werbung („13–15“ ja, „14–16“ nein). Bis dahin
 stand das nur im Auftrag an die KI. Erklärsätze und Fließtext bleiben, und ab 14
 bleibt alles wie bisher: Wie Dating-Apps Jugendliche ansprechen, ist Lerninhalt.

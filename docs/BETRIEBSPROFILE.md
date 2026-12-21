@@ -221,7 +221,8 @@ Zwei Mechanismen halten die Trennung aufrecht:
    und `modell`; `modell` nur aus der Liste im Code. Alles andere im Dokument
    wird ignoriert.
 2. **`scripts/pruefe-doppelte-werte.py` geht vom Code aus** — nicht von dieser
-   Liste — und verlangt für jede Zahlenkonstante eine von zwei Antworten: Sie
+   Liste — und verlangt für jede Zahlenkonstante, die es erkennt
+   (Grenze: docs/WAECHTER.md), eine von zwei Antworten: Sie
    steht im Satz (dann darf sie im Code nicht noch einmal stehen), oder sie
    trägt einen Kommentar `BLEIBT IM CODE — <Grund>`. Alles andere hält die
    Auslieferung an. Läuft in der Pipeline und vor jedem Push.

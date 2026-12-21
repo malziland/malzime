@@ -71,7 +71,7 @@ function nachStatus(jobs) {
 async function main() {
   console.log(`${zeit()} Messung: ${N} gleichzeitige Auftraege, Datenbank "${FIRESTORE_DATABASE_ID}"`);
   await db.doc("config/betriebsprofil").set({ aktiv: "t1-normal", profile: { "t1-normal": SATZ } });
-  await db.doc("stats/current").set({ recentAnalyses: [], limit: SATZ.stundenlimit, limitBis: null });
+  await db.doc("stats/current").set({ recentAnalyses: [], limit: null, limitBis: null });
   console.log(
     `${zeit()} Satz angelegt (stundenlimit ${SATZ.stundenlimit}, warteschlangeTiefe ${SATZ.warteschlangeTiefe}), Fenster geleert`
   );

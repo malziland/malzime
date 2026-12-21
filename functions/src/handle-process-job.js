@@ -12,7 +12,8 @@
  * Ablauf:
  *  1. Job aus Firestore lesen, claimen (idempotent: queued → processing).
  *  2. Bild aus Storage laden.
- *  3. Mistral-Pipeline (Beschreibung → Klassifikation → Privacy → Profile).
+ *  3. Analyse (job-pipelines.js): ein KI-Aufruf mit Foto, ein kleiner fuer die
+ *     Beast-Werbung, Kinderschutz.
  *  4. Ergebnis ins Job-Dokument schreiben (completeJob).
  *  5. Bild aus Storage löschen (immer — Erfolg ODER Fehler).
  *

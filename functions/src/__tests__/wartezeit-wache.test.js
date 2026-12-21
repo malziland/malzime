@@ -198,3 +198,45 @@ describe("Kein Alarm fuer nie abgeholte Ergebnisse (Vorgabe)", () => {
     expect(melder).not.toHaveBeenCalled();
   });
 });
+
+/* P5-K09 */
+describe("Datenbank haengt oder scheitert an der Marke", () => {
+  afterEach(() => jest.useRealTimers());
+
+  test.each([["abfrage"], ["transaktion"]])("haengt bei %s: nach fuenf Sekunden zurueck", async (stelle) => {
+    jest.useFakeTimers();
+    wartend("a", 6 * MIN);
+    speicher.vor(({ art }) => (art === stelle ? new Promise(() => {}) : undefined));
+    let r = null;
+    wache.pruefeWartezeit({ melder, jetzt: T }).then((x) => {
+      r = x;
+    });
+    await jest.advanceTimersByTimeAsync(5001);
+    expect(r).toMatchObject({ status: "nicht-messbar" });
+    expect(melder).not.toHaveBeenCalled();
+  });
+
+  test("kommt die Marke erst nach der Zeitgrenze an, wird sie zurueckgenommen", async () => {
+    jest.useFakeTimers();
+    wartend("a", 6 * MIN);
+    let einmal = true;
+    speicher.vor(({ art }) => {
+      if (art !== "transaktion-ende" || !einmal) return undefined;
+      einmal = false;
+      return new Promise((fertig) => setTimeout(fertig, 8000));
+    });
+    const p = wache.pruefeWartezeit({ melder, jetzt: T });
+    await jest.advanceTimersByTimeAsync(9000);
+    await p;
+    expect((await wache.pruefeWartezeit({ melder, jetzt: T + MIN })).status).toBe("gemeldet");
+  });
+
+  test("nur die Marke scheitert, jeden Lauf: nach fuenf Laeufen eine Fehlerzeile", async () => {
+    wartend("a", 6 * MIN);
+    speicher.vor(({ art }) => {
+      if (art === "transaktion") throw new Error("ABORTED");
+    });
+    for (let i = 0; i < 5; i += 1) await wache.pruefeWartezeit({ melder, jetzt: T + i * MIN });
+    expect(fehler).toHaveBeenCalledTimes(1);
+  });
+});

@@ -28,6 +28,7 @@
 
 const { datenbank } = require("./db");
 const { countQueuedJobs } = require("./jobs");
+const { mitZeitgrenze } = require("./wachen-hilfen");
 
 const MARKE_DOKUMENT = "stats/wartezeit-wache";
 
@@ -145,22 +146,34 @@ async function markeZuruecknehmen(jetzt, vorher) {
  */
 async function pruefeWartezeit({ melder = null, jetzt = Date.now() } = {}) {
   try {
-    const [aeltester, gestartet] = await Promise.all([
-      aeltesterWartenderSeit(),
-      wartezeitenGestartetSeit(jetzt - BLICK_ZURUECK_MS),
-    ]);
-    fehlerInFolge = 0;
+    /* Jeder Zugriff mit Zeitgrenze (P5-K09): Hinter dieser Wache wartet im
+       selben Lauf die Guthaben-Wache. */
+    const [aeltester, gestartet] = await mitZeitgrenze(
+      Promise.all([aeltesterWartenderSeit(), wartezeitenGestartetSeit(jetzt - BLICK_ZURUECK_MS)])
+    );
     const kandidaten = [...gestartet];
     if (typeof aeltester === "number") kandidaten.push(jetzt - aeltester);
     const laengsteMs = kandidaten.length ? Math.max(...kandidaten) : 0;
-    if (!zuLang(laengsteMs)) return { status: "im-rahmen", laengsteMs };
+    if (!zuLang(laengsteMs)) {
+      fehlerInFolge = 0;
+      return { status: "im-rahmen", laengsteMs };
+    }
 
-    const marke = await markeSetzen(jetzt);
+    const setzen = markeSetzen(jetzt);
+    const marke = await mitZeitgrenze(setzen).catch((err) => {
+      /* Kommt die Marke nach der Zeitgrenze doch noch an, sperrte sie den Alarm
+         30 Minuten lang, ohne dass eine Nachricht hinausging. */
+      setzen.then((spaet) => spaet.gesetzt && markeZuruecknehmen(jetzt, spaet.vorher)).catch(() => {});
+      throw err;
+    });
+    /* Erst hier ist der Lauf gelungen: Stand das Zuruecksetzen vor der Marke,
+       kam eine dauerhaft scheiternde Marke nie zur Fehlerzeile. */
+    fehlerInFolge = 0;
     if (!marke.gesetzt) {
       console.log(JSON.stringify({ step: "wartezeit-wache", status: "ruhezeit", laengsteMs }));
       return { status: "ruhezeit", laengsteMs };
     }
-    const wartende = await countQueuedJobs().catch(() => null);
+    const wartende = await mitZeitgrenze(countQueuedJobs()).catch(() => null);
     const text = baueMeldung(laengsteMs, wartende);
     /* Zugestellt heisst: der Versandweg meldet Erfolg (sendeNtfy: true). false,
        ein Wurf oder gar kein Versandweg heisst: nicht hinausgegangen — dann
@@ -178,7 +191,7 @@ async function pruefeWartezeit({ melder = null, jetzt = Date.now() } = {}) {
       );
       return { status: "gemeldet", laengsteMs, wartende };
     }
-    const zurueck = await markeZuruecknehmen(jetzt, marke.vorher);
+    const zurueck = await mitZeitgrenze(markeZuruecknehmen(jetzt, marke.vorher)).catch(() => false);
     console.warn(
       JSON.stringify({
         severity: "WARNING",

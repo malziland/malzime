@@ -53,6 +53,7 @@
  */
 
 const { datenbank } = require("./db");
+const { wienerZeit } = require("./wachen-hilfen");
 
 const ZUSTAND_DOKUMENT = "stats/werbe-wache";
 
@@ -160,15 +161,6 @@ function meldungFaellig(zustand, jetzt) {
   return !(z.reserviertFuer === z.ausfallSeit && z.reserviertBis !== null && jetzt < z.reserviertBis);
 }
 
-const WIENER_ZEIT = new Intl.DateTimeFormat("de-AT", {
-  timeZone: "Europe/Vienna",
-  day: "2-digit",
-  month: "2-digit",
-  hour: "2-digit",
-  minute: "2-digit",
-  hourCycle: "h23",
-});
-
 /** "31 min" oder "2 h 05 min" — fuer die Nachricht. */
 function alsDauer(ms) {
   const min = Math.max(0, Math.floor(ms / 60000));
@@ -178,7 +170,7 @@ function alsDauer(ms) {
 /** Text der Nachricht, in klarer Sprache (reine Rechnung). */
 function baueMeldung(zustand) {
   const z = normalisiere(zustand);
-  const seit = WIENER_ZEIT.format(new Date(z.ausfallSeit)).replace(",", "");
+  const seit = wienerZeit(z.ausfallSeit);
   return (
     `malziME: Die Beast-Werbung klappt seit ${seit} (Wiener Zeit) nicht mehr — ` +
     `${z.fehlversuche} Versuche am Stueck, keiner gelungen (ueber ${alsDauer(ausfallDauer(z))}). ` +
@@ -251,7 +243,13 @@ async function pruefeWerbung(opts = {}) {
   });
   const ergebnis = await Promise.race([durchgang(opts), abgelaufen]);
   clearTimeout(uhr);
-  return ergebnis || nichtMessbar(null, "zeitgrenze");
+  if (!ergebnis) return nichtMessbar(null, "zeitgrenze");
+  if (ergebnis.fehler) return nichtMessbar(ergebnis.fehler);
+  /* Gezaehlt wird NUR hier (P5-K09): Ein Durchgang, der erst nach der
+     Zeitgrenze fertig wird, setzte die Zaehlung sonst zurueck, und aus fuenf
+     Laeufen ohne Messung wurde nie eine Fehlerzeile. */
+  fehlerInFolge = 0;
+  return ergebnis;
 }
 
 async function durchgang({ melder = null, jetzt = Date.now() } = {}) {
@@ -263,7 +261,6 @@ async function durchgang({ melder = null, jetzt = Date.now() } = {}) {
     const bis = jetzt - NACHLAUF_MS;
     const seit = Math.max(z0.geprueftBis ?? 0, jetzt - BLICK_ZURUECK_MS);
     const ereignisse = bis > seit ? await ergebnisseFertigZwischen(seit, bis) : [];
-    fehlerInFolge = 0;
 
     /* Nichts Neues und keine Nachricht zu versuchen: nichts schreiben. Der
        naechste Lauf liest ab demselben Stand — doppelt sieht er dabei nichts,
@@ -333,7 +330,7 @@ async function durchgang({ melder = null, jetzt = Date.now() } = {}) {
     );
     return { status: "gemeldet", ...zahlen };
   } catch (err) {
-    return nichtMessbar(err);
+    return { fehler: err || new Error("unbekannt") };
   }
 }
 

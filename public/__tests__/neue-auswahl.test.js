@@ -50,6 +50,21 @@ describe("Neues Foto, waehrend /api/stats noch haengt", () => {
     await vi.waitFor(() => expect(s.uploads().map(hochgeladen)).toEqual(["NEU"]), FRIST);
   });
 
+  it("die Wiederaufnahme haelt den Bildschirm wach und gibt ihn danach frei (P1-K10)", async () => {
+    const release = vi.fn(async () => {});
+    const request = vi.fn(async () => ({ released: false, release }));
+    Object.defineProperty(navigator, "wakeLock", { value: { request }, configurable: true });
+    try {
+      const { s, api } = await seiteMitHaengendenStats(() => ({ status: "done", result: ergebnis("PROFIL") }));
+      seite = s;
+      await api.resumeQueueJob();
+      expect(request).toHaveBeenCalledTimes(1);
+      expect(release).toHaveBeenCalledTimes(1);
+    } finally {
+      delete navigator.wakeLock;
+    }
+  });
+
   it("ein schon gezeigtes Profil steht nicht unter dem neuen Foto", async () => {
     const { s, frei, api } = await seiteMitHaengendenStats(() => ({
       status: "done",

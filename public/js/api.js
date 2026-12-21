@@ -849,6 +849,7 @@ export async function resumeQueueJob({ force = false } = {}) {
   const resultToken = getStoredResultToken();
 
   state.isAnalyzing = true;
+  acquireWakeLock(); /* auch beim Abholen nach einem Neuladen wach bleiben (P1-K10) */
   /* Stand bis eben die Zusage „erscheint automatisch" auf dem Bildschirm? */
   const nachAbriss = state.wartetAufVerbindung;
   /* Mitten im Lauf (Zusage stand da, oder die Seite kommt aus dem Hintergrund

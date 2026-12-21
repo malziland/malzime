@@ -460,7 +460,9 @@ describe("getStats", () => {
       get: jest.fn().mockResolvedValue({
         exists: true,
         data: () =>
-          path === "stats/current" ? { recentAnalyses: recentTs, limit: 1000, windowMinutes: 60 } : currentTotals(),
+          path === "stats/current"
+            ? { recentAnalyses: recentTs, limit: 1000, limitBis: now + 60 * 1000 } /* laufender Boost */
+            : currentTotals(),
       }),
     }));
 
@@ -618,7 +620,10 @@ describe("boostLimit", () => {
       const tx = {
         get: getWirft
           ? jest.fn().mockRejectedValue(new Error("firestore weg"))
-          : jest.fn().mockResolvedValue({ exists: true, data: () => ({ limit: startLimit }) }),
+          : jest.fn().mockResolvedValue({
+              exists: true,
+              data: () => ({ limit: startLimit, limitBis: Date.now() + 60 * 1000 }),
+            }),
         set: txSet,
       };
       return fn(tx);
@@ -686,8 +691,8 @@ describe("boostLimit", () => {
 describe("resetCounter", () => {
   test("clears recentAnalyses and resets limit", async () => {
     await resetCounter();
-    /* Der Reset raeumt auch die Boost-Frist ab. */
-    expect(mockSet).toHaveBeenCalledWith({ recentAnalyses: [], limit: 500, limitBis: null }, { merge: true });
+    /* Der Reset raeumt auch den Boost ab und schreibt kein Grundlimit (P2-K03). */
+    expect(mockSet).toHaveBeenCalledWith({ recentAnalyses: [], limit: null, limitBis: null }, { merge: true });
   });
 });
 

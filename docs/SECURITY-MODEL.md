@@ -2400,3 +2400,20 @@ und gestörter Leitung (`verlorene-bestaetigung.test.js`).
 
 **Restrisiko.** Schreibt genau dazwischen eine andere Analyse die Gesamtstatistik,
 zählt sie eins zu viel. Das ist nur Anzeige, keine Bremse.
+
+## Stundenlimit: ohne laufenden Boost gilt immer der Einstellungssatz (21.12.2026)
+
+**Anlass** (P2-K03, P2-K06). Anlage und Reset des Stundenzählers schrieben das
+Grundlimit in `stats/current.limit`. Senkte jemand danach `stundenlimit` im
+Einstellungssatz, hielt das Programm den alten, höheren Wert für einen Boost ohne
+Ablaufzeit: Einlass und Statistikseite blieben beim alten Limit, bis jemand den Zähler
+zurücksetzte. Ein neuer Boost rechnete außerdem mit einem schon abgelaufenen weiter und
+wurde an der Obergrenze abgelehnt, obwohl längst wieder das Grundlimit galt.
+
+**Entscheidung.** `limit` im Dokument zählt nur zusammen mit `limitBis`. Anlage, Reset
+und Verfall schreiben kein Grundlimit mehr. Der Boost rechnet mit dem wirksamen Limit
+(`wirksamesLimit` in `counter.js`), derselben Zahl, die Einlass und Statistik zeigen.
+Alte Dokumente mit einem Wert ohne Frist werden richtig gelesen; umzustellen ist nichts.
+
+**Restrisiko.** Ein laufender Boost überlebt eine Senkung bis zu seinem sanften
+Verfall. Soll sie sofort gelten, den Zähler zurücksetzen; das leert auch das Fenster.

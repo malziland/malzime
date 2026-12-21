@@ -294,11 +294,8 @@ async function checkAndIncrement() {
           throw verzicht;
         }
 
-        /* Das Zeitfenster gehoert zum Limit — eine Zahl ohne ihren Bezugsraum
-           ist keine Einstellung. Reihenfolge: Einstellungssatz, dann ein
-           gesetzter Wert im Dokument, dann die Konstante. */
-        /* EINE QUELLE: Das Zeitfenster kommt aus dem Einstellungssatz. Der
-           Wert im Dokument stammt nur noch aus einem laufenden Boost. */
+        /* EINE QUELLE: Zeitfenster und Grundlimit kommen aus dem
+           Einstellungssatz; im Dokument steht nur ein laufender Boost. */
         const wm = satzwerte.stundenfensterMinuten;
         const windowMs = wm * 60 * 1000;
         const now = Date.now();
@@ -357,7 +354,7 @@ async function checkAndIncrement() {
              Aufruf neu "verfallen", ohne je im Dokument anzukommen, und /stats
              zeigte weiter den erhoehten Wert. */
           const aenderung = boostVerfallen
-            ? { recentAnalyses: recent, limit: satzwerte.stundenlimit, limitBis: null }
+            ? { recentAnalyses: recent, limit: null, limitBis: null }
             : { recentAnalyses: recent };
           if (boostVerfallen) {
             console.log(
@@ -371,11 +368,7 @@ async function checkAndIncrement() {
           }
           tx.update(ref, aenderung);
         } else {
-          tx.set(ref, {
-            recentAnalyses: recent,
-            limit: satzwerte.stundenlimit,
-            windowMinutes: satzwerte.stundenfensterMinuten,
-          });
+          tx.set(ref, { recentAnalyses: recent });
         }
 
         return {
@@ -576,9 +569,7 @@ async function getStats() {
     const db = datenbank();
     const [currentSnap, totalsSnap] = await Promise.all([db.doc(CURRENT_DOC).get(), db.doc(TOTALS_DOC).get()]);
 
-    const current = currentSnap.exists
-      ? currentSnap.data()
-      : { limit: satzwerte?.stundenlimit ?? null, windowMinutes: satzwerte?.stundenfensterMinuten ?? null };
+    const current = currentSnap.exists ? currentSnap.data() : {};
     const totals = totalsSnap.exists ? totalsSnap.data() : { today: 0, week: 0, month: 0, year: 0, allTime: 0 };
 
     const wm = satzwerte?.stundenfensterMinuten ?? current.windowMinutes;
@@ -671,17 +662,17 @@ function wirksamesLimit(daten, anzahlImFenster = 0, grundlimit) {
   if (typeof grundlimit !== "number" || grundlimit <= 0) {
     throw new Error("wirksamesLimit: Grundlimit fehlt — Einstellungssatz nicht geladen");
   }
+  /* Das Feld `limit` im Dokument gilt NUR mit laufender Frist (P2-K03). Bis
+     21.12.2026 schrieben Anlage und Reset auch das Grundlimit dorthin; senkte
+     jemand den Einstellungssatz, hielt das Programm den alten, hoeheren Wert
+     fuer einen Boost ohne Frist und liess weiter so viele ein. Solche
+     Dokumente gibt es noch: Ohne Frist zaehlt ihr Wert nicht. */
   const basis = grundlimit;
-  const gesetzt = Number((daten && daten.limit) || basis);
-  if (gesetzt <= basis) return { limit: basis, verfallen: false };
+  const gesetzt = Number((daten && daten.limit) || 0);
   const bis = Number((daten && daten.limitBis) || 0);
-  /* Ohne Ablaufdatum stammt der Boost aus der Zeit vor diesem Fix — dann gilt er
-     weiter, bis ihn ein neuer Boost oder ein Reset ablöst. Bestehendes still zu
-     entwerten wäre die schlechtere Überraschung. */
-  if (!bis) return { limit: gesetzt, verfallen: false };
-  const abgelaufen = Date.now() > bis;
+  if (!bis || gesetzt <= basis) return { limit: basis, verfallen: false };
   const wirdNichtGebraucht = anzahlImFenster < basis;
-  if (abgelaufen && wirdNichtGebraucht) return { limit: basis, verfallen: true };
+  if (Date.now() > bis && wirdNichtGebraucht) return { limit: basis, verfallen: true };
   return { limit: gesetzt, verfallen: false };
 }
 
@@ -722,7 +713,11 @@ async function boostLimit(amount = 100) {
       const daten = snap && snap.exists ? snap.data() : null;
       /* Eigener Stand nach verlorener Bestaetigung: nicht zweimal anheben (P2-K02). */
       if (daten && daten.boostMarke === marke) return { limit: daten.limit, abgelehnt: false };
-      const aktuell = Number((daten && daten.limit) || satzwerte.stundenlimit);
+      /* Das WIRKSAME Limit (P2-K06): Ein abgelaufener Boost steht noch im
+         Dokument, bis der naechste Upload ihn abraeumt. Er zaehlt hier nicht. */
+      const windowMs = satzwerte.stundenfensterMinuten * 60 * 1000;
+      const imFenster = filterRecent(daten && daten.recentAnalyses, Date.now(), windowMs).length;
+      const aktuell = wirksamesLimit(daten, imFenster, satzwerte.stundenlimit).limit;
       const gewuenscht = aktuell + amount;
       if (gewuenscht > obergrenze) {
         return { limit: aktuell, aktuell, gewuenscht, abgelehnt: true, grund: "obergrenze" };
@@ -765,8 +760,8 @@ async function boostLimit(amount = 100) {
 async function resetCounter() {
   const db = datenbank();
   const ref = db.doc(CURRENT_DOC);
-  const { werte: sw } = await geltendeWerte();
-  await ref.set({ recentAnalyses: [], limit: sw.stundenlimit, limitBis: null }, { merge: true });
+  /* Kein Grundlimit ins Dokument: Das kommt allein aus dem Einstellungssatz (P2-K03). */
+  await ref.set({ recentAnalyses: [], limit: null, limitBis: null }, { merge: true });
 }
 
 /**

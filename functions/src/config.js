@@ -188,11 +188,9 @@ const MISTRAL_SLOWEST_TOKENS_PER_SECOND = 39.4;
    Demo-Klicks verbraucht ein 25er-Workshop rund 200-300 Analysen/Stunde, 500
    laesst dafuer Puffer.
 
-   WICHTIG: Der LIVE durchgesetzte Wert steht in Firestore `stats/current.limit`
-   und wird dort gelesen (counter.js). Diese Konstante ist (a) der Fallback bei
-   fehlendem Feld und (b) der Wert, auf den `resetHourly` das Dokument setzt.
-   Beide muessen zum Live-Wert passen — sonst kippt ein Admin-Reset das Limit
-   ungewollt. Bei Aenderung IMMER auch `stats/current.limit` mitziehen. */
+   Der Wert steht NUR im Einstellungssatz (`stundenlimit`). In
+   `stats/current.limit` steht allein ein laufender Boost mit Ablaufzeit
+   (counter.js, wirksamesLimit; seit 21.12.2026). */
 
 /* BUG-003: Globales Budget pro Request — verhindert dass die Summe aller
    internen Timeouts das Cloud-Function-Limit übersteigt.

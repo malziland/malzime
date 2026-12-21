@@ -346,18 +346,27 @@ describe("Gruppe 2 — Andrang und Einlass", () => {
     expect(await dauer(90)).toBe(Math.round(90 * faktor));
   });
 
-  test("stundenlimit und stundenfensterMinuten wirken", async () => {
-    const { _wirksamesLimit } = require("../counter");
-    if (typeof _wirksamesLimit === "function") {
-      expect(_wirksamesLimit({}, 0, 400)).toBe(400);
-      expect(_wirksamesLimit({}, 0, 900)).toBe(900);
+  /* Bis 21.12.2026 pruefte dieser Test nichts: `_wirksamesLimit` war nie
+     ausgefuehrt, und das Zeitfenster rechnete er selbst nach (P2-K03). */
+  test("stundenlimit und stundenfensterMinuten wirken: Einlass und Statistikseite", async () => {
+    jest.spyOn(console, "log").mockImplementation(() => {});
+    const speicher = require("./hilfen/speicher-datenbank");
+    async function einlass(feld, wert) {
+      const counter = modulMitSatz("../counter", mit(feld, wert), {
+        "../db": () => ({ datenbank: () => speicher.datenbank }),
+      });
+      const jetzt = Date.now();
+      /* 300 Analysen vor 30 Minuten, 300 vor 90; im Dokument steht ein alter Wert. */
+      const vor = (min) => Array.from({ length: 300 }, (_, i) => jetzt - min * 60 * 1000 - i);
+      speicher.leeren();
+      speicher.lege("stats/current", { recentAnalyses: [...vor(30), ...vor(90)], limit: 500, windowMinutes: 60 });
+      const { current } = await counter.getStats();
+      return { ...(await counter.checkAndIncrement()), seite: [current.count, current.limit] };
     }
-    /* Das Fenster steuert, welche Zeitstempel noch zaehlen. */
-    const jetzt = Date.now();
-    const stempel = [jetzt - 30 * 60 * 1000, jetzt - 90 * 60 * 1000];
-    const imFenster = (min) => stempel.filter((t) => t > jetzt - min * 60 * 1000).length;
-    expect(imFenster(60)).toBe(1);
-    expect(imFenster(120)).toBe(2);
+    expect(await einlass("stundenlimit", 300)).toMatchObject({ allowed: false, limit: 300, seite: [300, 300] });
+    expect(await einlass("stundenlimit", 301)).toMatchObject({ allowed: true, limit: 301, seite: [300, 301] });
+    expect(await einlass("stundenfensterMinuten", 60)).toMatchObject({ allowed: true, count: 301 });
+    expect(await einlass("stundenfensterMinuten", 120)).toMatchObject({ allowed: false, count: 600 });
   });
 
   test("adressLimit wirkt: nach der eingestellten Zahl ist Schluss", () => {

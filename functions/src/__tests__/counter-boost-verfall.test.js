@@ -59,7 +59,7 @@ describe("Boost verfällt, wenn er nicht mehr gebraucht wird", () => {
     const ergebnis = await counter.checkAndIncrement();
 
     expect(ergebnis.limit).toBe(HOURLY_LIMIT);
-    expect(mockGeschrieben).toMatchObject({ limit: HOURLY_LIMIT, limitBis: null });
+    expect(mockGeschrieben).toMatchObject({ limit: null, limitBis: null });
   });
 
   test("WICHTIG: abgelaufen, aber noch unter Last — niemand wird mitten im Workshop ausgesperrt", async () => {
@@ -78,7 +78,7 @@ describe("Boost verfällt, wenn er nicht mehr gebraucht wird", () => {
 
     expect(ergebnis.limit).toBe(700);
     expect(ergebnis.allowed).toBe(true);
-    expect(mockGeschrieben).not.toMatchObject({ limit: HOURLY_LIMIT });
+    expect(mockGeschrieben).not.toHaveProperty("limit");
   });
 
   test("noch gültig: der Boost bleibt unangetastet", async () => {
@@ -92,16 +92,18 @@ describe("Boost verfällt, wenn er nicht mehr gebraucht wird", () => {
     const ergebnis = await counter.checkAndIncrement();
 
     expect(ergebnis.limit).toBe(700);
-    expect(mockGeschrieben).not.toMatchObject({ limit: HOURLY_LIMIT });
+    expect(mockGeschrieben).not.toHaveProperty("limit");
   });
 
-  test("Boost aus der Zeit vor diesem Fix (ohne Frist) bleibt bestehen", async () => {
-    /* Bestehendes still zu entwerten wäre die schlechtere Überraschung. */
+  test("ein Wert ohne Frist ist kein Boost: es gilt der Einstellungssatz", async () => {
+    /* Bis 21.12.2026 galt er weiter. Solche Werte stammen aber nicht nur von
+       alten Boosts, sondern von jedem Anlegen und Reset — und hielten eine
+       Senkung des Stundenlimits auf (P2-K03). */
     mockDokument = { recentAnalyses: [Date.now()], limit: 700, windowMinutes: 60 };
 
     const ergebnis = await counter.checkAndIncrement();
 
-    expect(ergebnis.limit).toBe(700);
+    expect(ergebnis.limit).toBe(HOURLY_LIMIT);
   });
 
   test("ohne Boost bleibt alles beim regulären Limit", async () => {

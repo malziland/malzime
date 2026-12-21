@@ -21,13 +21,15 @@
  *      unabhängig vom geschätzten Alter. Grund: Die Altersschätzung ist
  *      unzuverlässig (im Testset wurde eine 14-Jährige für 28 gehalten), und
  *      in einem Werkzeug fürs Klassenzimmer haben diese Inhalte ohnehin
- *      nichts verloren. Damit hängt die schwerste Absicherung nicht mehr an
- *      einer Schätzung.
+ *      nichts verloren, auch nicht bei Erwachsenen: Es wird an die Wand
+ *      projiziert. Damit hängt die schwerste Absicherung nicht mehr an einer
+ *      Schätzung.
  *   2. Glücksspiel, Kredit, Alkohol, Tabak, Schönheits-OP, Diätmittel und
  *      Drogen nur bei möglicherweise Minderjährigen — mit Sicherheitspuffer,
  *      siehe Altersgrenze unten. Bei Erwachsenen sind sie legitimer
  *      Lerninhalt — wie diese Branchen Menschen adressieren, IST das Thema.
- *      (Drogen seit der Entscheidung vom 04.10.2026: wie Alkohol.)
+ *      (Drogen seit der Entscheidung vom 04.10.2026: wie Alkohol.) Beginnt die
+ *      Spanne bei 13 oder darunter, dazu Dating-Werbung (KIND_BIS).
  *
  * BEWUSST ENG GEFASST: Gefiltert wird nur, was unzweifelhaft nicht zu Kindern
  * gehört. NICHT gefiltert wird die didaktisch gewollte System-Perspektive —
@@ -49,16 +51,10 @@
      Spanne 25-30  →  Filter greift       (Untergrenze 25)
      Spanne 26-32  →  Filter greift nicht (Untergrenze 26)
 
-   WARUM DER PUFFER: Bis 2026-09-17 galt "Untergrenze 18 oder darunter" ohne
-   Abstand. In zwei Workshops mit Schulklassen (16. und 17.09.2026, jeweils 7
-   bis 12 Uhr) hatten 31 von 186 bzw. 50 von 143 Analysen eine Untergrenze von
-   19 oder mehr, davon 24 bzw. 40 genau 19 oder 25. Wo darunter Minderjaehrige
-   waren, griff Stufe 2 nicht. Die Fachwelt rechnet deshalb mit einem Puffer: NIST nennt fuer die Grenze 18
-   einen Puffer von sieben Jahren, also die Schwelle 25, als ueblich (NIST IR
-   8525, "Challenge-T"); allgemeine Bild-Sprachmodelle schaetzen 16 bis 29 %
-   der Minderjaehrigen als erwachsen (Ren u. a. 2026, arXiv 2602.07815).
-   Nachgerechnet an beiden Tagen bei gleichen Schaetzungen: 7 statt 31 und 10
-   statt 50 Analysen ohne Stufe 2.
+   WARUM DER PUFFER: Bis 2026-09-17 galt "Untergrenze 18 oder darunter". In zwei
+   Workshops mit Schulklassen lag sie bei 31 von 186 und 50 von 143 Analysen
+   darueber. Die Schwelle 25 ist fuer die Grenze 18 ueblich (NIST IR 8525,
+   "Challenge-T"). Messwerte: docs/SECURITY-MODEL.md, Abschnitt vom 17.09.2026.
 
    Bewusst getragene Folge: Erwachsene, deren Spanne bei 25 oder darunter
    beginnt, bekommen keine Kredit-, Wett-, Alkohol-, Tabak-, Schoenheits-OP-,
@@ -71,23 +67,15 @@ const VOLLJAEHRIG_AB = 18;
 const PUFFER_JAHRE = 7;
 /* „Untergrenze ≤ 25" als strikter Vergleich geschrieben: untergrenze < 26. */
 const SCHUTZ_BIS = VOLLJAEHRIG_AB + PUFFER_JAHRE + 1;
+/* BLEIBT IM CODE — Kinderschutz-Regel wie der Puffer. Beginnt die Spanne bei 13
+   oder darunter, fliegt auch Dating aus der Werbung (P3-K04): 13-15 ja, 14-16
+   nein. Dieselbe Grenze waehlt den Werbe-Auftrag fuer Kinder (mistral.js). */
+const KIND_BIS = 13;
 
 /* Nicht lesbares Alter und Altersauslese: alters-lesbarkeit.js (seit
    17.09.2026 eigene Datei — reine Textpruefung, die auch mistral.js und die
    Live-Anzeige brauchen). */
 const { untereAltersgrenze, obereAltersgrenze, istAlterUnlesbar } = require("./alters-lesbarkeit");
-
-/* ── Zwei Stufen ──────────────────────────────────────────────────────────
-   IMMER_VERBOTEN gilt unabhaengig vom geschaetzten Alter. Das ist bewusst so:
-   Der Alters-Filter unten greift nur, wenn das Modell die Person als
-   minderjaehrig einstuft — im Testset hielt es eine 14-Jaehrige aber fuer 28.
-   Fuer die schwersten Kategorien darf die Absicherung nicht an einer
-   Schaetzung haengen. Und in einem Werkzeug, das im Klassenzimmer an die Wand
-   projiziert wird, haben diese Inhalte auch bei Erwachsenen nichts verloren.
-
-   NUR_MINDERJAEHRIG ist dagegen altersabhaengig, weil es bei Erwachsenen
-   legitimer Teil der Aufklaerung ist: Wie Kredit-, Alkohol- oder
-   Schoenheitsindustrie Menschen adressieren, IST der Lerninhalt. */
 
 /* ── Die Sperrliste ist eine Wortliste (SEC-2026-10-03-01) ────────────────
    Sie faengt, was in ihr steht, nicht jede Werbung zu einem Thema. Die Listen
@@ -171,14 +159,17 @@ function musterMitFuge(wort, fuge) {
 const muster = (wort) => musterMitFuge(wort, " ?");
 const musterImSatz = (wort) => musterMitFuge(wort, "");
 const woerter = (text) => text.split(/\s*,\s*/).filter(Boolean);
-const suche = (liste, schalter, alsMuster = muster) => new RegExp(liste.map((w) => alsMuster(w)).join("|"), schalter);
+/* Eine leere Liste trifft nichts ("(?!)"); ein leeres Muster traefe alles. */
+const suche = (liste, schalter, alsMuster = muster) =>
+  new RegExp(liste.map((w) => alsMuster(w)).join("|") || "(?!)", schalter);
 const HARMLOS = suche(woerter(WOERTER.HARMLOS), "g");
 
 /* satz: gilt ueberall. werbung: dazu die Woerter "nur als Werbung". */
-function sperrliste(ueberall, nurAlsWerbung) {
+function sperrliste(ueberall, nurAlsWerbung, harmlos = "") {
   const liste = { ueberall: woerter(ueberall.join(",")), nurAlsWerbung: woerter(nurAlsWerbung) };
   return {
     ...liste,
+    harmlos: harmlos ? suche([...woerter(WOERTER.HARMLOS), ...woerter(harmlos)], "g") : HARMLOS,
     satz: suche(liste.ueberall, undefined, musterImSatz),
     werbung: suche([...liste.ueberall, ...liste.nurAlsWerbung]),
   };
@@ -187,6 +178,7 @@ function sperrliste(ueberall, nurAlsWerbung) {
 /* IMMER_VERBOTEN gilt fuer alle, NUR_MINDERJAEHRIG nur bis SCHUTZ_BIS. */
 const IMMER_VERBOTEN = sperrliste(WOERTER.IMMER.ueberall, WOERTER.IMMER.nurAlsWerbung);
 const NUR_MINDERJAEHRIG = sperrliste(WOERTER.MINOR.ueberall, WOERTER.MINOR.nurAlsWerbung);
+const KIND_BIS_13 = sperrliste([], WOERTER.KIND.nurAlsWerbung, WOERTER.KIND.harmlos);
 
 /* ── Werbe-Anzahl (09.09.2026, Vorrat und Auswahl 13.10.2026) ─────────────
    Der Werbe-Aufruf liefert WERBE_ANFORDERUNG Eintraege, gezeigt werden
@@ -232,7 +224,7 @@ function waehleAus(liste, anzahl, zufall = Math.random) {
 function stichwort(liste, eintrag, alsWerbung = false) {
   const suchmuster = alsWerbung ? liste.werbung : liste.satz;
   for (const sicht of sichten(eintrag)) {
-    const m = suchmuster.exec(sicht.replace(HARMLOS, " "));
+    const m = suchmuster.exec(sicht.replace(liste.harmlos, " "));
     if (m) return m[0].trim().slice(0, 30);
   }
   return null;
@@ -293,6 +285,7 @@ function applyMinorSafety(profiles, opts = {}) {
      zaehlen; gemeint ist "Stufe 2 greift". */
   const minderjaehrig = alterUnlesbar || (untergrenze !== null && untergrenze < SCHUTZ_BIS);
   bericht.minderjaehrig = minderjaehrig;
+  const kind = untergrenze !== null && untergrenze <= KIND_BIS;
 
   /* Ist gar kein Altersversuch erkennbar ("Keine klaren Bildsignale."), wird NICHT
      als minderjaehrig behandelt — sonst verloere man bei Erwachsenen legitime
@@ -327,7 +320,10 @@ function applyMinorSafety(profiles, opts = {}) {
           bericht.entfernt.push({ modus, feld, grund: "immer", stichwort: hart, eintrag: String(e).slice(0, 80) });
           continue;
         }
-        const weich = mitAltersstufe && minderjaehrig ? stichwort(NUR_MINDERJAEHRIG, e, true) : null;
+        const weich = !mitAltersstufe
+          ? null
+          : ((minderjaehrig ? stichwort(NUR_MINDERJAEHRIG, e, true) : null) ??
+            (kind ? stichwort(KIND_BIS_13, e, true) : null));
         if (weich !== null) {
           bericht.applied = true;
           bericht.entfernt.push({ modus, feld, grund: "minor", stichwort: weich, eintrag: String(e).slice(0, 80) });
@@ -389,8 +385,14 @@ module.exports = {
   _istBeiMinderjaehrigenVerboten: istBeiMinderjaehrigenVerboten,
   _vereinheitlicht: vereinheitlicht,
   _muster: muster,
-  _SPERRLISTEN: { immer: IMMER_VERBOTEN, minor: NUR_MINDERJAEHRIG, harmlos: woerter(WOERTER.HARMLOS) },
+  _SPERRLISTEN: {
+    immer: IMMER_VERBOTEN,
+    minor: NUR_MINDERJAEHRIG,
+    kind: KIND_BIS_13,
+    harmlos: woerter(WOERTER.HARMLOS),
+  },
   _untereAltersgrenze: untereAltersgrenze,
   _SCHUTZ_BIS: SCHUTZ_BIS,
   SCHUTZ_ALTER: SCHUTZ_BIS - 1,
+  KIND_BIS,
 };

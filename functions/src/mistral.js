@@ -61,7 +61,7 @@ const {
   alterNichtLesbarText,
   ohneZiffernKlammern,
 } = require("./alters-lesbarkeit");
-const { WERBE_ANFORDERUNG } = require("./minor-safety");
+const { WERBE_ANFORDERUNG, KIND_BIS } = require("./minor-safety");
 const { untereAltersgrenze } = require("./alters-auslese");
 
 /* Fuer den Werbe-Auftrag: Beginnt die Altersspanne bei 13 oder darunter?
@@ -71,7 +71,7 @@ const { untereAltersgrenze } = require("./alters-auslese");
 function istKindBis13({ alterText, alterUnlesbar } = {}) {
   if (alterUnlesbar === true) return true;
   const untergrenze = untereAltersgrenze(alterText || "");
-  return typeof untergrenze !== "number" || untergrenze <= 13;
+  return typeof untergrenze !== "number" || untergrenze <= KIND_BIS;
 }
 
 const { BRAND_BLOCKLIST_SETS, buildBrandBlocklistBlock, waehleAuftrag } = require("./auftrag-wechsel");

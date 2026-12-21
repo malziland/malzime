@@ -61,9 +61,13 @@ function adminConfirmPage(action, title, message, nonce) {
 }
 
 /**
- * Erfolgsseite — wird nach erfolgreicher Mutation angezeigt.
+ * Ergebnisseite nach der Mutation. Bei einer Ablehnung (`abgelehnt`) traegt sie
+ * das Warnzeichen der Bestaetigungsseite statt des gruenen Hakens (P2-K06).
  */
-function adminSuccessPage(title, message) {
+function adminResultPage(title, message, { abgelehnt = false } = {}) {
+  const zeichen = abgelehnt
+    ? '<div class="icon icon--warn">&#9888;</div>'
+    : '<div class="icon icon--ok">&#10003;</div>';
   const safeTitle = escapeHtml(title);
   const safeMessage = escapeHtml(message);
   return `<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -71,7 +75,7 @@ function adminSuccessPage(title, message) {
 <style>${ADMIN_PAGE_STYLE}</style></head>
 <body>
 <div class="card">
-  <div class="icon icon--ok">&#10003;</div>
+  ${zeichen}
   <div class="title">${safeTitle}</div>
   <p class="msg">${safeMessage}</p>
   <a href="/stats" class="link">Stats ansehen &rarr;</a>
@@ -79,6 +83,10 @@ function adminSuccessPage(title, message) {
 </div>
 </body></html>`;
 }
+
+/* Nach einer gelungenen Aenderung ist die Statistik nur Beiwerk: Ist sie gerade
+   nicht lesbar, bleibt die Antwort ein Erfolg (P2-K06). */
+const statistikOderNull = () => Promise.resolve(getStats()).catch(() => null);
 
 async function handleAdmin(req, res, secrets) {
   const path = req.path || "";
@@ -153,29 +161,30 @@ async function handleAdmin(req, res, secrets) {
          auf einen Überlast-Alarm, und die Antwort muss die Wahrheit sagen (KERN 10:
          Vollzugsmeldung am Rückgabewert, nicht an der Reihenfolge). */
       const boost = await boostLimit(amount);
-      const data = await getStats();
+      /* P2-K06: Die neue Grenze kommt aus dem Boost selbst. Vorher kam sie aus
+         der Statistik; war die gerade nicht lesbar, antwortete ein gelungener
+         Boost mit 500 — wer erneut drueckte, erhoehte noch einmal. */
+      const data = await statistikOderNull();
+      const limit = boost?.limit ?? data?.current?.limit ?? null;
       if (boost && boost.abgelehnt) {
         const grund =
-          boost.limit == null
-            ? "Die aktuelle Grenze war nicht lesbar."
-            : `Die Obergrenze (${data.current.limit}) ist erreicht.`;
+          limit == null ? "Die aktuelle Grenze war nicht lesbar." : `Die Obergrenze (${limit}) ist erreicht.`;
         if (isNonceAuth) {
-          res.type("html").send(adminSuccessPage("Boost abgelehnt", grund));
+          res.type("html").send(adminResultPage("Boost abgelehnt", grund, { abgelehnt: true }));
         } else {
           res.json({ ok: false, action: "boost", abgelehnt: true, grund, stats: data });
         }
       } else if (isNonceAuth) {
-        res
-          .type("html")
-          .send(adminSuccessPage("Boost", `+${amount} Analysen hinzugefuegt. Neues Limit: ${data.current.limit}`));
+        const neu = limit == null ? "" : ` Neues Limit: ${limit}`;
+        res.type("html").send(adminResultPage("Boost", `+${amount} Analysen hinzugefuegt.${neu}`));
       } else {
-        res.json({ ok: true, action: "boost", stats: data });
+        res.json({ ok: true, action: "boost", limit, stats: data });
       }
     } else if (path === "/reset" || path === "/api/admin/reset") {
       await resetCounter();
-      const data = await getStats();
+      const data = await statistikOderNull();
       if (isNonceAuth) {
-        res.type("html").send(adminSuccessPage("Reset", "Stundenzaehler zurueckgesetzt."));
+        res.type("html").send(adminResultPage("Reset", "Stundenzaehler zurueckgesetzt."));
       } else {
         res.json({ ok: true, action: "reset", stats: data });
       }

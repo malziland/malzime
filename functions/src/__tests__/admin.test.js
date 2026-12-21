@@ -283,6 +283,79 @@ describe("admin handler", () => {
     expect(res.htmlBody).not.toContain("hinzugefuegt");
   });
 
+  /* P2-K06: Der gruene Haken gehoert nur zu einem gelungenen Boost. */
+  test("abgelehnter Boost per Knopf zeigt das Warnzeichen, ein gelungener den Haken", async () => {
+    const druecke = async () => {
+      const res = mockRes();
+      await admin(mockReq({ path: "/boost", method: "POST", body: { nonce: createNonce("boost", TEST_SECRET) } }), res);
+      return res.htmlBody.match(/class="icon (icon--\w+)"/)[1];
+    };
+    mockBoostLimit.mockResolvedValueOnce({ limit: 1000, abgelehnt: true });
+    expect(await druecke()).toBe("icon--warn");
+    mockBoostLimit.mockResolvedValueOnce({ limit: 600, abgelehnt: false });
+    expect(await druecke()).toBe("icon--ok");
+  });
+
+  test("abgelehnter Boost ohne lesbare Grenze nennt genau das", async () => {
+    mockBoostLimit.mockResolvedValueOnce({ limit: null, abgelehnt: true });
+    mockGetStats.mockResolvedValueOnce(null);
+    const res = mockRes();
+    await admin(mockReq({ path: "/boost", method: "POST", body: { nonce: createNonce("boost", TEST_SECRET) } }), res);
+    expect(res.htmlBody).toContain("Die aktuelle Grenze war nicht lesbar.");
+  });
+
+  /* P2-K06: Vorher 500, obwohl der Boost gewirkt hatte — wer erneut drueckte,
+     erhoehte noch einmal. */
+  test.each([
+    ["liefert null", () => mockGetStats.mockResolvedValueOnce(null)],
+    ["wirft", () => mockGetStats.mockRejectedValueOnce(new Error("weg"))],
+  ])("gelungener Boost, Statistik %s: Erfolg mit der neuen Grenze", async (_name, stoere) => {
+    mockBoostLimit.mockResolvedValue({ limit: 600, abgelehnt: false });
+    stoere();
+    const seite = mockRes();
+    await admin(mockReq({ path: "/boost", method: "POST", body: { nonce: createNonce("boost", TEST_SECRET) } }), seite);
+    expect(seite.statusCode).toBe(200);
+    expect(seite.htmlBody).toContain("+100 Analysen hinzugefuegt. Neues Limit: 600");
+    stoere();
+    const bearer = mockRes();
+    await admin(
+      mockReq({ path: "/boost", method: "POST", headers: { authorization: `Bearer ${TEST_SECRET}` } }),
+      bearer
+    );
+    expect(bearer.body).toMatchObject({ ok: true, limit: 600, stats: null });
+  });
+
+  test("gelungener Reset, Statistik wirft: Erfolg", async () => {
+    mockGetStats.mockRejectedValueOnce(new Error("weg"));
+    const res = mockRes();
+    await admin(mockReq({ path: "/reset", method: "POST", body: { nonce: createNonce("reset", TEST_SECRET) } }), res);
+    expect(res.statusCode).toBe(200);
+    expect(res.htmlBody).toContain("Stundenzaehler zurueckgesetzt");
+  });
+
+  test("Boost-Betrag hat eine Untergrenze von 1", async () => {
+    await admin(
+      mockReq({
+        path: "/boost",
+        method: "POST",
+        headers: { authorization: `Bearer ${TEST_SECRET}` },
+        body: { amount: -50 },
+      }),
+      mockRes()
+    );
+    expect(mockBoostLimit).toHaveBeenCalledWith(1);
+  });
+
+  test("Wartung: auch eine gueltige Nonce fuer genau diese Aktion genuegt nicht", async () => {
+    const res = mockRes();
+    await admin(
+      mockReq({ path: "/maintenance", method: "POST", body: { nonce: createNonce("maintenance", TEST_SECRET) } }),
+      res
+    );
+    expect(res.statusCode).toBe(403);
+    expect(mockSetMaintenanceMode).not.toHaveBeenCalled();
+  });
+
   /* ── SEC-001: Nonce-based POST executes mutation ── */
 
   test("boost with valid nonce (POST) executes mutation and returns HTML", async () => {

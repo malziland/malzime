@@ -114,8 +114,8 @@ echo
 
 if [ "$SETZEN" -eq 0 ]; then
   echo "  ZUM NACHZIEHEN:  ./scripts/warteschlange-pruefen.sh --setzen"
-  echo "  ODER:            den Wert im Firestore noch einmal speichern —"
-  echo "                   das loest einen neuen Versuch der satzWache aus."
+  # P5-K11: Den unveraenderten Wert in Firestore neu zu speichern, loest kein
+  # Ereignis aus — die satzWache liefe nicht. Deshalb nur dieser eine Weg.
   exit 1
 fi
 

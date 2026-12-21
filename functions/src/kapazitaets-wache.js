@@ -167,9 +167,11 @@ function baueMeldung(befund) {
       `Kapazitaet laeuft auseinander: Der Code rechnet mit ${imCode} gleichzeitigen ` +
       `Analysen, die Warteschlange laesst aber nur ${inDerQueue} zu. Wartezeit-Ansage und ` +
       `Einlassgrenze sind damit zu optimistisch — wer hinten einreiht, wartet umsonst. ` +
-      `Abhilfe: den Einstellungssatz neu schreiben (node scripts/betriebsprofil-anlegen.js ` +
-      `--ausfuehren --ueberschreiben), dann zieht die satzWache die Warteschlange nach — oder ` +
-      `parallelitaet im Einstellungssatz auf ${inDerQueue} senken.`
+      /* P5-K11: Hier stand der Rat, den Satz neu zu schreiben. Er ist in diesem
+         Fall unveraendert, und ein Schreibvorgang ohne Aenderung loest bei
+         Firestore kein Ereignis aus — die satzWache liefe gar nicht. */
+      `Abhilfe: ./scripts/warteschlange-pruefen.sh --setzen (zieht die Warteschlange auf den ` +
+      `Einstellungssatz nach) — oder den Wert im Einstellungssatz auf ${inDerQueue} senken.`
     );
   }
   return (
@@ -221,6 +223,15 @@ async function pruefeKapazitaet() {
      erzeugt Ueberlastmeldungen bei echten Nutzern, ein zu optimistischer Code
      nur falsche Wartezeit-Ansagen. */
   const auffaellige = [befund, rateBefund].filter((b) => b.auffaellig);
+  /* P5-K12: Gemessen ist gemessen, auch wenn der Wert auffaellt. Vorher endete
+     die Zaehlung "seit … blind" nur in einem unauffaelligen Lauf. */
+  if (befund.grund !== "nicht-messbar" && rateBefund.grund !== "nicht-messbar") {
+    try {
+      await datenbank().doc(ZUSTAND_DOKUMENT).set({ blindSeit: null }, { merge: true });
+    } catch (_) {
+      /* still */
+    }
+  }
   if (!auffaellige.length) {
     /* BEFUND 31.08.2026 (Runde 3): Ein Lauf, der NICHTS messen konnte, sah
        genauso aus wie einer, bei dem alles stimmt — beide "unauffaellig",
@@ -276,13 +287,6 @@ async function pruefeKapazitaet() {
         await datenbank().doc(ZUSTAND_DOKUMENT).set({ blindSeit }, { merge: true });
       } catch (_) {
         /* still — der Ausfall ist oben schon gemeldet */
-      }
-    } else {
-      /* Wieder messbar: Zaehler zuruecksetzen, sonst entsteht Dauerrot. */
-      try {
-        await datenbank().doc(ZUSTAND_DOKUMENT).set({ blindSeit: null }, { merge: true });
-      } catch (_) {
-        /* still */
       }
     }
     return { ...befund, rate: rateBefund, meldung: null };

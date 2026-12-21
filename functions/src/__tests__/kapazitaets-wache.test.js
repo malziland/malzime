@@ -43,8 +43,11 @@ describe("Abgleich Code gegen echte Warteschlange", () => {
     expect(b.grund).toBe("code-verspricht-zu-viel");
     expect(_baueMeldung(b)).toContain("zu optimistisch");
     /* Die Meldung muss den Weg zur Abhilfe nennen, sonst steht der Leser da. */
-    expect(_baueMeldung(b)).toContain("satzWache");
-    expect(_baueMeldung(b)).toContain("betriebsprofil-anlegen.js");
+    expect(_baueMeldung(b)).toContain("warteschlange-pruefen.sh --setzen");
+    /* P5-K11: Der fruehere Rat, den unveraenderten Satz neu zu schreiben,
+       loest die satzWache nicht aus. */
+    expect(_baueMeldung(b)).not.toContain("satzWache");
+    expect(_baueMeldung(b)).not.toContain("betriebsprofil-anlegen.js");
   });
 
   /* OPS-2026-08-31: Frueher hiess dieser Fall "kapazitaet-verschenkt" und die
@@ -165,6 +168,27 @@ describe("OPS-2026-08-31-07 — die Rate wird mitbewertet", () => {
     expect(b.meldung).toMatch(/RATE:/);
     frisch.setClientForTest(null);
   });
+});
+
+/* P5-K12: "seit … blind" endet mit jeder gelungenen Messung, auch wenn der Wert
+   auffaellt — vorher zaehlten zwei getrennte Aussetzer als einer. */
+test("ein auffaelliger, aber gemessener Lauf beendet die Zaehlung der blinden Tage", async () => {
+  jest.resetModules();
+  jest.doMock("../db", () => ({ datenbank: () => require("./hilfen/speicher-datenbank").datenbank }));
+  jest.doMock("../betriebsprofil", () => ({
+    geltendeWerte: async () => ({ werte: { parallelitaet: 4, queueRatePerSekunde: 0.125 }, grund: null }),
+  }));
+  const speicher = require("./hilfen/speicher-datenbank");
+  const frisch = require("../kapazitaets-wache");
+  speicher.lege("stats/kapazitaets-wache", { blindSeit: "2026-01-01" });
+  frisch.setClientForTest({
+    queuePath: () => "q",
+    getQueue: async () => [{ rateLimits: { maxConcurrentDispatches: 4, maxDispatchesPerSecond: 0.5 } }],
+  });
+  expect((await frisch.pruefeKapazitaet()).auffaellig).toBe(true);
+  expect(speicher.lies("stats/kapazitaets-wache").blindSeit).toBeNull();
+  frisch.setClientForTest(null);
+  jest.dontMock("../db");
 });
 
 /* ══════════════════════════════════════════════════════════════════════

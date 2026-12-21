@@ -444,7 +444,7 @@ JEST_EINSTELLUNG = {
 EINSTELLUNG_SUMMEN = {
     "vitest.config.js": "1851f0fc6e40147a",
     "playwright.config.js": "c16cec286c14a22d",
-    "eslint.config.mjs": "d2913f0c42baef58",
+    "eslint.config.mjs": "a081b8cd3e97b843",
     "functions/eslint.config.js": "2b040ed84f9ecd2b",
     ".prettierignore": "ee7c566a5bcc22f7",
     # P6-K03 (21.12.2026): `"requirePragma": true` darin, und Prettier prueft

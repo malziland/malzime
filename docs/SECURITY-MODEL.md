@@ -419,8 +419,9 @@ aus — Zähler und Netz zugleich —, kommt eine Meldung auf beiden Kanälen
 (`alert: notbremse-fehlgeschlagen`, Text „Weder Zaehler noch Notbremse
 verfuegbar — KEINE Kostenbremse aktiv"). Im Netz-Fall geht die
 Push-Nachricht mit dem Boost-Knopf je Instanz höchstens einmal je fünf
-Minuten hinaus; bei bis zu zehn Einlass-Instanzen sind das bis zu zehn
-Nachrichten je fünf Minuten.
+Minuten hinaus, und seit dem 21.12.2026 gar nicht mehr, sobald sie für dieses
+Zeitfenster schon verschickt ist (Abschnitt „Nachricht ‚Stundenlimit erreicht‘ am
+Zustand“).
 
 Messwerte nach der Reparatur vom 30.08.2026 (Emulator, 170 gleichzeitige
 Anfragen, Stand vor dem Netz-Umbau vom 01.09.; mit dem neuen Netz nicht
@@ -2417,3 +2418,21 @@ Alte Dokumente mit einem Wert ohne Frist werden richtig gelesen; umzustellen ist
 
 **Restrisiko.** Ein laufender Boost überlebt eine Senkung bis zu seinem sanften
 Verfall. Soll sie sofort gelten, den Zähler zurücksetzen; das leert auch das Fenster.
+
+## Nachricht „Stundenlimit erreicht“ am Zustand (21.12.2026)
+
+**Anlass** (P5-K05). Die Nachricht mit dem Boost-Knopf kam nur, wenn ein Einlass das
+Limit genau traf. Trägt der Arbeiter Aufträge nach oder wird das Limit gesenkt, springt
+der Stand darüber hinweg: Alle Uploads wurden abgewiesen, und niemand erfuhr davon.
+
+**Entscheidung.** Jeder Einlass bei vollem Limit meldet, auch ein abgewiesener, solange
+noch nicht gemeldet ist (`limit-meldung.js`). Der Vermerk steht als `limitMeldung` in
+`stats/current` (Zeitpunkte, Limit und die Zufallsmarke des Einlasses) und wird im
+selben Schreibvorgang reserviert wie der Einlass. Als gemeldet gilt die Nachricht erst
+nach dem Versand; sonst versucht es nach einer Minute der nächste Upload. Je Zeitfenster
+und Limit geht eine Nachricht hinaus; ein Boost, sein Verfall und ein Reset machen sie
+wieder frei.
+
+**Restrisiko.** Kommt der Vermerk nach dem Versand nicht an, folgt nach einer Minute
+eine zweite Nachricht. Fällt der Zähler ganz aus und lässt sich nichts vermerken, bleibt
+die alte Grenze: je Instanz höchstens eine je fünf Minuten.

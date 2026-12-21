@@ -2,6 +2,7 @@ const { randomUUID } = require("crypto");
 const { FieldValue } = require("firebase-admin/firestore");
 const { datenbank } = require("./db");
 const { geltendeWerte } = require("./betriebsprofil");
+const { meldungFaellig } = require("./limit-meldung");
 
 const CURRENT_DOC = "stats/current";
 const TOTALS_DOC = "stats/totals";
@@ -75,6 +76,13 @@ function calcRetrySeconds(recent, limit, now, windowMs) {
 const NETZ_MELDEABSTAND_MS = 5 * 60 * 1000;
 let netzZuletztGemeldet = 0;
 
+/** Der Versand ist gelungen: bis zum Ende des Zeitfensters keine zweite Nachricht. */
+async function limitGemeldet(limit) {
+  await datenbank()
+    .doc(CURRENT_DOC)
+    .set({ limitMeldung: { limit, gemeldetAm: Date.now() } }, { merge: true });
+}
+
 async function netzUeberZeitstempel(satzwerte) {
   try {
     const snap = await datenbank().doc(CURRENT_DOC).get();
@@ -83,6 +91,17 @@ async function netzUeberZeitstempel(satzwerte) {
     const now = Date.now();
     const recent = filterRecent(data.recentAnalyses, now, windowMs);
     const { limit } = wirksamesLimit(data, recent.length, satzwerte.stundenlimit);
+    /* Ist das Limit voll (oder mit diesem Auftrag voll): dieselbe Bedingung wie
+       im Zaehler-Pfad, nur ohne Schreibvorgang — darum die Frist je Instanz. */
+    let justReached = false;
+    if (
+      recent.length + 1 >= limit &&
+      now - netzZuletztGemeldet >= NETZ_MELDEABSTAND_MS &&
+      meldungFaellig(data, limit, now, windowMs)
+    ) {
+      netzZuletztGemeldet = now;
+      justReached = true;
+    }
     if (recent.length >= limit) {
       console.error(
         JSON.stringify({
@@ -99,14 +118,8 @@ async function netzUeberZeitstempel(satzwerte) {
         limit,
         retryAfterSeconds: calcRetrySeconds(recent, limit, now, windowMs),
         notbremse: true,
+        justReached,
       };
-    }
-    /* Mit diesem Auftrag waere das Limit voll: dieselbe Bedingung wie
-       `justReached` im Zaehler-Pfad, nur ohne Schreibvorgang — darum die Frist. */
-    let justReached = false;
-    if (recent.length + 1 === limit && now - netzZuletztGemeldet >= NETZ_MELDEABSTAND_MS) {
-      netzZuletztGemeldet = now;
-      justReached = true;
     }
     return { allowed: true, count: recent.length, limit, retryAfterSeconds: 0, notbremse: true, justReached };
   } catch (fehler) {
@@ -318,6 +331,11 @@ async function checkAndIncrement() {
            Aufruf dasselbe sehen. */
         const { limit, verfallen: boostVerfallen } = wirksamesLimit(data, recent.length, satzwerte?.stundenlimit);
 
+        /* Muss dieser Einlass "Stundenlimit erreicht" melden? Dann reserviert er
+           die Meldung im selben Schreibvorgang (limit-meldung.js). */
+        const melden = (anzahl) => anzahl >= limit && meldungFaellig(data, limit, now, windowMs, stempel);
+        const limitMeldung = { limit, reserviertAm: now, gemeldetAm: null, marke: stempel };
+
         if (schonDrin) {
           return {
             allowed: true,
@@ -325,19 +343,22 @@ async function checkAndIncrement() {
             count: recent.length,
             limit,
             hourlyTotal: recent.length,
-            justReached: recent.length === limit,
+            justReached: melden(recent.length),
           };
         }
 
         /* Limit erreicht → blockieren */
         if (recent.length >= limit) {
           const retryAfterSeconds = calcRetrySeconds(recent, limit, now, windowMs);
+          const justReached = melden(recent.length);
+          if (justReached) tx.update(ref, { limitMeldung });
           return {
             allowed: false,
             retryAfterSeconds,
             count: recent.length,
             limit,
             hourlyTotal: recent.length,
+            justReached,
           };
         }
 
@@ -346,7 +367,7 @@ async function checkAndIncrement() {
              Durchlaufs — nur so finden Nachtrag und Freigabe genau ihn. */
         recent.push(stempel);
         lauf.eingetragen = true;
-        const justReached = recent.length === limit;
+        const justReached = melden(recent.length);
 
         if (snap.exists) {
           /* BIZ-2026-08-20-28: Ist der Boost verfallen, wird der Deckel in
@@ -356,6 +377,7 @@ async function checkAndIncrement() {
           const aenderung = boostVerfallen
             ? { recentAnalyses: recent, limit: null, limitBis: null }
             : { recentAnalyses: recent };
+          if (justReached) aenderung.limitMeldung = limitMeldung;
           if (boostVerfallen) {
             console.log(
               JSON.stringify({
@@ -368,7 +390,7 @@ async function checkAndIncrement() {
           }
           tx.update(ref, aenderung);
         } else {
-          tx.set(ref, { recentAnalyses: recent });
+          tx.set(ref, justReached ? { recentAnalyses: recent, limitMeldung } : { recentAnalyses: recent });
         }
 
         return {
@@ -761,7 +783,7 @@ async function resetCounter() {
   const db = datenbank();
   const ref = db.doc(CURRENT_DOC);
   /* Kein Grundlimit ins Dokument: Das kommt allein aus dem Einstellungssatz (P2-K03). */
-  await ref.set({ recentAnalyses: [], limit: null, limitBis: null }, { merge: true });
+  await ref.set({ recentAnalyses: [], limit: null, limitBis: null, limitMeldung: null }, { merge: true });
 }
 
 /**
@@ -931,6 +953,7 @@ function _clearMaintenanceCache() {
 
 module.exports = {
   checkAndIncrement,
+  limitGemeldet,
   incrementTotals,
   getStats,
   zaehleRealitaetsCheck,

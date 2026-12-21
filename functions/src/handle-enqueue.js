@@ -25,7 +25,7 @@ const aktuelleEinlassgrenze = async () => einlassgrenzeFuer((await geltendeWerte
 const { getClientIp, checkRateLimit } = require("./middleware");
 const { parseMultipart, parseJsonBody } = require("./upload");
 const { resolveLanguage } = require("./i18n");
-const { checkAndIncrement, getMaintenanceStatus } = require("./counter");
+const { checkAndIncrement, limitGemeldet, getMaintenanceStatus } = require("./counter");
 const { notifyLimitReached } = require("./notify");
 const { ALLOWED_ORIGINS } = require("./domains");
 const { createJob, countQueuedJobs, meldeGescheiterteAnalyse } = require("./jobs");
@@ -301,9 +301,11 @@ async function handleEnqueue(req, res, secrets) {
        das Budget nicht aufbrauchen. */
     const counter = await checkAndIncrement();
     if (counter.justReached) {
-      /* Abgewartet, hoechstens 2 s und nur bei der EINEN Anfrage, die das Limit
-         erreicht: Die Nachricht ist das Signal fuer den Boost — neben der Antwort
-         her konnte sie ausbleiben, sobald die Antwort draussen war. */
+      /* Abgewartet, hoechstens 2 s und nur bei der EINEN Anfrage, die sie
+         reserviert hat (counter.js, "AM ZUSTAND"): Die Nachricht ist das Signal
+         fuer den Boost — neben der Antwort her konnte sie ausbleiben, sobald die
+         Antwort draussen war. Erst nach dem Versand gilt sie als gemeldet;
+         scheitert er (`false` oder Fehler), versucht es ein spaeterer Upload. */
       const push = Promise.resolve(
         notifyLimitReached({
           ntfyUrl: secrets.ntfyUrl.value(),
@@ -312,7 +314,9 @@ async function handleEnqueue(req, res, secrets) {
           count: counter.count,
           limit: counter.limit,
         })
-      ).catch((err) => console.log(JSON.stringify({ warning: "ntfy-error", error: err.message })));
+      )
+        .then((versandt) => (versandt === false ? null : limitGemeldet(counter.limit)))
+        .catch((err) => console.log(JSON.stringify({ warning: "ntfy-error", error: err.message })));
       await Promise.race([push, new Promise((fertig) => setTimeout(fertig, 2000).unref())]);
     }
     if (!counter.allowed) {

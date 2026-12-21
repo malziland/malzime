@@ -106,6 +106,7 @@ functions/src/              Firebase Cloud Functions (2nd Gen, Node 24, europe-w
   alters-auslese.js         Altersauslese: Zahlwoerter, Kategorien, untere und obere Altersgrenze
   alters-lesbarkeit-woerter.js  Woerter, Kategorien und Abkuerzungen der Altersauslese (reine Daten)
   counter.js                Firestore-Zaehler: Stundenlimit, Totals, Stats, Boost, Reset, Maintenance
+  limit-meldung.js          Wann die Nachricht „Stundenlimit erreicht“ faellig ist
   middleware.js             Rate Limiting (IP-basiert, Grenze und Fenster aus dem Einstellungssatz), IP-Extraktion
   upload.js                 Multipart- und JSON-Body-Parsing
   auth.js                   HMAC-basierte Admin-Token + Nonces

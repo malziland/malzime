@@ -692,7 +692,10 @@ describe("resetCounter", () => {
   test("clears recentAnalyses and resets limit", async () => {
     await resetCounter();
     /* Der Reset raeumt auch den Boost ab und schreibt kein Grundlimit (P2-K03). */
-    expect(mockSet).toHaveBeenCalledWith({ recentAnalyses: [], limit: null, limitBis: null }, { merge: true });
+    expect(mockSet).toHaveBeenCalledWith(
+      { recentAnalyses: [], limit: null, limitBis: null, limitMeldung: null },
+      { merge: true }
+    );
   });
 });
 

@@ -2,7 +2,8 @@
 
 /* Das Stundenlimit an seinem ZUSTAND geprueft, nicht am einzelnen Aufruf:
    Welches Limit gilt, wenn der Einstellungssatz geaendert wird und ein altes
-   Dokument noch einen Wert traegt (P2-K03), womit ein Boost rechnet (P2-K06).
+   Dokument noch einen Wert traegt (P2-K03), womit ein Boost rechnet (P2-K06),
+   und ob die Nachricht "Stundenlimit erreicht" genau einmal kommt (P5-K05).
    Tief-Audit 21.12.2026. Echter Zaehler, Datenbank im Arbeitsspeicher. */
 
 const mockSatz = { ...require("../test-satz").SATZ };
@@ -26,6 +27,7 @@ let fehler;
 beforeEach(() => {
   Object.assign(mockSatz, SATZ);
   speicher.leeren();
+  counter._netzMeldungZuruecksetzen();
   jest.useFakeTimers({ now: new Date("2026-12-21T10:00:00Z") });
   jest.spyOn(console, "log").mockImplementation(() => {});
   fehler = jest.spyOn(console, "error").mockImplementation(() => {});
@@ -109,5 +111,104 @@ describe("der Boost rechnet mit dem wirksamen Limit (P2-K06)", () => {
     await expect(counter.boostLimit(500)).resolves.toEqual({ limit: 1000, abgelehnt: false });
     await expect(counter.boostLimit(1)).resolves.toEqual({ limit: 1000, abgelehnt: true });
     expect(fehler.mock.calls.filter(([z]) => z.includes("boost-obergrenze-erreicht"))).toHaveLength(2);
+  });
+});
+
+describe("„Stundenlimit erreicht“ wird genau einmal gemeldet (P5-K05)", () => {
+  async function uploads(n) {
+    const alle = [];
+    for (let i = 0; i < n; i++) alle.push(await counter.checkAndIncrement());
+    return { alle, meldungen: alle.filter((e) => e.justReached).length };
+  }
+
+  test("Kontrolle, exakter Treffer: der Auftrag, der das Limit fuellt, meldet", async () => {
+    lege(498);
+    expect((await uploads(1)).meldungen).toBe(0);
+    expect((await uploads(1)).alle[0]).toMatchObject({ allowed: true, justReached: true, count: 500, limit: 500 });
+    await counter.limitGemeldet(500);
+    expect((await uploads(20)).meldungen).toBe(0);
+  });
+
+  test("Nachtraege des Arbeiters springen ueber den Treffer: die erste Abweisung meldet", async () => {
+    lege(500); /* 498 gezaehlt, zwei nachgetragen: Kein Einlass sah genau das Limit. */
+    const { alle, meldungen } = await uploads(20);
+    expect(alle.every((e) => !e.allowed)).toBe(true);
+    expect(alle[0].justReached).toBe(true);
+    expect(meldungen).toBe(1);
+  });
+
+  test("Limit unter den Stand gesenkt: die erste Abweisung meldet", async () => {
+    lege(300);
+    mockSatz.stundenlimit = 200;
+    expect((await uploads(5)).meldungen).toBe(1);
+  });
+
+  test("Versand nie bestaetigt: nach einer Minute meldet die naechste Abweisung, vorher nicht", async () => {
+    lege(500);
+    expect((await uploads(1)).meldungen).toBe(1);
+    jest.advanceTimersByTime(MINUTE - 1);
+    expect((await uploads(3)).meldungen).toBe(0);
+    jest.advanceTimersByTime(1);
+    expect((await uploads(3)).meldungen).toBe(1);
+  });
+
+  test("bestaetigt: im selben Zeitfenster keine zweite, auch wenn zwischendurch Platz frei wird", async () => {
+    lege(500);
+    expect((await uploads(1)).meldungen).toBe(1);
+    await counter.limitGemeldet(500);
+    jest.advanceTimersByTime(30 * MINUTE);
+    speicher.lege("stats/current", { ...stand(), recentAnalyses: imFenster(499) });
+    expect((await uploads(5)).meldungen).toBe(0);
+    jest.advanceTimersByTime(30 * MINUTE);
+    speicher.lege("stats/current", { ...stand(), recentAnalyses: imFenster(500) });
+    expect((await uploads(5)).meldungen).toBe(1); /* neues Fenster, wieder voll */
+  });
+
+  test("nach Boost oder Reset wird ein erneut volles Limit wieder gemeldet", async () => {
+    lege(500);
+    await uploads(1);
+    await counter.limitGemeldet(500);
+    await counter.boostLimit(100);
+    speicher.lege("stats/current", { ...stand(), recentAnalyses: imFenster(600) });
+    expect((await uploads(5)).meldungen).toBe(1);
+    await counter.limitGemeldet(600);
+
+    /* Zweimal zuruecksetzen: Beim zweiten Mal war genau dieses Limit schon gemeldet. */
+    for (let i = 0; i < 2; i++) {
+      await counter.resetCounter();
+      speicher.lege("stats/current", { ...stand(), recentAnalyses: imFenster(500) });
+      expect((await uploads(5)).meldungen).toBe(1);
+      await counter.limitGemeldet(500);
+    }
+  });
+
+  test("Bestaetigung der Datenbank verloren: der zweite Durchlauf meldet trotzdem", async () => {
+    const { runTransaction } = speicher.datenbank;
+    jest.spyOn(speicher.datenbank, "runTransaction").mockImplementationOnce(async (fn) => {
+      await runTransaction(fn);
+      return runTransaction(fn);
+    });
+    lege(500);
+    expect((await uploads(1)).meldungen).toBe(1);
+  });
+
+  describe("der Zaehler ist ausgefallen, das Netz entscheidet", () => {
+    beforeEach(() =>
+      speicher.vor(({ art }) => {
+        if (art === "transaktion") throw new Error("Datenbank klemmt");
+      })
+    );
+
+    test("ueber dem Limit: die Abweisung meldet, je Instanz einmal in fuenf Minuten", async () => {
+      lege(501);
+      expect((await uploads(5)).meldungen).toBe(1);
+      jest.advanceTimersByTime(5 * MINUTE);
+      expect((await uploads(5)).meldungen).toBe(1);
+    });
+
+    test("schon gemeldet: keine zweite", async () => {
+      lege(501, { limitMeldung: { limit: 500, gemeldetAm: Date.now() - MINUTE } });
+      expect((await uploads(5)).meldungen).toBe(0);
+    });
   });
 });

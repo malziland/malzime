@@ -16,6 +16,7 @@ const betriebsprofil = require("../betriebsprofil");
 jest.mock("../counter", () => ({
   getMaintenanceStatus: jest.fn(),
   checkAndIncrement: jest.fn(),
+  limitGemeldet: jest.fn(() => Promise.resolve()),
   releaseHourlySlot: jest.fn(() => Promise.resolve()),
 }));
 jest.mock("../middleware", () => ({
@@ -954,6 +955,23 @@ describe("Nachricht „Stundenlimit erreicht“ wird abgewartet", () => {
     expect(res.body.jobId).toBe("job-abc");
   });
 
+  /* P5-K05: Erst der gelungene Versand gilt als gemeldet. */
+  test.each([
+    ["gelungen (kein Rueckgabewert)", async () => undefined, 1],
+    ["gelungen (true)", async () => true, 1],
+    ["nicht angekommen (false)", async () => false, 0],
+    ["Fehler", async () => Promise.reject(new Error("weg")), 0],
+  ])("Versand %s, auch bei einer Abweisung", async (_name, versand, vermerke) => {
+    counter.limitGemeldet.mockClear();
+    counter.checkAndIncrement.mockResolvedValueOnce({ ...erreicht, allowed: false, retryAfterSeconds: 60 });
+    notify.notifyLimitReached.mockImplementationOnce(versand);
+    const res = makeRes();
+    await handleEnqueue(jsonReq(), res, SECRETS);
+    expect(res.statusCode).toBe(429);
+    expect(notify.notifyLimitReached).toHaveBeenCalledTimes(1);
+    expect(counter.limitGemeldet.mock.calls).toEqual(Array(vermerke).fill([500]));
+  });
+
   test("ohne erreichtes Limit wartet der Einlass auf nichts (Erfolgsweg)", async () => {
     const res = makeRes();
     await handleEnqueue(jsonReq(), res, SECRETS);
@@ -1188,5 +1206,35 @@ describe("Wiederholung desselben Fotos", () => {
     await handleEnqueue(jsonReq(), res, SECRETS);
     expect(res.statusCode).toBe(200);
     expect(jobs.createJob).toHaveBeenCalledWith(expect.objectContaining({ jobId: null }));
+  });
+});
+
+/* Zwei Pruefungen, deren Ausbau bis 21.12.2026 kein Test bemerkte (Tief-Audit). */
+describe("Einlass: Pruefungen genau an ihrer Kante", () => {
+  const { SATZ } = require("../test-satz");
+  test("erste Stufe der Einlassgrenze: genau die Grenze ist voll, eins darunter geht durch", async () => {
+    jobs.countQueuedJobs.mockResolvedValueOnce(SATZ.warteschlangeTiefe);
+    const voll = makeRes();
+    await handleEnqueue(jsonReq(), voll, SECRETS);
+    expect(voll.statusCode).toBe(429);
+    expect(voll.body.blocked).toBe("queueFull");
+    expect(jobs.createJob).not.toHaveBeenCalled();
+
+    jobs.countQueuedJobs.mockResolvedValueOnce(SATZ.warteschlangeTiefe - 1);
+    const frei = makeRes();
+    await handleEnqueue(jsonReq(), frei, SECRETS);
+    expect(frei.statusCode).toBe(200);
+  });
+
+  test("Fremdzeichen im Bildtext: 400, obwohl der Anfang ein echtes JPEG ist", async () => {
+    const res = makeRes();
+    await handleEnqueue(
+      jsonReq({ imageBase64: `${VALID_JPEG.toString("base64").replace(/=+$/, "")}<script>` }),
+      res,
+      SECRETS
+    );
+    expect(res.statusCode).toBe(400);
+    expect(res.body).toEqual({ error: "Invalid image data" });
+    expect(jobs.createJob).not.toHaveBeenCalled();
   });
 });

@@ -87,6 +87,7 @@ functions/src/       Firebase Cloud Functions 2nd Gen (Node 24, europe-west1) �
                      (netzUeberZeitstempel): Faellt der Zaehler bei Andrang aus
                      — er schreibt in EIN Dokument —, zaehlt das Netz statt zu
                      schreiben und haelt die Kostenbremse aufrecht.
+  limit-meldung.js   Wann die Nachricht „Stundenlimit erreicht“ faellig ist: bei vollem Limit genau eine je Zeitfenster und Limit, auch wenn der Zaehler den genauen Treffer uebersprungen hat (von counter.js gerufen)
   notify.js          ntfy Push-Benachrichtigungen bei Limit-Erreichung
   animal.js          Motiv-Entscheidung am Feld subject der KI-Antwort (classifySubject), Tierart aus dem Beschreibungstext (detectAnimalType) + Easter-Egg-Profile (Hund/Katze/Vogel/...)
   middleware.js      Rate Limiting (IP-basiert, Grenze+Fenster aus dem Einstellungssatz), IP-Extraktion

@@ -19,13 +19,13 @@
  * Begruendung in playwright.config.js).
  */
 import { createReadStream, readFileSync, statSync } from "node:fs";
-import { createServer } from "node:http";
 import { extname, join, normalize, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { lokalLauschen } from "./lokal-lauschen.mjs";
 
 const WURZEL = fileURLToPath(new URL("..", import.meta.url));
 const PUBLIC = join(WURZEL, "public");
-const PORT = 8081;
+const PORT = Number(process.argv[2]) || 8081;
 const WARTESCHLANGE = 128;
 
 const ARTEN = {
@@ -85,7 +85,7 @@ function dateiZu(pfad) {
 
 const KOPFZEILEN = kopfzeilenLesen();
 
-const server = createServer((anfrage, antwort) => {
+function antworte(anfrage, antwort) {
   for (const { key, value } of KOPFZEILEN) antwort.setHeader(key, value);
   if (anfrage.method !== "GET" && anfrage.method !== "HEAD") {
     antwort.writeHead(501).end();
@@ -112,6 +112,7 @@ const server = createServer((anfrage, antwort) => {
     createReadStream(datei)
       .on("error", () => antwort.destroy())
       .pipe(antwort);
-});
+}
 
-server.listen({ port: PORT, backlog: WARTESCHLANGE });
+/* Nur auf diesem Rechner (K-K01, 21.12.2026). */
+await lokalLauschen(antworte, PORT, WARTESCHLANGE);

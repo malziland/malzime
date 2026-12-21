@@ -201,7 +201,8 @@ ZEILEN_GRENZEN = {
     # Pipeline-Aenderung nennen — ein eigener Umbau, kein Beiwerk. Er bleibt der
     # naechste Schnitt.
     "scripts/pruefe-deploy-riegel.py": 1700,
-    "scripts/verify-infrastructure.sh": 915,
+    # 21.12.2026: 915 -> 945 (P6-K08, P5-K03): Diagnose-Speicher und alle Zeitplaene.
+    "scripts/verify-infrastructure.sh": 945,
     "scripts/selbstpruefung-waechter.sh": 720,
     "scripts/pruefe-fremd-meldungen.mjs": 605,
     "scripts/pruefe-mutationen.mjs": 600,

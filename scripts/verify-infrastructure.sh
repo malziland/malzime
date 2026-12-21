@@ -37,6 +37,9 @@ QUEUE="analyze-queue"
 # verify-infrastructure-script.test.js haelt ihn gegen die Datenschutzerklaerung
 # (deutsch und englisch). Seit 16.10.2026: 30 statt 1.
 LOG_AUFBEWAHRUNG_TAGE=30
+# Dasselbe fuer den Diagnose-Speicher client-diagnostics: Kinderschutz-Auswertung,
+# Meldungen des Browsers, Realitaets-Check (P6-K08, 21.12.2026).
+DIAGNOSE_AUFBEWAHRUNG_TAGE=30
 
 FEHLER=0
 
@@ -57,7 +60,7 @@ pruef() { # $1 Beschreibung, $2 Soll, $3 Ist
 # Anmeldung verlangen, sonst bräche das Skript vor dem geprüften Abschnitt ab
 # (und der Riegel liesse sich, wie vier Wochen lang, gar nicht testen).
 PROBEMODUS=0
-if [ -n "${INFRA_PROBE_BUCKET:-}${INFRA_PROBE_WIEDERHOLUNG:-}${INFRA_PROBE_TTL:-}${INFRA_PROBE_SCHEDULER:-}${INFRA_PROBE_BILDER:-}${INFRA_PROBE_SATZ:-}${INFRA_PROBE_ALARMREGELN:-}${INFRA_PROBE_ALARMKANAELE:-}${INFRA_PROBE_DIENSTE:-}${INFRA_PROBE_NTFY:-}${INFRA_PROBE_DIENST_UMGEBUNG:-}${INFRA_PROBE_ZWEIGSCHUTZ:-}${INFRA_PROBE_LOG_AUFBEWAHRUNG:-}" ]; then
+if [ -n "${INFRA_PROBE_BUCKET:-}${INFRA_PROBE_WIEDERHOLUNG:-}${INFRA_PROBE_TTL:-}${INFRA_PROBE_SCHEDULER:-}${INFRA_PROBE_BILDER:-}${INFRA_PROBE_SATZ:-}${INFRA_PROBE_ALARMREGELN:-}${INFRA_PROBE_ALARMKANAELE:-}${INFRA_PROBE_DIENSTE:-}${INFRA_PROBE_NTFY:-}${INFRA_PROBE_DIENST_UMGEBUNG:-}${INFRA_PROBE_ZWEIGSCHUTZ:-}${INFRA_PROBE_LOG_AUFBEWAHRUNG:-}${INFRA_PROBE_DIAGNOSE:-}" ]; then
   PROBEMODUS=1
 fi
 if ! command -v gcloud >/dev/null 2>&1 && [ "$PROBEMODUS" = "0" ]; then
@@ -444,6 +447,20 @@ elif [ "$DIAG_IST" = "$DIAG_SOLL" ]; then
 else
   rot "Diagnose-Sink »client-diagnostics-sink«: Filter weicht ab (IST: $DIAG_IST)"
 fi
+# P6-K08 (21.12.2026): Ziel der Weiche, Standort und Dauer des Diagnose-Speichers.
+# Vorher war nur der Filter geprueft; die 30 Tage sind eine Datenschutz-Zusage.
+# Dass describe mit --location antwortet, ist der Standort-Beleg.
+# Einspeisepunkt: eine Datei mit den Zeilen "ziel=<Ziel>" und "tage=<Zahl>".
+if [ -n "${INFRA_PROBE_DIAGNOSE:-}" ]; then
+  DIAG_ZIEL=$(sed -n 's/^ziel=//p' "$INFRA_PROBE_DIAGNOSE")
+  DIAG_TAGE=$(sed -n 's/^tage=//p' "$INFRA_PROBE_DIAGNOSE")
+else
+  DIAG_ZIEL=$(gcloud logging sinks describe client-diagnostics-sink --project="$PROJECT" --format='value(destination)' 2>/dev/null || true)
+  DIAG_TAGE=$(gcloud logging buckets describe client-diagnostics --location="$REGION" --project="$PROJECT" --format='value(retentionDays)' 2>/dev/null || true)
+fi
+pruef "Diagnose-Sink »client-diagnostics-sink«: Ziel" \
+  "logging.googleapis.com/projects/${PROJECT}/locations/${REGION}/buckets/client-diagnostics" "$DIAG_ZIEL"
+pruef "client-diagnostics ($REGION): Aufbewahrung in Tagen (Datenschutz-Zusage)" "$DIAGNOSE_AUFBEWAHRUNG_TAGE" "$DIAG_TAGE"
 
 # ── 6b. Secrets: EU-gebunden und befüllt ──
 echo "— Secrets"
@@ -763,13 +780,13 @@ case "$LOKAL_LAGE" in
   *)         rot   "Schalter fuer lokale Laeufe NICHT geprueft (Dienste nicht lesbar) — ungeprueft gilt als nicht bestanden" ;;
 esac
 
-# ── 8. Die zwei Netze unter der Löschzusage: Firestore-TTL + Reaper-Zeitplan ──
+# ── 8. Die zwei Netze unter der Löschzusage: Firestore-TTL + Zeitplaene ──
 # OPS-2026-08-13-33: Beide sind reine Cloud-Konfiguration, die `firebase deploy`
 # NICHT verwaltet. Wer sie deaktiviert (oder eine DB neu anlegt), verliert das
 # 24-h- bzw. 1-Minuten-Netz ohne jedes Signal — der Code schreibt expiresAt
 # weiter, der Unit-Test prueft das Feld, nicht die Regel. Analog zu Bucket-
 # Lifecycle/Soft-Delete, die hier laengst geprueft werden.
-echo "— Netze (TTL + Reaper-Zeitplan)"
+echo "— Netze (TTL + Zeitplaene)"
 if [ -n "${INFRA_PROBE_TTL:-}" ]; then
   TTL_STATE=$(cat "$INFRA_PROBE_TTL")
 else
@@ -779,19 +796,27 @@ fi
 case "$TTL_STATE" in
   ACTIVE)  gruen "Firestore-TTL auf jobs/expiresAt: ACTIVE (24-h-Netz)" ;;
   "")      rot   "Firestore-TTL auf jobs/expiresAt NICHT ermittelbar — ungeprueft gilt als nicht bestanden" ;;
-  *)       rot   "Firestore-TTL auf jobs/expiresAt ist »$TTL_STATE«, SOLL ACTIVE — das 24-h-Netz fehlt" ;;
+  *)       rot   "Firestore-TTL auf jobs/expiresAt ist »${TTL_STATE}«, SOLL ACTIVE — das 24-h-Netz fehlt" ;;
 esac
-if [ -n "${INFRA_PROBE_SCHEDULER:-}" ]; then
-  SCHED_STATE=$(cat "$INFRA_PROBE_SCHEDULER")
-else
-  SCHED_STATE=$(gcloud scheduler jobs describe firebase-schedule-reapJobs-europe-west1 \
-    --location="$REGION" --project="$PROJECT" --format="value(state)" 2>/dev/null || true)
-fi
-case "$SCHED_STATE" in
-  ENABLED) gruen "Reaper-Zeitplan »firebase-schedule-reapJobs-europe-west1«: ENABLED" ;;
-  "")      rot   "Reaper-Zeitplan NICHT ermittelbar — ungeprueft gilt als nicht bestanden" ;;
-  *)       rot   "Reaper-Zeitplan ist »$SCHED_STATE«, SOLL ENABLED — der Reaper laeuft nicht" ;;
-esac
+# Jeder Zeitplan aus index.js (P5-K03, 21.12.2026). Vorher war nur der des
+# Aufraeumdienstes geprueft: Waere der Zeitplan der Tageswachen oder der
+# Wochen-Erinnerung pausiert, liefe keine davon, und nichts meldete es.
+# Einspeisepunkt: eine Datei mit Zeilen "<Function>=<Zustand>".
+ZEITPLAENE=$(sed -n 's/^exports\.\([A-Za-z0-9]*\) = onSchedule(.*$/\1/p' functions/src/index.js)
+[ -n "$ZEITPLAENE" ] || rot "Zeitplaene: kein onSchedule in functions/src/index.js gefunden — Messung unbrauchbar"
+for ZP in $ZEITPLAENE; do
+  if [ -n "${INFRA_PROBE_SCHEDULER:-}" ]; then
+    SCHED_STATE=$(sed -n "s/^$ZP=//p" "$INFRA_PROBE_SCHEDULER")
+  else
+    SCHED_STATE=$(gcloud scheduler jobs describe "firebase-schedule-$ZP-$REGION" \
+      --location="$REGION" --project="$PROJECT" --format="value(state)" 2>/dev/null || true)
+  fi
+  case "$SCHED_STATE" in
+    ENABLED) gruen "Zeitplan »firebase-schedule-$ZP-${REGION}«: ENABLED" ;;
+    "")      rot   "Zeitplan »${ZP}« NICHT ermittelbar — ungeprueft gilt als nicht bestanden" ;;
+    *)       rot   "Zeitplan »${ZP}« ist »${SCHED_STATE}«, SOLL ENABLED — $ZP laeuft nicht" ;;
+  esac
+done
 
 # ── 9. Der Riegel unter dem Einstellungssatz: Firestore-Sicherheitsregeln ──
 # SEC-2026-08-30-13: Seit dem Umbau vom 30.08.2026 stehen ALLE Betriebswerte in

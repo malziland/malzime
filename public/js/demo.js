@@ -106,6 +106,10 @@ async function loadDemoImage(url, name) {
     elements.imagePreview.appendChild(img);
 
     state.lastFile = file;
+    state.auswahlZeit = Date.now();
+    /* Die Bytes des Fotos davor gehoeren nicht zu diesem Bild (P1-K01) — und
+       bleiben nicht laenger als noetig im Speicher. */
+    state.fotoLesen = null;
     state.lastPrepared = null;
     state.lastData = null;
     /* Erst hier gilt eine noch laufende Analyse als abgeloest — unmittelbar

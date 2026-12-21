@@ -1,6 +1,7 @@
 import { elements } from "./dom.js";
 import { state } from "./state.js";
-import { prepareImage, leseFoto } from "./exif.js";
+import { prepareImage } from "./exif.js";
+import { gelesenesFoto } from "./foto-auswahl.js";
 import { startGeocoding } from "./geocoding.js";
 import {
   setStatus,
@@ -461,12 +462,6 @@ function beendeAnalyse(myId) {
   releaseWakeLock();
 }
 
-/* Die Bytes des Fotos: das Lesen, das app.js gleich bei der Auswahl
-   begonnen hat (state.fotoLesen), sonst ein eigenes. */
-function gelesenesFoto(file) {
-  return state.fotoLesen && state.lastFile === file ? state.fotoLesen : leseFoto(file, state.auswahlZeit);
-}
-
 async function analyzeImageQueued() {
   state.isAnalyzing = true;
   /* v3.3.1: Ein neuer Anlauf loescht den Verbindungs-Anker. Scheitert er
@@ -567,8 +562,8 @@ async function analyzeImageQueued() {
     if (!prepared) {
       /* Die Bytes liest app.js gleich bei der Auswahl (state.fotoLesen) — erst
          danach darf die Seite Groesse oder Zeit der Datei anfassen (Begruendung
-         dort). Ohne gemerktes Lesen (anderes Foto als zuletzt gewaehlt) wird
-         hier gelesen. */
+         dort). Ohne gemerktes Lesen zu dieser Datei (Beispielbild) wird hier
+         gelesen. */
       const bytes = await gelesenesFoto(file);
       if (bytes.byteLength > 25 * 1024 * 1024) {
         stopScanAnim(true);

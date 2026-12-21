@@ -30,7 +30,10 @@ export const state = {
      aeltere Ablauf das an dieser Nummer und schreibt nichts mehr. `requestId`
      reicht dafuer nicht: Die zieht erst der Durchgang, der schon analysiert. */
   auswahlNr: 0,
-  /* Das Lesen des zuletzt gewaehlten Fotos (Promise der Bytes, app.js). */
+  /* Das Lesen des zuletzt gewaehlten Fotos (app.js): { datei, lesen }, `lesen`
+     ist das Promise der Bytes. Die Datei steht dabei, damit die Bytes nie zu
+     einer anderen Auswahl verwendet werden — sonst ginge ein hochgeladenes Foto
+     unter einem Beispielbild ein zweites Mal hinaus (P1-K01). */
   fotoLesen: null,
   lastTraceId: null,
   /* Promise des /api/stats-Aufrufs. analyzeImage wartet darauf, bevor der

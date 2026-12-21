@@ -38,3 +38,11 @@ export function lesenUndVorschau(file) {
   );
   return lesen;
 }
+
+/* Die Bytes des Fotos: das Lesen, das app.js gleich bei der Auswahl begonnen
+   hat — aber nur, wenn es zu GENAU dieser Datei gehoert (P1-K01); sonst ein
+   eigenes, etwa beim Beispielbild. */
+export function gelesenesFoto(file) {
+  const gemerkt = state.fotoLesen;
+  return gemerkt && gemerkt.datei === file ? gemerkt.lesen : leseFoto(file, state.auswahlZeit);
+}

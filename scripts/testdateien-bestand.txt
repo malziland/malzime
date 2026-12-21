@@ -22,6 +22,7 @@ e2e/kopfbereich.test.js
 e2e/kurzvorstellung.test.js
 e2e/live-anzeige.test.js
 e2e/modus-merken.test.js
+e2e/problemfaelle-fotoauswahl.test.js
 e2e/problemfaelle.test.js
 e2e/realitaets-check.test.js
 e2e/sicherheitsrichtlinie.test.js
@@ -210,6 +211,7 @@ public/__tests__/api.test.js
 public/__tests__/aussentext-ohne-auszeichnung.test.js
 public/__tests__/beast-lockruf.test.js
 public/__tests__/beispielbild-karten.test.js
+public/__tests__/beispielbild-nach-foto.test.js
 public/__tests__/beispielbild-ort.test.js
 public/__tests__/bild-typ.test.js
 public/__tests__/cache-kennung.test.js

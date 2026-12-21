@@ -202,7 +202,7 @@ function handleNewFile(file) {
 
   /* ZUERST LESEN (09.11.2026): vor jedem anderen Zugriff auf die Datei —
      Begruendung bei lesenUndVorschau (js/foto-auswahl.js). */
-  state.fotoLesen = lesenUndVorschau(file);
+  state.fotoLesen = { datei: file, lesen: lesenUndVorschau(file) };
   analyzeImage();
 }
 

@@ -157,7 +157,8 @@ war davon nie abhängig (`?lang=en`, Gerätesprache). Die frühere Erprobungs-T�
 oder liegt ein Profil vor, kommt erst eine Rückfrage — in der aktuellen
 Sprache, damit „Abbrechen" wirklich nichts hinterlässt. Bestätigt jemand,
 startet dieselbe Datei eine neue Analyse (`state.lastFile` liegt noch im
-Browser); der alte Auftrag läuft ins Leere und wird vom Aufräumer eingesammelt.
+Browser); der alte Auftrag wird beim Server abgemeldet (`js/auftrag-abmelden.js`).
 Es gibt bewusst **keinen** Weg, einem laufenden Auftrag nachträglich eine
 andere Sprache zu geben — das spart einen Endpunkt samt Ticket-Prüfung,
-Transaktion und Missbrauchsdeckel und kostet dafür eine verworfene Analyse.
+Transaktion und Missbrauchsdeckel. Eine verworfene Analyse kostet es nur, wenn
+der alte Auftrag schon lief; einen noch wartenden rechnet die KI nie.

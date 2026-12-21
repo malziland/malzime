@@ -419,8 +419,9 @@ aus — Zähler und Netz zugleich —, kommt eine Meldung auf beiden Kanälen
 (`alert: notbremse-fehlgeschlagen`, Text „Weder Zaehler noch Notbremse
 verfuegbar — KEINE Kostenbremse aktiv"). Im Netz-Fall geht die
 Push-Nachricht mit dem Boost-Knopf je Instanz höchstens einmal je fünf
-Minuten hinaus; bei bis zu zehn Einlass-Instanzen sind das bis zu zehn
-Nachrichten je fünf Minuten.
+Minuten hinaus, und seit dem 21.12.2026 gar nicht mehr, sobald sie für dieses
+Zeitfenster schon verschickt ist (Abschnitt „Nachricht ‚Stundenlimit erreicht‘ am
+Zustand“).
 
 Messwerte nach der Reparatur vom 30.08.2026 (Emulator, 170 gleichzeitige
 Anfragen, Stand vor dem Netz-Umbau vom 01.09.; mit dem neuen Netz nicht
@@ -2252,21 +2253,19 @@ zweite beim Anlegen (Firestore `create`, nie überschreiben), gibt seinen Platz 
 Stundenfenster über die eine Rückabwicklung des Einlasses zurück und antwortet
 danach immer selbst — nie ein zweites Zurücknehmen desselben Einlasses.
 
-Was eine Wiederholung zurückbekommt, entscheidet der Zustand des Auftrags
-(`wiederholungAbholbar` in `einreichung.js`): Läuft er, ist er fertig oder steht
-er eingereiht in der Warteschlange (`eingereihtAm`, gesetzt erst nach dem
-Einreihen), bekommt der Browser ihn samt Abhol-Ticket zurück; nichts wird neu
-gezählt, gespeichert oder eingereiht. Ein Auftrag, der angelegt, aber nicht
-eingereiht ist, gilt nur bis zur Laufzeitgrenze des Einlasses (60 Sekunden) als
-unterwegs. Danach antwortet der erste Versuch nicht mehr; sein Code kann auf
-Cloud Run aber noch weiterlaufen. Die Wiederholung beendet deshalb einen solchen
-Auftrag (`abandonJob`) und bekommt eine Fehlerantwort statt eines Tickets, auf
-das der Browser bis zu 30 Minuten warten würde. Reiht der Nachzügler danach doch
-noch ein, nimmt die Verarbeitung den Auftrag nicht mehr an (`claimJob` nur bei
-`queued`): kein Aufruf an Mistral. Auf den Vermerk `eingereihtAm` wartet der
-Einlass höchstens zwei Sekunden, bevor er antwortet. Ist der Auftrag beendet, bekommt die Wiederholung dieselbe Meldung wie
-der erste Versuch: bei voller Warteschlange (`abbruchArt: "einlass"`) „gerade
-warten sehr viele“, sonst die Meldung eines gescheiterten Einreihens.
+Was eine Wiederholung zurückbekommt, entscheidet der Zustand des Auftrags. Dieser
+Absatz ist seit dem 21.12.2026 neu gefasst; was vorher galt und warum es geändert
+wurde, steht unten im Abschnitt „Einlass: steckengebliebenen Auftrag weiterführen“.
+Läuft der Auftrag, ist er fertig oder steht er eingereiht in der Warteschlange
+(`eingereihtAm`, gesetzt erst nach dem Einreihen), bekommt der Browser ihn samt
+Abhol-Ticket zurück; nichts wird neu gezählt, gespeichert oder eingereiht. Ist er
+angelegt, aber nicht als eingereiht vermerkt, führt die Wiederholung ihn zu Ende:
+Sie legt das Foto unter demselben Pfad ab, prüft den Platz in der Warteschlange und
+reiht selbst ein. Auf den Vermerk `eingereihtAm` wartet der Einlass höchstens zwei
+Sekunden, bevor er antwortet. Ist der Auftrag beendet, bekommt die Wiederholung
+dieselbe Meldung wie der erste Versuch: bei voller Warteschlange
+(`abbruchArt: "einlass"`) „gerade warten sehr viele“, sonst die Meldung eines
+gescheiterten Einreihens.
 
 **Begründung.** Anlass waren die Protokolle vom 17.11. bis 17.12.2026: zehn
 abgerissene Uploads, in denen das Kind selbst neu tippen musste. Ob ein
@@ -2280,8 +2279,8 @@ wie die frühere zufällige Auftragsnummer: Sie ist bis zum Löschen des Auftrag
 (Fristen: `docs/BETRIEBSPROFILE.md`) die Nummer des Dokuments und steht wie
 bisher in Fehlerzeilen des Servers (`jobId`); aus ihr lässt sich die Zahl nicht
 zurückrechnen. Protokolliert wird, DASS wiederholt wurde: am Server
-`step: "enqueue"` mit `status: "wiederholung"`, `"wiederholung-beendet"` oder
-`"wiederholung-nicht-lesbar"`; vom Browser die Zahl der Versuche (`versuche`,
+`step: "enqueue"` mit `status: "wiederholung"`, `"wiederholung-uebernommen"`,
+`"wiederholung-beendet"` oder `"wiederholung-nicht-lesbar"`; vom Browser die Zahl der Versuche (`versuche`,
 1 bis 3, andere Werte verwerfen die Meldestellen) in der Erfolgsmeldung und in
 den Fehlermeldungen — sonst bliebe ein
 Abriss, den die Wiederholung still behoben hat, ohne jede Spur, und ob die
@@ -2305,12 +2304,10 @@ wählt. Wer sie kennt, kennt die Nummer und bekommt bei einem neuen Upload mit
 derselben Zahl das Abhol-Ticket — das ist nur der Browser, der sie erzeugt hat
 (`crypto.randomUUID`, 122 Zufallsbits). Ein Angreifer kann eine fremde Nummer
 nicht erzwingen (er müsste SHA-256 umkehren). Ein schon beendeter Auftrag wird
-für dieselbe Zahl nicht neu angelegt. Scheitert nur der Vermerk `eingereihtAm`
-(Firestore kurz nicht schreibbar oder langsamer als zwei Sekunden) UND kommt
-trotzdem eine Wiederholung nach mehr als 60 Sekunden — der Browser hat die
-erste Antwort also nicht bekommen —, beendet sie einen eingereihten Auftrag:
-Das Kind sieht eine Fehlermeldung und tippt neu. Beides zusammen ist selten; die
-Warnzeile `eingereiht-vermerk-fehlgeschlagen` zeigt den ersten Teil. Die
+für dieselbe Zahl nicht neu angelegt. Scheitert nur der Vermerk `eingereihtAm`,
+reiht eine Wiederholung denselben Auftrag ein zweites Mal ein; gerechnet wird er
+trotzdem nur einmal (`claimJob`). Die Warnzeile
+`eingereiht-vermerk-fehlgeschlagen` zeigt den Fehlschlag. Die
 Wiederholungen zählen gegen die Adress-Grenze des Einlasses wie jeder Upload.
 
 **Bedingung für Neubewertung.** Zeilen `status: "wiederholung-beendet"` oder
@@ -2346,3 +2343,96 @@ bleiben; es enthält keine Personendaten.
 
 **Neubewertung**, wenn Mistral Codes oder Abrechnung ändert oder einen Weg
 anbietet, den Kontostand abzufragen.
+
+## Einlass: steckengebliebenen Auftrag weiterführen (21.12.2026)
+
+**Anlass** (Tief-Audit 21.12.2026, P2-K01, P2-K04, P2-K05). Endet der erste Versuch
+zwischen Anlegen und Einreihen, etwa weil die Instanz stirbt, stand der Auftrag auf
+„wartet“, ohne dass ihn jemand einreihte. Eine Wiederholung in den ersten 60 Sekunden
+bekam dafür ein Ticket: Das Kind wartete 30 Minuten auf nichts. Eine spätere
+Wiederholung beendete den Auftrag, gab aber Foto und Platz im Stundenfenster nicht
+zurück; das Foto lag bis zu zwei Stunden.
+
+**Entscheidung.** Die Wiederholung hat das Foto selbst dabei. Sie führt den Auftrag
+deshalb zu Ende, gleich wie alt er ist (`einlassAbschliessen` in `einreichung.js`,
+derselbe Weg wie beim ersten Versuch), statt zu raten, ob der erste noch lebt.
+
+**Warum dasselbe Foto trotzdem nie doppelt analysiert wird.** Leben beide Versuche,
+stoßen beide den Arbeiter an. `claimJob` übernimmt einen Auftrag nur aus `queued`, in
+einer Transaktion und genau einmal; der zweite Anstoß endet mit `already_claimed`.
+Scheitert einem der beiden danach noch etwas, darf er den Auftrag nur zurücknehmen,
+solange ihn der andere nicht eingereiht hat (`eingereihtAm`); Foto und Platz bleiben
+sonst stehen. Speichert ein Nachzügler das Foto erst nach dem Ende des Auftrags,
+löscht er es selbst; kann er den Stand nicht lesen, löscht es der Arbeiter beim
+zweiten Anstoß.
+
+**Voll heißt voll.** Sagt die zweite Stufe der Einlassgrenze „kein Platz“, bekommt der
+Browser immer die Absage, auch wenn das Zurücknehmen an der Datenbank scheitert. Vorher
+galt das als „Prüfung nicht möglich“, und der abgewiesene Auftrag lief trotzdem.
+Durchgelassen wird weiterhin, wenn die Prüfung selbst nicht möglich ist.
+
+**Betrachtete Alternativen.** (1) Task-Namen aus der Auftragsnummer, damit Google den
+zweiten Anstoß abweist: spart einen leeren Anstoß je Doppelfall, ändert aber den Weg
+jedes Auftrags; für diesen Zweck genügt `claimJob`. (2) Den Aufräumdienst solche
+Aufträge neu einreihen lassen: Das Foto kann fehlen, und das Kind wartet länger.
+
+**Restrisiko.** Stirbt der erste Versuch und kommt keine Wiederholung, räumt der
+Aufräumdienst nach der Karenz wie bisher. Stirbt ein Nachzügler genau zwischen seinem
+verspäteten Speichern und dem Löschen, liegt das Foto bis zur Frist von rund zwei
+Stunden.
+
+**Bedingung für Neubewertung.** Zeilen `status: "wiederholung-uebernommen"` mehr als
+selten: Dann stirbt der Einlass regelmäßig, und die Ursache liegt dort.
+
+## Verlorene Bestätigung der Datenbank: den eigenen Stand erkennen (21.12.2026)
+
+**Anlass** (P2-K02). Firestore kann schreiben, ohne dass die Bestätigung ankommt. Die
+Bibliothek wiederholt dann von selbst, und der zweite Durchlauf findet den eigenen
+Stand vor. Er wurde für einen fremden gehalten: Ein Auftrag blieb liegen, obwohl das
+Kind ein Ticket hatte; der Arbeiter rechnete nicht; Foto und Platz kamen nicht zurück;
+ein Einlass, ein Boost oder eine Analyse zählte doppelt.
+
+**Entscheidung.** Jeder Zustandswechsel eines Auftrags trägt eine Zufallsmarke seines
+Aufrufs (`zustandswechsel` in `jobs.js`), beim Anlegen das Abhol-Ticket, im
+Stundenzähler die Marke des Einlasses. Findet ein Durchlauf seine eigene Marke, war er
+schon erfolgreich. Die Marken sind Zufall ohne Bezug zur Person und gehen mit dem
+Auftrag weg; in den Zählern steht je nur die letzte. Geprüft mit der echten Bibliothek
+und gestörter Leitung (`verlorene-bestaetigung.test.js`).
+
+**Restrisiko.** Schreibt genau dazwischen eine andere Analyse die Gesamtstatistik,
+zählt sie eins zu viel. Das ist nur Anzeige, keine Bremse.
+
+## Stundenlimit: ohne laufenden Boost gilt immer der Einstellungssatz (21.12.2026)
+
+**Anlass** (P2-K03, P2-K06). Anlage und Reset des Stundenzählers schrieben das
+Grundlimit in `stats/current.limit`. Senkte jemand danach `stundenlimit` im
+Einstellungssatz, hielt das Programm den alten, höheren Wert für einen Boost ohne
+Ablaufzeit: Einlass und Statistikseite blieben beim alten Limit, bis jemand den Zähler
+zurücksetzte. Ein neuer Boost rechnete außerdem mit einem schon abgelaufenen weiter und
+wurde an der Obergrenze abgelehnt, obwohl längst wieder das Grundlimit galt.
+
+**Entscheidung.** `limit` im Dokument zählt nur zusammen mit `limitBis`. Anlage, Reset
+und Verfall schreiben kein Grundlimit mehr. Der Boost rechnet mit dem wirksamen Limit
+(`wirksamesLimit` in `counter.js`), derselben Zahl, die Einlass und Statistik zeigen.
+Alte Dokumente mit einem Wert ohne Frist werden richtig gelesen; umzustellen ist nichts.
+
+**Restrisiko.** Ein laufender Boost überlebt eine Senkung bis zu seinem sanften
+Verfall. Soll sie sofort gelten, den Zähler zurücksetzen; das leert auch das Fenster.
+
+## Nachricht „Stundenlimit erreicht“ am Zustand (21.12.2026)
+
+**Anlass** (P5-K05). Die Nachricht mit dem Boost-Knopf kam nur, wenn ein Einlass das
+Limit genau traf. Trägt der Arbeiter Aufträge nach oder wird das Limit gesenkt, springt
+der Stand darüber hinweg: Alle Uploads wurden abgewiesen, und niemand erfuhr davon.
+
+**Entscheidung.** Jeder Einlass bei vollem Limit meldet, auch ein abgewiesener, solange
+noch nicht gemeldet ist (`limit-meldung.js`). Der Vermerk steht als `limitMeldung` in
+`stats/current` (Zeitpunkte, Limit und die Zufallsmarke des Einlasses) und wird im
+selben Schreibvorgang reserviert wie der Einlass. Als gemeldet gilt die Nachricht erst
+nach dem Versand; sonst versucht es nach einer Minute der nächste Upload. Je Zeitfenster
+und Limit geht eine Nachricht hinaus; ein Boost, sein Verfall und ein Reset machen sie
+wieder frei.
+
+**Restrisiko.** Kommt der Vermerk nach dem Versand nicht an, folgt nach einer Minute
+eine zweite Nachricht. Fällt der Zähler ganz aus und lässt sich nichts vermerken, bleibt
+die alte Grenze: je Instanz höchstens eine je fünf Minuten.

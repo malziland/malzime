@@ -78,6 +78,7 @@ functions/src/__tests__/durchsatz-zwei-bremsen.test.js
 functions/src/__tests__/durchsatz.test.js
 functions/src/__tests__/ein-alarm-je-fehlermeldung.test.js
 functions/src/__tests__/einlass-ohne-satz-echt.test.js
+functions/src/__tests__/einlass-wiederholung-echt.test.js
 functions/src/__tests__/einlassgrenze-profil.test.js
 functions/src/__tests__/einstiegspunkt-betriebswerte.test.js
 functions/src/__tests__/ergebnis-speichern.test.js
@@ -188,6 +189,7 @@ functions/src/__tests__/skript-rechte.test.js
 functions/src/__tests__/sprachen-vollstaendig.test.js
 functions/src/__tests__/statistik-phasen.test.js
 functions/src/__tests__/statistik.test.js
+functions/src/__tests__/stundenlimit-am-zustand.test.js
 functions/src/__tests__/throttle.test.js
 functions/src/__tests__/ueberlast-entscheidung.test.js
 functions/src/__tests__/upload-http.test.js
@@ -195,6 +197,7 @@ functions/src/__tests__/upload.test.js
 functions/src/__tests__/verify-infrastructure-diagnose-zeitplaene.test.js
 functions/src/__tests__/verify-infrastructure-script.test.js
 functions/src/__tests__/verify-infrastructure-wiederholungsregel.test.js
+functions/src/__tests__/verlorene-bestaetigung.test.js
 functions/src/__tests__/vor-dem-push-script.test.js
 functions/src/__tests__/wachen-nachricht-ohne-satz.test.js
 functions/src/__tests__/wachen-nicht-blind.test.js

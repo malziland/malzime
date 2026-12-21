@@ -122,6 +122,12 @@ Die Reihenfolge am Einlass ist bewusst: **erst der Auftrag, dann das Foto.** Der
 den Pfad, unter dem das Foto liegen wird; so gibt es zu jedem Foto im Zwischenspeicher einen
 Auftrag, über den der Aufräumdienst es findet — auch wenn das Hochladen mittendrin abbricht.
 
+Bleibt der Einlass zwischen Anlegen und Einreihen stecken und versucht der Browser es neu,
+führt die Wiederholung denselben Auftrag zu Ende (Foto ablegen, Platz bestätigen, einreihen;
+`einlassAbschliessen` in `einreichung.js`). Stoßen beide Versuche den Arbeiter an, übernimmt
+`claimJob` den Auftrag nur einmal. Abwägung: [SECURITY-MODEL.md](SECURITY-MODEL.md),
+„Einlass: steckengebliebenen Auftrag weiterführen“.
+
 ### Client-Liveness
 
 Der Client hält keine lange Verbindung mehr, sondern pollt. Ein `job-status`-Poll eines wartenden Jobs frischt `lastSeenAt` auf (nicht bei jedem Poll, sondern erst, wenn das letzte Lebenszeichen einen Mindestabstand alt ist). Bleibt das Lebenszeichen länger als `livenessGnadenfristMs` (Einstellungssatz) aus, gilt der Client als weg — der Job wird `abandoned`, ohne Mistral zu rufen, und der Warteschlangen-Platz wird frei.
@@ -222,8 +228,8 @@ Für Google Cloud Tasks gibt es keinen Emulator. Im Lokal-Modus (`QUEUE_LOCAL=1`
 | `handle-admin.js` | Admin-Endpunkte: Boost und Reset per Bearer-Secret oder per Knopf aus der Benachrichtigung (HMAC-Link → Bestätigungsseite → POST mit Einmal-Nonce); Maintenance nur per Bearer-Secret |
 | `handle-errors.js` | Anonymes Client-Error-Logging (whitelist-validiert, längenbegrenzt; severity ERROR → Log-Bucket `client-diagnostics`) |
 | `handle-telemetry.js` | Anonyme Success-/Performance-Telemetrie (Gegenstück zu `handle-errors.js`, severity INFO, eigener Endpoint; verwirft Geräteangaben und Vorgangsnummer) |
-| `einreichung.js` | Dasselbe Foto bei einem Neu-Versuch nur einmal: Auftragsnummer aus der Zufallszahl `einreichung`, vorhandenen Auftrag zurückgeben, Verlierer zweier gleichzeitiger Versuche zurücknehmen |
-| `handle-enqueue.js` | Queue-Annahme: prüfen, Stundenlimit zählen, Job anlegen, Bild in den Bucket, Platz bestätigen, Task einreihen |
+| `einreichung.js` | Dasselbe Foto bei einem Neu-Versuch nur einmal: Auftragsnummer aus der Zufallszahl `einreichung`, vorhandenen Auftrag zurückgeben oder weiterführen; dazu die zweite Hälfte des Einlasses: Bild in den Bucket, Platz bestätigen, Task einreihen, antworten oder alles zurücknehmen |
+| `handle-enqueue.js` | Queue-Annahme: prüfen, Stundenlimit zählen, Job anlegen, dann weiter in `einreichung.js` |
 | `handle-process-job.js` | Queue-Worker: claimt den Job, ruft die Mistral-Pipeline, schreibt das Ergebnis |
 | `handle-job-status.js` | Queue: Status-Polling für den Client + Liveness-Herzschlag (`GET`); Abmelden eines noch wartenden Auftrags, nur mit Abhol-Ticket (`DELETE`) |
 | `handle-reap.js` | Queue: Reaper (Minutentakt) für verlassene / hängende / abgelaufene Jobs |
@@ -241,6 +247,7 @@ Für Google Cloud Tasks gibt es keinen Emulator. Im Lokal-Modus (`QUEUE_LOCAL=1`
 | `json-repair.js` | Defensiver JSON-Parser (direkt → heuristisch → json5 → Truncation-Recovery) |
 | `throttle.js` | In-Memory-Semaphore + Token-Bucket gegen Mistral-Bursts (seit v1.7.0 in `mistral.js` aktiv) |
 | `counter.js` | Firestore-Zaehler: Stundenlimit (rollend), Totals, Stats, Boost, Reset, Maintenance |
+| `limit-meldung.js` | Wann die Nachricht „Stundenlimit erreicht“ fällig ist: bei vollem Limit genau eine je Zeitfenster und Limit |
 | `animal.js` | Motiv-Entscheidung am Feld `subject` der KI-Antwort (`classifySubject`), Tierart aus dem Beschreibungstext (`detectAnimalType`) + Easter-Egg-Profile |
 | `privacy.js` | Privacy-Risiken (`buildPrivacyRisks`): lesbare Adresse und Telefonnummer aus dem Feld `visible_text` der KI-Antwort, Kennzeichen aus dem ganzen Text |
 | `middleware.js` | Rate-Limit + IP-Extraktion |

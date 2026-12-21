@@ -88,6 +88,7 @@ functions/src/       Firebase Cloud Functions 2nd Gen (Node 24, europe-west1) �
                      — er schreibt in EIN Dokument —, zaehlt das Netz statt zu
                      schreiben und haelt die Kostenbremse aufrecht.
   notify.js          ntfy Push-Benachrichtigungen: Meldung bei Limit-Erreichung und der Versandweg der Wachen und Erinnerungen
+  limit-meldung.js   Wann die Nachricht „Stundenlimit erreicht“ faellig ist: bei vollem Limit genau eine je Zeitfenster und Limit, auch wenn der Zaehler den genauen Treffer uebersprungen hat (von counter.js gerufen)
   animal.js          Motiv-Entscheidung am Feld subject der KI-Antwort (classifySubject), Tierart aus dem Beschreibungstext (detectAnimalType) + Easter-Egg-Profile (Hund/Katze/Vogel/...)
   middleware.js      Rate Limiting (IP-basiert, Grenze+Fenster aus dem Einstellungssatz), IP-Extraktion
   upload.js          Multipart + JSON Body Parsing
@@ -114,8 +115,8 @@ functions/src/       Firebase Cloud Functions 2nd Gen (Node 24, europe-west1) �
   feature-flags.js   Laufzeit-Feature-Flags aus Firestore (useBeastAdsCall, useGemesseneDauer), 30s-Cache, fail-safe
   lokale-schalter.js  Schalter nur fuer lokale Laeufe (MISTRAL_MOCK, QUEUE_LOCAL, NTFY_STUMM): wirken nie in der Produktion; steht dort einer auf 1, startet index.js nicht
   --- Queue-Architektur (v2.0) — der einzige Pfad seit v2.10 ---
-  einreichung.js     Die Zufallszahl `einreichung` eines Uploads: Auftragsnummer daraus ableiten, einen schon angelegten Auftrag desselben Fotos zurueckgeben, den Verlierer zweier gleichzeitiger Versuche zuruecknehmen (von handle-enqueue.js gerufen)
-  handle-enqueue.js  Queue-Annahme: Validierung -> Wiederholung desselben Fotos? (Auftragsnummer aus der Zufallszahl `einreichung`, dann denselben Auftrag zurueck) -> Stundenlimit zaehlen -> Job anlegen -> Bild in Storage -> Platz bestaetigen -> in Cloud Tasks einreihen
+  einreichung.js     Die Zufallszahl `einreichung` eines Uploads: Auftragsnummer daraus ableiten, einen schon angelegten Auftrag desselben Fotos zurueckgeben, ihn zu Ende fuehren, wenn der erste Versuch vor dem Einreihen stecken blieb, den Verlierer zweier gleichzeitiger Versuche zuruecknehmen; dazu die zweite Haelfte des Einlasses (Bild in Storage -> Platz bestaetigen -> in Cloud Tasks einreihen -> antworten, oder alles zuruecknehmen; von handle-enqueue.js gerufen)
+  handle-enqueue.js  Queue-Annahme: Validierung -> Wiederholung desselben Fotos? (Auftragsnummer aus der Zufallszahl `einreichung`, dann denselben Auftrag zurueck) -> Stundenlimit zaehlen -> Job anlegen -> zweite Haelfte in einreichung.js (speichern, Platz bestaetigen, einreihen)
   handle-process-job.js  Queue-Worker (nur Cloud Tasks): claimt Job, fuehrt Mistral-Pipeline aus, schreibt Ergebnis
   job-pipelines.js   Der Analyseweg eines Auftrags (runPipeline): KI-Aufruf, Motiv und sichtbarer Text aus den Feldern der Antwort, Tier-Easter-Egg, Beast-Werbung, Kinderschutz
   job-helfer.js      Kleine Entscheidungen im Analyseablauf (Werbe-Schalter, Fehlerarten, Ersatzbeschreibung)

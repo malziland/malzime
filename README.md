@@ -70,8 +70,8 @@ functions/src/              Firebase Cloud Functions (2nd Gen, Node 24, europe-w
   handle-errors.js          Anonymes Client-Fehler-Logging (whitelist-validiert, keine PII, severity ERROR)
   handle-telemetry.js       Anonyme Success-/Performance-Telemetrie (ohne Geraeteangaben, severity INFO)
   meldungs-annahme.js       Gemeinsame Pruefungen der zwei Annahmestellen fuer Meldungen des Browsers
-  einreichung.js            Queue: dasselbe Foto bei einem Neu-Versuch nur einmal annehmen
-  handle-enqueue.js         Queue: Job anlegen, Bild ablegen, in Cloud Tasks einreihen
+  einreichung.js            Queue: dasselbe Foto nur einmal annehmen; Bild ablegen, in Cloud Tasks einreihen
+  handle-enqueue.js         Queue: Upload pruefen, Stundenlimit zaehlen, Job anlegen
   handle-process-job.js     Queue: Worker — claimt Job, ruft Mistral, schreibt Ergebnis
   handle-job-status.js      Queue: Status-Polling + Liveness-Herzschlag; Abmelden eines wartenden Auftrags
   handle-reap.js            Queue: Reaper fuer verlassene / haengende / abgelaufene Jobs
@@ -106,6 +106,7 @@ functions/src/              Firebase Cloud Functions (2nd Gen, Node 24, europe-w
   alters-auslese.js         Altersauslese: Zahlwoerter, Kategorien, untere und obere Altersgrenze
   alters-lesbarkeit-woerter.js  Woerter, Kategorien und Abkuerzungen der Altersauslese (reine Daten)
   counter.js                Firestore-Zaehler: Stundenlimit, Totals, Stats, Boost, Reset, Maintenance
+  limit-meldung.js          Wann die Nachricht „Stundenlimit erreicht“ faellig ist
   middleware.js             Rate Limiting (IP-basiert, Grenze und Fenster aus dem Einstellungssatz), IP-Extraktion
   upload.js                 Multipart- und JSON-Body-Parsing
   auth.js                   HMAC-basierte Admin-Token + Nonces

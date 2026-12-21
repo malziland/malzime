@@ -110,7 +110,7 @@ functions/src/              Firebase Cloud Functions (2nd Gen, Node 24, europe-w
   upload.js                 Multipart- und JSON-Body-Parsing
   auth.js                   HMAC-basierte Admin-Token + Nonces
   domains.js                Zentrale CORS-/Origin-Whitelist
-  notify.js                 ntfy Push-Benachrichtigungen bei Limit-Erreichung
+  notify.js                 ntfy Push-Benachrichtigungen: Meldung bei Limit-Erreichung und der Versandweg der Wachen und Erinnerungen
   kapazitaets-wache.js      Meldet, wenn Einstellungssatz und Warteschlange auseinanderlaufen
   laufzeit-wache.js         Meldet, wenn Analysen an ihre Zeitgrenze stossen
   wartezeit-wache.js        Push, wenn eine Analyse laenger als 5 Minuten auf ihren Start wartet (vom Aufraeumdienst je Lauf gerufen)
@@ -149,7 +149,7 @@ Datenschutz ist kein Feature — es ist das Fundament:
 - **Keine dauerhafte Speicherung**: Im Queue-Betrieb liegt das Bild nur kurz zur Verarbeitung im EU-Storage und wird sofort danach geloescht; das Job-Dokument spaetestens nach 2 h. Kein Profil bleibt dauerhaft gespeichert
 - **Keine externen Scripts**: Alle Assets self-hosted (Fonts, Leaflet, exifr, libheif). Kein Google Fonts CDN, kein unpkg, kein reCAPTCHA, kein Firebase SDK
 - **Bot-Schutz ohne Tracking**: Rate Limiting (IP), Honeypot-Feld, Timing-Check
-- **Strenge CSP**: Nur `self` + OpenStreetMap Tiles + Nominatim + die Cloud-Run-Adressen der eigenen Schnittstellen in `europe-west1` (einzeln genannt, kein Platzhalter)
+- **Strenge CSP**: Nur `self` + OpenStreetMap Tiles + Nominatim + die Cloud-Run-Adressen der eigenen Schnittstellen in `europe-west1` (einzeln genannt, kein Platzhalter) + `https://foto-lokal.invalid`: Diese Adresse gibt es nie, nur die Hilfsdatei im Browser beantwortet sie (Ausweichweg fuer Fotos, die Android nicht lesen laesst)
 
 ## Schnellstart
 
@@ -264,7 +264,7 @@ Das vollständige Sicherheitsmodell — Schutzgüter, Bedrohungsbild und vor all
 die **bewusst getroffenen Abwägungen mit Begründung** — steht in
 [docs/SECURITY-MODEL.md](docs/SECURITY-MODEL.md). Die wichtigsten Schichten:
 
-- **Content Security Policy** mit strikter Whitelist (`self`; Bilder zusätzlich von OpenStreetMap-Kacheln, Verbindungen zusätzlich zu Nominatim und zu den Cloud-Run-Adressen der eigenen Schnittstellen in `europe-west1`)
+- **Content Security Policy** mit strikter Whitelist (`self`; Bilder zusätzlich von OpenStreetMap-Kacheln, Verbindungen zusätzlich zu Nominatim, zu den Cloud-Run-Adressen der eigenen Schnittstellen in `europe-west1` und zu `https://foto-lokal.invalid`, einer Adresse, die es nie gibt und die nur die Hilfsdatei im Browser beantwortet)
 - **HSTS** — Transportverschlüsselung erzwungen, zwei Jahre, inklusive Unterdomains; die
   `preload`-Angabe wird mitgeliefert, ein Eintrag in der Browser-Liste ist bewusst nicht
   erfolgt (Begründung: `docs/SECURITY-MODEL.md`)

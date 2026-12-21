@@ -132,6 +132,34 @@ const ALLOWED_ORIGINS = [SITE_URL, "https://DEIN-PROJEKT.firebaseapp.com"];
 module.exports = { ALLOWED_ORIGINS, SITE_URL };
 ```
 
+### 5a-2. Frontend: Adressen der Schnittstellen (Pflicht fuer Fotos nur ueber EU-Server)
+
+Der Browser schickt das Foto direkt an deine Cloud-Run-Dienste in `europe-west1`. Kennt
+`public/js/api-basis.js` deine Domain nicht, funktioniert die Seite trotzdem, aber alle
+Aufrufe samt Foto laufen ueber Firebase Hosting, ein weltweites Auslieferungsnetz. Die
+Aussage „alles auf EU-Servern" gilt fuer deine Instanz dann nicht.
+
+Die Adressen gibt es erst nach dem ersten Deploy (Schritt 7). Danach:
+
+1. Adressen auslesen (`gcloud run services describe` liefert je Dienst eine):
+   ```bash
+   for d in enqueue jobstatus stats errors telemetry; do
+     gcloud run services describe "$d" --region=europe-west1 --project=DEIN-PROJEKT --format='value(status.url)'
+   done
+   ```
+2. In `public/js/api-basis.js` deine Domains in `BETRIEBS_HOSTS` und die fuenf Adressen in
+   `DIREKT` eintragen.
+3. In `firebase.json` dieselben fuenf Adressen in `connect-src` der
+   `Content-Security-Policy` eintragen, statt der vorhandenen. Fehlt eine, blockt der
+   Browser den Aufruf.
+4. In `public/__tests__/api-basis.test.js` die Beispieladressen angleichen und
+   `npm run test:frontend` laufen lassen: Der Test vergleicht beide Listen.
+5. Neu ausliefern: `firebase deploy --only hosting`.
+
+Kontrolle: Entwicklerwerkzeuge des Browsers, Netzwerk. Beim Hochladen eines Fotos muss
+`enqueue` an eine Adresse mit `europe-west1` oder dem Kuerzel `-ew.a.run.app` gehen, nicht
+an deine eigene Domain.
+
 ### 5b. Backend: Projekt-ID Fallback (entfaellt seit v1.6.0)
 
 Vor v1.6.0 stand in `gemini.js` ein hartcodierter Projekt-Fallback (`"malzime"`). Mit dem Cleanup ist die Datei entfernt — Cloud Functions erkennt die Projekt-ID heute automatisch via `process.env.GCLOUD_PROJECT`. Keine Anpassung noetig.
@@ -170,7 +198,8 @@ Der CI-Workflow laeuft automatisch bei Push und Pull Request. Er fuehrt Tests, L
 
 Zwei weitere Workflows laufen mit: `libheif-bau.yml` (baut den HEIC-Dekoder nach, nur
 bei Änderungen an ihm; braucht nichts außer dem eingebauten `GITHUB_TOKEN`) und
-`sicherheit-nachts.yml` (täglich; meldet Sicherheitslücken und Abkündigungen). Dessen
+`sicherheit-nachts.yml` (täglich; meldet Sicherheitslücken, Abkündigungen und ob die Seite
+aus `SITE_URL` in `functions/src/domains.js` erreichbar ist). Dessen
 Job `alarm`, der Push aufs Handy, läuft nur im Original-Repository `malziland/malziME`
 — in einem Fork wird er übersprungen. Wer ihn im eigenen Fork nutzen will, setzt die
 GitHub-Secrets `NTFY_URL_EU` und `NTFY_TOPIC_EU` und passt die Bedingung
@@ -226,7 +255,7 @@ printf "%s" "malzime-alerts"   | gcloud secrets versions add NTFY_TOPIC_EU      
 
 `MISTRAL_API_KEY_EU` ist Pflicht — Mistral ist seit v1.6.0 der einzige KI-Anbieter. Fehlt der Key, schlagen alle Analyse-Anfragen mit einer blockierten Antwort fehl (es gibt keinen Fallback-Anbieter).
 
-Wenn du keine ntfy-Benachrichtigungen willst, setze die Secrets auf einen Platzhalter-Wert (z.B. `none`). Der Code erkennt ungueltige URLs und sendet dann keine Benachrichtigungen.
+Wenn du keine ntfy-Benachrichtigungen willst, setze die Secrets auf einen Platzhalter-Wert (z.B. `none`). Der Code erkennt ungueltige URLs und sendet dann keine Benachrichtigungen. Dann fehlen dir auch die Betriebswarnungen: Stundenlimit erreicht, lange Wartezeit, Ablehnung wegen der Abrechnung bei Mistral, ausgefallene Beast-Werbung und die Erinnerungen an die halbjaehrlichen Pruefungen.
 
 ### 5h. Einstellungssatz anlegen (Pflicht)
 
@@ -329,6 +358,9 @@ muessen vorher liegen.
 firebase deploy --only functions,hosting
 ```
 
+Nach dem ersten Deploy Schritt 5a-2 nachholen, sonst laufen Fotos ueber das weltweite
+Auslieferungsnetz.
+
 Deine Instanz ist jetzt unter `https://DEIN-PROJEKT.web.app` erreichbar.
 
 ### Eigene Domain verbinden (optional)
@@ -336,7 +368,8 @@ Deine Instanz ist jetzt unter `https://DEIN-PROJEKT.web.app` erreichbar.
 1. Firebase Console > Hosting > **Benutzerdefinierte Domain hinzufuegen**
 2. DNS-Eintraege bei deinem Domain-Anbieter setzen
 3. CORS-Liste in `functions/src/domains.js` um deine Domain erweitern
-4. Neu deployen: `firebase deploy --only functions`
+4. Domain in `BETRIEBS_HOSTS` eintragen (`public/js/api-basis.js`, Schritt 5a-2)
+5. Neu deployen: `firebase deploy --only functions,hosting`
 
 ---
 
@@ -347,6 +380,7 @@ Bevor du live gehst:
 - [ ] Datenbank `malzime-eu` in `europe-west1` angelegt (Schritt 3a)
 - [ ] Einstellungssatz `config/betriebsprofil` angelegt und zurueckgelesen (Schritt 5h)
 - [ ] `functions/src/domains.js` enthaelt deine Domains und deine `SITE_URL`
+- [ ] `BETRIEBS_HOSTS`, `DIREKT` und `connect-src` nennen deine Domains und Adressen (Schritt 5a-2)
 - [ ] Impressum und Datenschutzerklaerung sind auf dich zugeschnitten
 - [ ] Meta-Tags (OG, Twitter, canonical) zeigen auf deine Domain
 - [ ] User-Agent in geocoding.js enthaelt deinen Projektnamen

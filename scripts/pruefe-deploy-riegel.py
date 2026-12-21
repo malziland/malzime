@@ -96,6 +96,7 @@ PRUEFJOBS_NACHTS = {
     "npm-luecken": "node scripts/audit-gate.mjs functions .",
     "mitgelieferte-bibliotheken": "node scripts/pruefe-fremd-meldungen.mjs",
     "abkuendigungen": "node scripts/pruefe-abkuendigungen.mjs",
+    "erreichbarkeit": "node scripts/pruefe-erreichbarkeit.mjs",
 }
 # Pruefsummen der Pipeline-Dateien, VOLLSTAENDIG (Befund J-01, 30.09.2026).
 # Die erste Fassung schrieb nur einzelne Jobs fest und liess jede Zeile mit
@@ -122,7 +123,7 @@ PRUEFJOBS_NACHTS = {
 # `release.yml` und `dependabot-automerge.yml` laufen mit Schreibrechten;
 # `dependabot.yml` bestimmt, welche Pakete ueberhaupt Updates bekommen.
 VERTRAG_SUMMEN = {
-    "sicherheit-nachts.yml": "d02de7a2194c0d76",
+    "sicherheit-nachts.yml": "1268ed27f9e16cf0",
     "libheif-bau.yml": "39f0db0be0a0a3e0",
     "ci.yml": "d732c3a5833df01c",
     "release.yml": "1fd803f6e5167738",
@@ -1326,7 +1327,7 @@ def main():
         "keine zusaetzliche Wartezeit' war sachlich falsch: Er laeuft IN einem "
         "der langen Jobs und verlaengert ihn — Befund M-P3 der Runde 8.)",
     }
-    # Waechter, die aeussere Quellen lesen (GitHub-API: Sicherheitsmeldungen der
+    # Waechter, die aeussere Quellen lesen (die Website selbst; GitHub-API: Sicherheitsmeldungen der
     # Hersteller, Hinweise an den Laeufen auf main). Sie laufen NICHT vor dem
     # Push und NICHT im Pull Request: Eine neue fremde Meldung wuerde sonst
     # jeden unbeteiligten Pull Request blockieren — genau das ist am 2026-07-01
@@ -1339,6 +1340,8 @@ def main():
         "der mitgelieferten Bibliotheken, liest die GitHub-API",
         "pruefe-abkuendigungen.mjs": "Abkuendigungshinweise an den Laeufen "
         "auf main, liest die GitHub-API",
+        "pruefe-erreichbarkeit.mjs": "fragt die laufende Website ab — ein "
+        "Pull Request aendert daran nichts",
     }
     skripte = [d for d in skripte if d.name not in AUSGENOMMEN]
 

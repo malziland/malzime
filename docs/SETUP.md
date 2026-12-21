@@ -237,7 +237,8 @@ GitHub Actions Workflows:
 - **`ci.yml`** — Tests + Lint + Format + Secret-Scan bei jedem Push und Pull Request
 - **`sicherheit-nachts.yml`** — taeglich: npm-Luecken (beide Baeume, auch Werkzeuge),
   Herstellermeldungen zu den mitgelieferten Bibliotheken unter `public/lib`,
-  Abkuendigungshinweise von GitHub. Was bei Rot zu tun ist: `docs/RUNBOOK.md`
+  Abkuendigungshinweise von GitHub, Erreichbarkeit der Website (Startseite, Zertifikat,
+  Wartungsmodus). Was bei Rot zu tun ist: `docs/RUNBOOK.md`
 - **`libheif-bau.yml`** — baut den HEIC-Dekoder aus den Original-Quellen nach und
   vergleicht ihn Byte fuer Byte mit `public/lib/libheif/` (bei Aenderungen daran)
 

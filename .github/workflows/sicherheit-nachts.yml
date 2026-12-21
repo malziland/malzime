@@ -1,6 +1,10 @@
 name: Sicherheit nachts
 
-# Jede Nacht drei Pruefungen, die nicht auf einen Pull Request warten duerfen.
+# Jede Nacht vier Pruefungen, die nicht auf einen Pull Request warten duerfen.
+#
+# Seit 21.12.2026 (P5-K06) fragt der Job `erreichbarkeit` auch die Website
+# selbst von aussen ab: Startseite, Zertifikat, Wartungsmodus. Faellt sie ganz
+# aus, schreibt der Server keine Zeile, und kein anderer Alarm schlaegt an.
 #
 # WARUM (30.09.2026): Eine neue Sicherheitsluecke in einem Paket fiel bisher
 # erst beim naechsten Pull Request auf, weil der Audit-Riegel nur dort lief —
@@ -9,14 +13,14 @@ name: Sicherheit nachts
 # standen ungelesen an gruenen Laeufen. Befunde OSS-2026-09-30-01/-02/-06,
 # OPS-2026-09-30-03.
 #
-# ALARM: Ist auf main einer der drei Jobs rot, schickt der Job `alarm` einen
+# ALARM: Ist auf main einer der vier Jobs rot, schickt der Job `alarm` einen
 # ntfy-Push aufs Handy, Stufe "urgent" (5) — nur so erscheint er als sichtbare
 # Meldung, nicht still in der App. Die Mail von GitHub allein reicht nicht: Sie
 # wird beim Empfaenger automatisch geloescht (Befund G-05, 30.09.2026; Zustellung
 # eines Probealarms mit Stufe 5 am selben Tag bestaetigt). Eine Vorwarnung
 # ("Update bald faellig", seit 07.11.2026) geht allein mit Stufe 3. Adresse und Thema
 # liegen als GitHub-Secrets NTFY_URL_EU / NTFY_TOPIC_EU vor, nie im Repository.
-# Drei getrennte Jobs, damit sofort sichtbar ist, WELCHE Pruefung rot ist.
+# Vier getrennte Jobs, damit sofort sichtbar ist, WELCHE Pruefung rot ist.
 # Was bei Rot zu tun ist: docs/RUNBOOK.md, Abschnitt "Nachtlauf Sicherheit rot".
 
 permissions:
@@ -62,6 +66,7 @@ on:
       - scripts/audit-gate.mjs
       - scripts/pruefe-fremd-meldungen.mjs
       - scripts/pruefe-abkuendigungen.mjs
+      - scripts/pruefe-erreichbarkeit.mjs
       - .github/audit-allowlist.json
       - .github/fremd-meldungen-ausnahmen.json
       - .github/abkuendigungen-ausnahmen.json
@@ -108,6 +113,17 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+  erreichbarkeit:
+    # Kein Zugangsschluessel, nur Lesen. Ist etwas nicht in Ordnung, versucht das
+    # Skript es insgesamt dreimal und wartet dazwischen acht Minuten.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+      - run: node scripts/pruefe-erreichbarkeit.mjs
+
   alarm:
     # Nur auf main (Zeitplan oder Handstart): Probelaeufe auf Zweigen sollen
     # niemanden wecken. always(), damit der Job auch dann entschieden wird, wenn
@@ -115,11 +131,12 @@ jobs:
     # Jedes Ergebnis ausser "success" alarmiert — auch "cancelled" und
     # "skipped": Ein Pruefjob, der nicht gelaufen ist, hat nichts geprueft (J-04).
     # Nur im Original-Repository — in einer Kopie (Fork) fehlen die Secrets.
-    needs: [npm-luecken, mitgelieferte-bibliotheken, abkuendigungen]
+    needs: [npm-luecken, mitgelieferte-bibliotheken, abkuendigungen, erreichbarkeit]
     if: >-
       always() && github.ref == 'refs/heads/main' && github.repository == 'malziland/malzime' &&
       (needs.npm-luecken.result != 'success' || needs.mitgelieferte-bibliotheken.result != 'success' ||
-      needs.abkuendigungen.result != 'success' || inputs.alarmprobe == true ||
+      needs.abkuendigungen.result != 'success' || needs.erreichbarkeit.result != 'success' ||
+      inputs.alarmprobe == true ||
       needs.mitgelieferte-bibliotheken.outputs.vorwarnung != '' ||
       github.event.schedule == '7 8 1 * *')
     runs-on: ubuntu-latest
@@ -132,6 +149,7 @@ jobs:
           NPM: ${{ needs.npm-luecken.result }}
           BIBLIOTHEKEN: ${{ needs.mitgelieferte-bibliotheken.result }}
           ABKUENDIGUNGEN: ${{ needs.abkuendigungen.result }}
+          WEBSITE: ${{ needs.erreichbarkeit.result }}
           PROBE: ${{ inputs.alarmprobe == true || github.event.schedule == '7 8 1 * *' }}
           VORWARNUNG: ${{ needs.mitgelieferte-bibliotheken.outputs.vorwarnung }}
         run: |
@@ -145,13 +163,13 @@ jobs:
           MARKE=rotating_light
           # ROT hat Vorrang: Ist eine Pruefung nicht erfolgreich, darf eine
           # gleichzeitige Probe das nicht verdecken (J-04).
-          if [ "$NPM" != "success" ] || [ "$BIBLIOTHEKEN" != "success" ] || [ "$ABKUENDIGUNGEN" != "success" ]; then
+          if [ "$NPM" != "success" ] || [ "$BIBLIOTHEKEN" != "success" ] || [ "$ABKUENDIGUNGEN" != "success" ] || [ "$WEBSITE" != "success" ]; then
             TITEL="malziME: Sicherheit nachts ROT"
-            TEXT="npm: $NPM, Bibliotheken: $BIBLIOTHEKEN, Abkuendigungen: $ABKUENDIGUNGEN. Was tun: docs/RUNBOOK.md, Nachtlauf rot."
+            TEXT="Website: $WEBSITE, npm: $NPM, Bibliotheken: $BIBLIOTHEKEN, Abkuendigungen: $ABKUENDIGUNGEN. Was tun: docs/RUNBOOK.md, Nachtlauf rot."
             [ "$PROBE" = "true" ] && TEXT="$TEXT (Lauf war zugleich eine Probe.)"
           elif [ "$PROBE" = "true" ]; then
             TITEL="malziME PROBE: Sicherheit nachts"
-            TEXT="Probe des Alarmwegs (monatlich oder von Hand): alle drei Pruefungen gruen."
+            TEXT="Probe des Alarmwegs (monatlich oder von Hand): alle vier Pruefungen gruen."
           else
             # Nur die Vorwarnung: alles gruen, ein Update wird bald faellig.
             # Ruhige Stufe 3, kein Weckruf (docs/RUNBOOK.md, Nachtlauf).

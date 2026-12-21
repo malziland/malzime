@@ -87,7 +87,7 @@ functions/src/       Firebase Cloud Functions 2nd Gen (Node 24, europe-west1) �
                      (netzUeberZeitstempel): Faellt der Zaehler bei Andrang aus
                      — er schreibt in EIN Dokument —, zaehlt das Netz statt zu
                      schreiben und haelt die Kostenbremse aufrecht.
-  notify.js          ntfy Push-Benachrichtigungen bei Limit-Erreichung
+  notify.js          ntfy Push-Benachrichtigungen: Meldung bei Limit-Erreichung und der Versandweg der Wachen und Erinnerungen
   animal.js          Motiv-Entscheidung am Feld subject der KI-Antwort (classifySubject), Tierart aus dem Beschreibungstext (detectAnimalType) + Easter-Egg-Profile (Hund/Katze/Vogel/...)
   middleware.js      Rate Limiting (IP-basiert, Grenze+Fenster aus dem Einstellungssatz), IP-Extraktion
   upload.js          Multipart + JSON Body Parsing
@@ -215,7 +215,8 @@ Einzelbefehle:
 - Selbst gehostet heisst selbst gewartet: Dependabot und npm audit sehen `public/lib` nicht. Das
   uebernimmt der Nachtlauf `sicherheit-nachts.yml` (`scripts/pruefe-fremd-meldungen.mjs`); eine
   neue Bibliothek unter `public/lib` braucht dort einen Eintrag, sonst wird der Lauf rot. Derselbe
-  Lauf beobachtet den selbst betriebenen ntfy-Server (Fassung gespiegelt in
+  Lauf fragt die Website von aussen ab (`scripts/pruefe-erreichbarkeit.mjs`: Startseite, Zertifikat,
+  Wartungsmodus) und beobachtet den selbst betriebenen ntfy-Server (Fassung gespiegelt in
   `.github/fremd-dienste/ntfy/VERSION`; nach jedem Update des Dienstes nachziehen)
 - Bot-Schutz: Rate Limiting (IP) + Honeypot + Timing-Check
 - CSP: nur 'self' + OpenStreetMap Tiles + Cloud Functions Endpoint + Nominatim + die nie erreichbare Foto-Adresse des Ausweichwegs (`https://foto-lokal.invalid`)

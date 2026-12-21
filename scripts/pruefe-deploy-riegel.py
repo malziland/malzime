@@ -406,8 +406,8 @@ NPM_SKRIPTE = {
     "package.json": {
         "test:frontend": "vitest run",
         "test:e2e": "playwright test",
-        "lint:frontend": "eslint --max-warnings=0 eslint.config.mjs public/js/ public/app.js public/__tests__/",
-        "format:frontend:check": "prettier --check public/js/ public/app.js public/__tests__/",
+        "lint:frontend": "eslint --max-warnings=0 eslint.config.mjs public/js/ public/*.js public/__tests__/",
+        "format:frontend:check": "prettier --check public/js/ public/*.js public/__tests__/",
         "test": "npm run test:backend && npm run test:frontend",
         "test:backend": "npm test --prefix functions",
         "lint": "npm run lint:frontend && npm run lint --prefix functions",
@@ -443,7 +443,7 @@ JEST_EINSTELLUNG = {
 EINSTELLUNG_SUMMEN = {
     "vitest.config.js": "1851f0fc6e40147a",
     "playwright.config.js": "c16cec286c14a22d",
-    "eslint.config.mjs": "1df1a77590fbb9a7",
+    "eslint.config.mjs": "d2913f0c42baef58",
     "functions/eslint.config.js": "2d4fdc7b434dd749",
     ".prettierignore": "ee7c566a5bcc22f7",
     "functions/jest.setup.js": "b938133bac01c11a",

@@ -437,12 +437,8 @@ async function renderQueueResult(data, myId, traceId, timings, prepared, liveErl
     }, 300);
     const meta = data.meta || {};
     /* BUG-2026-08-17-05: Ein `blocked`-Ergebnis IST ein Fehler — der Nutzer
-       sieht die Karte „technischer Fehler", nicht sein Profil. Bis v3.3.0 lief
-       genau dieser Fall ausschliesslich als `analyze-success` durch die
-       Telemetrie und loeste keine einzige Fehlermeldung aus. Die
-       Fehlererfassung sah dadurch sauberer aus, als die Anwendung war: Der
-       sichtbarste Fehler war der einzige, der nirgends als Fehler gezaehlt
-       wurde. Der Grund steht in `blockedReason` und wird mitgeschickt. */
+       sieht die Karte „technischer Fehler", nicht sein Profil. Der Grund steht
+       in `blockedReason` und wird mitgeschickt. */
     if (meta.mode === "blocked") {
       logClientError(new Error(data.blockedReason || "blocked.generic"), {
         phase: "analyse-blockiert",
@@ -548,10 +544,14 @@ async function analyzeImageQueued() {
     beendeAnalyse(myId);
     return;
   }
-  /* Honeypot — Bots füllen unsichtbare Felder aus */
+  /* Honeypot — Bots füllen unsichtbare Felder aus, Autofill-Werkzeuge auch
+     (P1-K12): Meldung statt Stille, und der nächste Versuch geht durch. */
   const hp = document.getElementById("website");
   if (hp && hp.value) {
+    hp.value = "";
     stopScanAnim(true);
+    setStatus(t("error.queueFailed"), traceId, "error.queueFailed");
+    meldeSichtbarenFehler("error.queueFailed", "analyse-blockiert", { traceId, errorDetail: "honigtopf" });
     beendeAnalyse(myId);
     return;
   }

@@ -234,6 +234,7 @@ public/__tests__/foto-helfer.test.js
 public/__tests__/geocoding.test.js
 public/__tests__/geraeteangaben-deckung.test.js
 public/__tests__/heic.test.js
+public/__tests__/honigtopf.test.js
 public/__tests__/i18n-guardian.test.js
 public/__tests__/i18n-linksprache.test.js
 public/__tests__/i18n-rechtslinks.test.js

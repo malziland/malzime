@@ -1047,7 +1047,9 @@ Chromium 157 aus Googles Snapshot-Ablage (Paket `org.chromium.chrome`).
 **Seit 16.09.2026 werden auch diese sichtbaren Meldungen erfasst** (Phase in
 Klammern): Datei fehlt (`datei-fehlt`), Datei zu groß (`datei-zu-gross`, mit
 Größe), fertig ohne Ergebnis (`ergebnis-leer`), Einreihen ohne Auftragsnummer
-(`einreihen-ohne-auftrag`), Auftrag verworfen (`auftrag-verworfen`),
+(`einreihen-ohne-auftrag`), Auftrag verworfen (`auftrag-verworfen`), das
+versteckte Bot-Feld war ausgefüllt (`analyse-blockiert` mit `errorDetail`
+`honigtopf`, seit 21.12.2026: fast immer ein Autofill-Werkzeug),
 Wiederaufnahme ohne Verbindung (`resume-verbindung`) sowie eine Dateiauswahl,
 die ohne Datei zurückkam (`auswahl-leer`; `auswahl-leer-nach-foto`, wenn im Tab
 vorher schon ein Foto gewählt war).

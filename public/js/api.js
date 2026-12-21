@@ -565,6 +565,7 @@ async function analyzeImageQueued() {
          dort). Ohne gemerktes Lesen zu dieser Datei (Beispielbild) wird hier
          gelesen. */
       const bytes = await gelesenesFoto(file);
+      if (state.requestId !== myId) return; /* P1-K04: ueberholt, also auch keine Meldung */
       if (bytes.byteLength > 25 * 1024 * 1024) {
         stopScanAnim(true);
         setStatus(t("error.fileTooLarge"), undefined, "error.fileTooLarge");

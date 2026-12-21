@@ -1,0 +1,33 @@
+/* Audit 21.12.2026: Wartestellen, an denen die Seite ohne Aussage stehen blieb,
+   und Meldungen eines schon ersetzten Fotos. Echte Seite, gestelltes Netz. */
+import { describe, it, expect, vi, afterEach } from "vitest";
+import { ladeSeite, foto, exifMitDurchgereichtenBytes } from "./ganze-seite.js";
+
+vi.mock("../js/exif.js", (original) => exifMitDurchgereichtenBytes(original));
+
+const FRIST = { timeout: 6000 };
+const wartefigur = (s) => s.$("scanAnim").classList.contains("active");
+let seite;
+afterEach(() => {
+  if (seite) seite.ende();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+describe("Ein ueberholtes Foto meldet sich nicht mehr (P1-K04)", () => {
+  it("„zu gross“ des ersten Fotos erscheint nicht im Durchgang des zweiten", async () => {
+    seite = await ladeSeite();
+    let liefere;
+    const gross = foto("gross");
+    gross.arrayBuffer = () => new Promise((r) => (liefere = () => r(new ArrayBuffer(26 * 1024 * 1024))));
+    seite.waehle(gross);
+    await vi.waitFor(() => expect(liefere).toBeTypeOf("function"), FRIST);
+    seite.waehle(foto("klein"));
+    await vi.waitFor(() => expect(seite.uploads().length).toBe(1), FRIST);
+    liefere();
+    await new Promise((r) => setTimeout(r, 100));
+    expect(seite.$("status").textContent).toBe("");
+    expect(wartefigur(seite)).toBe(true);
+    expect(seite.meldungen().filter((m) => m.includes("datei-zu-gross"))).toEqual([]);
+  });
+});

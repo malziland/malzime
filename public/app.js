@@ -202,13 +202,12 @@ function handleNewFile(file) {
   elements.imagePreview.innerHTML = "";
 
   state.lastFile = file;
-  state.auswahlZeit = Date.now();
   state.lastPrepared = null;
   state.lastData = null;
 
   /* ZUERST LESEN (09.11.2026): vor jedem anderen Zugriff auf die Datei —
      Begruendung bei lesenUndVorschau (js/foto-auswahl.js). */
-  state.fotoLesen = { datei: file, lesen: lesenUndVorschau(file) };
+  lesenUndVorschau(file);
   analyzeImage();
 }
 

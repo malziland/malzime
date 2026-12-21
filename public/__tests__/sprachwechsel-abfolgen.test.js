@@ -1,6 +1,6 @@
 /* Audit 21.12.2026: Abfolgen beim Sprachwechsel. Echte Seite, gestelltes Netz. */
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { ladeSeite, antwort, exifMitDurchgereichtenBytes, TEXTE } from "./ganze-seite.js";
+import { ladeSeite, foto, antwort, hochgeladen, exifMitDurchgereichtenBytes, TEXTE } from "./ganze-seite.js";
 
 vi.mock("../js/exif.js", (original) => exifMitDurchgereichtenBytes(original));
 
@@ -59,5 +59,33 @@ describe("Zwei schnelle Klicks auf DE und EN (P1-K09)", () => {
     await pause(20);
     expect(document.documentElement.lang).toBe("de");
     expect(seite.$("status").textContent).toBe("");
+  });
+});
+
+describe("Sprachwechsel startet die Analyse neu (P1-K11)", () => {
+  it("mit den schon gelesenen Bytes: Die Fotodatei wird nicht ein zweites Mal gelesen", async () => {
+    seite = await ladeSeite();
+    const bild = foto("kind", "KINDERFOTO");
+    /* Wie auf manchen Android-Geraeten: Nur das erste Lesen gelingt. */
+    bild.arrayBuffer = vi
+      .fn()
+      .mockResolvedValueOnce(new Uint8Array([..."KINDERFOTO"].map((z) => z.charCodeAt(0))).buffer)
+      .mockRejectedValue(new DOMException("x", "NotReadableError"));
+    seite.waehle(bild);
+    await vi.waitFor(() => expect(seite.uploads()).toHaveLength(1), FRIST);
+    const auswahlZeit = seite.state.auswahlZeit;
+    const zeitsprung = seite.state.zeitsprung;
+    await pause(20);
+    klick("de");
+    [...document.querySelectorAll("[data-sw-los]")].at(-1).click(); /* die Rueckfrage „laeuft“ */
+    await vi.waitFor(() => expect(seite.uploads()).toHaveLength(2), FRIST);
+    expect(seite.uploads().map(hochgeladen)).toEqual(["KINDERFOTO", "KINDERFOTO"]);
+    expect(JSON.parse(seite.uploads()[1].optionen.body).lang).toBe("de");
+    expect(bild.arrayBuffer).toHaveBeenCalledTimes(1);
+    expect(seite.$("status").textContent).toBe("");
+    expect(document.querySelectorAll("#imagePreview img")).toHaveLength(1);
+    /* Die Diagnose eines Lesefehlers misst ab der echten Auswahl. */
+    expect(seite.state.auswahlZeit).toBe(auswahlZeit);
+    expect(seite.state.zeitsprung).toBe(zeitsprung);
   });
 });

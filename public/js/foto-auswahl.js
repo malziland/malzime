@@ -12,12 +12,19 @@ import { leseFoto, zeitsprungArt } from "./exif.js";
    unlesbare Fotos (exif.js, ../foto-helfer-sw.js) 3 von 3, wenn Groesse und
    Zeit vorher abgefragt wurden. Die Vorschau entsteht deshalb aus den
    gelesenen Bytes, die Diagnose (Vergleich mit der vorigen Auswahl) erst
-   danach — auch wenn das Lesen gescheitert ist. Liefert das Promise der
-   Bytes; die Analyse wartet darauf (api.js). */
+   danach — auch wenn das Lesen gescheitert ist. Das Promise der Bytes steht
+   danach in state.fotoLesen; die Analyse wartet darauf (gelesenesFoto).
+   Startet ein Sprachwechsel dieselbe Datei neu, gelten die schon gelesenen
+   Bytes (P1-K11): Manche Android-Geraete geben eine Datei kein zweites Mal
+   heraus. Zeitpunkt der Auswahl und Diagnose bleiben dann die der echten Wahl. */
 export function lesenUndVorschau(file) {
   const meineAuswahl = state.auswahlNr;
-  const lesen = leseFoto(file, state.auswahlZeit);
+  const schonGelesen = Boolean(state.fotoLesen && state.fotoLesen.datei === file);
+  if (!schonGelesen) state.auswahlZeit = Date.now();
+  const lesen = schonGelesen ? state.fotoLesen.lesen : leseFoto(file, state.auswahlZeit);
+  state.fotoLesen = { datei: file, lesen };
   const nachDemLesen = () => {
+    if (schonGelesen) return;
     state.zeitsprung = zeitsprungArt(state.vorigeAuswahl, file);
     state.vorigeAuswahl = { name: file.name, size: file.size, lastModified: file.lastModified };
   };
@@ -36,7 +43,6 @@ export function lesenUndVorschau(file) {
       if (state.auswahlNr === meineAuswahl) nachDemLesen();
     }
   );
-  return lesen;
 }
 
 /* Die Bytes des Fotos: das Lesen, das app.js gleich bei der Auswahl begonnen

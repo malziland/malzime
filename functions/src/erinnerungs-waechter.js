@@ -24,6 +24,7 @@ const { mitZeitgrenze } = require("./wachen-hilfen");
 
 const TAGESWACHE_DOC = "stats/tages-wache";
 const MARKEN_DOC = "stats/waechter";
+/* BLEIBT IM CODE — Umrechnung, kein Betriebswert. */
 const STUNDE_MS = 60 * 60 * 1000;
 const TAG_MS = 24 * STUNDE_MS;
 /* Die Erinnerung prueft taeglich: Neun Tage ohne Erfolg heissen, dass neun

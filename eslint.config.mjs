@@ -113,11 +113,9 @@ export default [
         sessionStorage: "readonly",
         localStorage: "readonly",
         MutationObserver: "readonly",
-        /* Für den Test des Modus-Speichers: `localStorage` als Gegenprobe
-           (die Wahl darf dort NICHT landen), `Storage` zum Nachstellen eines
-           defekten Speichers wie im privaten Safari-Modus. */
-        localStorage: "readonly",
-        MutationObserver: "readonly",
+        /* Für den Test des Modus-Speichers: `localStorage` (oben) als
+           Gegenprobe (die Wahl darf dort NICHT landen), `Storage` zum
+           Nachstellen eines defekten Speichers wie im privaten Safari-Modus. */
         Storage: "readonly",
       },
     },

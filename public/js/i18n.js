@@ -16,6 +16,7 @@ const holeJson = (adresse) =>
 
 let strings = {};
 let lang = "de";
+let wahlNr = 0; /* zaehlt jede Sprachwahl, siehe setLanguage */
 
 /**
  * Initialisiert das i18n-System.
@@ -62,17 +63,23 @@ export async function initI18n() {
  * übersetzter Bildschirm wäre schlimmer als gar kein Wechsel.
  *
  * @param {string} neu Sprachcode aus dem Manifest ("de" | "en")
- * @returns {Promise<boolean>} true, wenn wirklich gewechselt wurde
+ * @returns {Promise<boolean|null>} true, wenn wirklich gewechselt wurde; null,
+ *   wenn inzwischen eine neuere Wahl gilt (P1-K09) — das ist kein Fehlschlag.
  */
 export async function setLanguage(neu) {
+  /* Es gilt die zuletzt GEKLICKTE Sprache, nicht die zuletzt geladene. Auch die
+     Wahl der stehenden Sprache zaehlt: Sie beendet einen offenen Wechsel. */
+  const meineWahl = ++wahlNr;
   if (!neu || neu === lang) return false;
   let geladen;
   try {
     geladen = await holeJson(`/locales/${neu}.json`);
   } catch (_err) {
+    if (meineWahl !== wahlNr) return null;
     console.warn("[i18n] Sprachdatei nicht ladbar, bleibe bei", lang);
     return false;
   }
+  if (meineWahl !== wahlNr) return null;
   strings = geladen;
   lang = neu;
   document.documentElement.lang = lang;

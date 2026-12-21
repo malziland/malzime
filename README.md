@@ -88,6 +88,8 @@ functions/src/              Firebase Cloud Functions (2nd Gen, Node 24, europe-w
   mistral.js                Mistral AI: ein Aufruf an Large erstellt Beschreibung + beide Profile (je Analyse mit einer von mehreren Formvorlagen), ein zweiter ohne Bild die Beast-Werbung
   mistral-http.js           Netzschicht zu Mistral: Zeitgrenzen, Wiederholung bei Ueberlast, Antwort als Strom
   mistral-antwort.js        Auswertung der KI-Antwort: Live-Text, fehlende Karten, Maskierung
+  mistral-fehler.js         Fehlerantworten der KI in einen Fehler uebersetzen: nur Status und Code, nie Antworttext
+  mistral-nachfrage.js      Fehlende Teile einer Antwort erkennen und nachtragen; hat die KI abgelehnt?
   kurzauftrag.js            Auftrag und festes Antwortschema fuer Mistral 5 Nano (vorbereitet), aus dem normalen Auftrag abgeleitet
   sicherheit.js             Wie sicher sich die KI bei einer Karte ist: Wort oder Zahl
   auftrag-wechsel.js        Was am Analyse-Auftrag je Analyse wechselt: Marken-Sperre und Formvorlage
@@ -101,6 +103,7 @@ functions/src/              Firebase Cloud Functions (2nd Gen, Node 24, europe-w
   privacy.js                Privacy-Risiken: lesbare Adresse und Telefonnummer aus dem Feld `visible_text` der KI-Antwort, Kennzeichen aus dem ganzen Text
   minor-safety.js           Kinderschutz-Filter fuer Werbekategorien (Schwelle mit Puffer); zieht danach die gezeigten Eintraege aus dem Vorrat
   minor-safety-saetze.js    Ganze Saetze mit einem Wort der harten Liste entfernen (moeglicherweise Minderjaehrige), auch live
+  profil-texte.js           Die eine Liste der Textfelder eines Profils, die der Kinderschutz prueft
   minor-safety-woerter.js   Wortlisten des Kinderschutz-Filters (reine Daten, deutsch und englisch; mit Wortfuge fuer zusammengesetzte Woerter)
   alters-lesbarkeit.js      Erkennung nicht lesbarer Altersangaben (erster Satz, Altersversuch)
   alters-auslese.js         Altersauslese: Zahlwoerter, Kategorien, untere und obere Altersgrenze

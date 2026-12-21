@@ -266,32 +266,39 @@ describe("callMistralRaw 429 retry behavior", () => {
     expect(attempts).toBe(1 + require("../test-satz").SATZ.ueberlastVersuche);
   }, 15000);
 
+  /* Ist das Restbudget des Auftrags gross (480 s), endet ein haengender Aufruf
+     trotzdem an mistralTimeoutMs. Mit nachgestellter Uhr (P3-K08): Bis
+     21.12.2026 wartete dieser Test bei jedem Lauf 90 s echte Zeit. */
   test("v1.10.6: Einzel-Call-Timeout cappt bei mistralTimeoutMs aus dem Einstellungssatz auch wenn budget groesser ist", async () => {
-    /* Wenn das REQUEST_BUDGET_MS gross ist (z.B. 480s), darf der einzelne
-       Mistral-Call trotzdem nicht laenger als MISTRAL_TIMEOUT_MS laufen.
-       Simuliert wird via Mock-Fetch, der nie returnt — dann sollte
-       AbortController nach MISTRAL_TIMEOUT_MS feuern, nicht nach 480s. */
-    let abortedAt = null;
-    const start = Date.now();
-    setFetchForTest(async (_url, opts) => {
-      return new Promise((_resolve, reject) => {
-        opts.signal.addEventListener("abort", () => {
-          abortedAt = Date.now() - start;
-          reject(Object.assign(new Error("aborted"), { name: "AbortError" }));
-        });
-      });
-    });
+    jest.useFakeTimers();
+    try {
+      const abgebrochen = jest.fn();
+      setFetchForTest(
+        (_url, opts) =>
+          new Promise((_resolve, reject) => {
+            opts.signal.addEventListener("abort", () => {
+              abgebrochen();
+              reject(Object.assign(new Error("aborted"), { name: "AbortError" }));
+            });
+          })
+      );
+      const ausgang = _callMistralRaw({
+        model: "x",
+        messages: [],
+        maxTokens: 1,
+        temperature: 0,
+        timeoutMs: 480000,
+      }).catch((err) => err);
 
-    /* Budget 480000 absichtlich gross gewaehlt — Cap muss greifen */
-    await expect(
-      _callMistralRaw({ model: "x", messages: [], maxTokens: 1, temperature: 0, timeoutMs: 480000 })
-    ).rejects.toMatchObject({ code: "timeout" });
-
-    /* AbortController muss bei ~MISTRAL_TIMEOUT_MS (90s) feuern, nicht bei 480s.
-       Wir geben grosszuegig Toleranz, weil Fake-Timing im Jest-Setup nicht
-       exakt arbeitet — wichtig ist: deutlich < 480s. */
-    expect(abortedAt).toBeLessThan(SATZ.mistralTimeoutMs + 5000);
-  }, 100000);
+      await jest.advanceTimersByTimeAsync(SATZ.mistralTimeoutMs - 1000);
+      expect(abgebrochen).not.toHaveBeenCalled();
+      await jest.advanceTimersByTimeAsync(2000);
+      expect(abgebrochen).toHaveBeenCalledTimes(1);
+      expect(await ausgang).toMatchObject({ code: "timeout" });
+    } finally {
+      jest.useRealTimers();
+    }
+  });
 });
 
 /* ── callMistralRaw: Throttle-Integration (REL-01) ─────────────── */
@@ -520,7 +527,7 @@ describe("runSingleLargeCall", () => {
     }));
 
     const result = await runSingleLargeCall(Buffer.from("fake"), "image/jpeg", () => 60000, "de");
-    expect(result).toEqual({ normal: null, boost: null, subject: "", visibleText: "" });
+    expect(result).toEqual({ normal: null, boost: null, subject: "", visibleText: "", absage: false });
   });
 
   test("propagates rate_limit code so caller can mark blocked.overloaded", async () => {

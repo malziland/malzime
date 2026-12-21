@@ -258,6 +258,8 @@ Für Google Cloud Tasks gibt es keinen Emulator. Im Lokal-Modus (`QUEUE_LOCAL=1`
 | `i18n.js` | Backend-Locale-Loader |
 | `mistral-http.js` | Netzschicht zu Mistral: Zeitgrenzen, Wiederholung bei Überlast, Antwort als Strom |
 | `mistral-antwort.js` | Auswertung der KI-Antwort: Live-Text, fehlende Karten, Maskierung (`escapeXml`) |
+| `mistral-fehler.js` | Fehlerantworten von Mistral in einen Fehler übersetzen, auch mit HTTP 200 oder mitten im Strom; nur Status und Fehlercode, nie Antworttext |
+| `mistral-nachfrage.js` | Fehlende Teile einer Antwort erkennen und aus der Nachfrage nachtragen (eine Regel für „fehlt“); ob die KI abgelehnt hat (`istAbsage`) |
 | `kurzauftrag.js` | Auftrag und festes Antwortschema für Mistral 5 Nano (vorbereitet, nicht in Betrieb), aus dem normalen Auftrag abgeleitet; Unterschiede in `locales/*/kurzauftrag.js` |
 | `sicherheit.js` | Wie sicher sich die KI bei einer Karte ist: Wort oder Zahl, für die Anzeige immer Zahl |
 | `auftrag-wechsel.js` | Was am Analyse-Auftrag je Analyse wechselt: die Marken-Sperre hinter dem Bild und die Formvorlage am Ende |
@@ -266,6 +268,7 @@ Für Google Cloud Tasks gibt es keinen Emulator. Im Lokal-Modus (`QUEUE_LOCAL=1`
 | `job-helfer.js` | Kleine Entscheidungen im Analyseablauf (Werbe-Schalter, Fehlerarten, Ersatzbeschreibung) |
 | `minor-safety.js` | Kinderschutz-Filter für Werbekategorien bei möglicherweise Minderjährigen (Schwelle mit Puffer: `SCHUTZ_BIS`) |
 | `minor-safety-saetze.js` | Ganze Sätze mit einem Wort der harten Liste entfernen (bei möglicherweise Minderjährigen) und die Live-Anzeige davon frei halten; die Wortprüfung kommt aus `minor-safety.js` |
+| `profil-texte.js` | Die eine Liste der Textfelder eines Profils (Fazit, Kartentext, Überschrift), die der Kinderschutz prüft |
 | `minor-safety-woerter.js` | Wortlisten des Kinderschutz-Filters: je Thema deutsch und englisch, „nur als Werbe-Eintrag“, harmlose Wendungen (reine Daten, angewandt von `minor-safety.js`) |
 | `alters-lesbarkeit.js` | Erkennung nicht lesbarer Altersangaben: erster Satz einer Karte, Altersversuch (Filter, Alterskarte, Live-Anzeige) |
 | `alters-auslese.js` | Altersauslese aus dem KI-Text: Zahlwörter, Kategorien, untere und obere Altersgrenze (weitergereicht von `alters-lesbarkeit.js`) |
@@ -326,8 +329,9 @@ Da es keine alternativen KI-Provider mehr gibt:
 | Mistral-Antwort | Reaktion |
 |---|---|
 | 200 OK mit auswertbarem JSON | Normale Pipeline weiter |
-| 200 OK ohne auswertbare Profile | `blocked.profileBlocked` |
-| JSON nicht parsbar | `json-repair.js` (4 Stufen) → wenn alle scheitern: `blocked.profileBlocked` |
+| Absage der KI (ein Satz statt eines Profils, oder eine lesbare Antwort ohne jedes Profil) | `blocked.profileBlocked` |
+| Leere Antwort, Fehlermeldung in der Antwort oder mitten im Strom | ein zweiter Versuch, wenn mindestens 60 s Budget bleiben → sonst `blocked.apiError` |
+| JSON nicht parsbar | `json-repair.js` (4 Stufen) → wenn alle scheitern: ein zweiter Versuch → sonst `blocked.apiError` |
 | HTTP 429 (Rate-Limit) | `blocked.overloaded` (vorher Wiederholungen mit wachsender Wartezeit, `ueberlast.js`) |
 | Sonstiger HTTP-Fehler oder Timeout | `blocked.apiError` |
 | Einstellungssatz fehlt oder ungültig | `blocked.configMissing` |
@@ -339,11 +343,13 @@ Der User sieht in allen Blocked-Fällen eine erklärende Meldung statt eines int
 Mistral-API liefert gelegentlich invalides JSON (max-tokens-Truncation, unescapte Inner-Quotes, unescapte Control-Chars). `json-repair.js` versucht in 4 Stufen:
 
 1. **Direkter Parse** — `JSON.parse()` ohne Aenderung.
-2. **Heuristik** — Markdown-Fences entfernen, Smart-Quotes ASCII-ifizieren, Trailing-Commas, Control-Chars und Inner-Quotes escapen, Slice zum letzten `}`.
+2. **Heuristik** — Markdown-Fences entfernen, Trailing-Commas, Control-Chars und Inner-Quotes escapen, Slice zum letzten `}`.
 3. **json5-Toleranz** — `json5.parse()` toleriert Trailing-Commas, Single-Quotes, Comments.
 4. **Truncation-Recovery** — Stack-basierte Suche nach dem letzten sauber geschlossenen Wert, Auffuellen der offenen Brackets in umgekehrter Reihenfolge.
 
-Scheitern alle 4 Stufen, liefert `json-repair.js` `null`. Ein zweites Modell als Rückfall gibt es nicht: Die Analyse endet dann mit `blocked.profileBlocked` (Tabelle oben). Ist die Antwort lesbar, aber unvollständig (Karten fehlen), fragt `mistral.js` einmal beim selben Modell nach.
+Typografische Anführungszeichen („…“) bleiben zuerst, wie sie sind: In einem Kartentext sind sie gültig. Erst wenn alle Stufen scheitern, laufen 2 bis 4 noch einmal mit geraden Zeichen.
+
+Scheitert auch das, liefert `json-repair.js` `null`. Ein zweites Modell als Rückfall gibt es nicht: Dasselbe Modell wird einmal neu gefragt; bleibt auch das unlesbar, endet die Analyse mit `blocked.apiError` (Tabelle oben). Ist die Antwort lesbar, aber unvollständig (Karten fehlen), fragt `mistral.js` einmal beim selben Modell nach.
 
 ## Sicherheits-Architektur
 

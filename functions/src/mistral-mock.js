@@ -316,7 +316,7 @@ const FEHLERARTEN = ["api_error", "leer", "rate_limit"];
  *
  * Rückgabe / Fehlerverhalten wie die echte Funktion:
  *   - { normal, boost, subject, visibleText }  strukturell gültige Profile
- *   - { normal: null, boost: null, ... }        kein Profil (MISTRAL_MOCK_FAIL="leer")
+ *   - { normal: null, boost: null, absage }     Absage der KI (MISTRAL_MOCK_FAIL="leer")
  *   - throw api_error / rate_limit              bei den entsprechenden Werten
  *
  * DATENSTROM (2026-08-29): Mit `opts.onLiveText` wird der Strom in derselben
@@ -345,7 +345,7 @@ async function runSingleLargeCall(_buffer, _mimeType, _remainingBudget, lang, op
       e.code = "api_error";
       throw e;
     }
-    return { normal: null, boost: null, subject: "", visibleText: "" };
+    return { normal: null, boost: null, absage: true, subject: "", visibleText: "" };
   }
   messungFuellen(opts);
   const resolved = lang === "en" ? "en" : "de";

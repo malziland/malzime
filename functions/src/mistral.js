@@ -45,11 +45,10 @@ const {
 const {
   extrahiereLiveText,
 
-  REQUIRED_CARDS,
-  findMissingCards,
   escapeXml,
   ohneWerbeAbsagen,
 } = require("./mistral-antwort");
+const { fehlendeKarten, ergaenze, istAbsage } = require("./mistral-nachfrage");
 const {
   hatAltersPlatzhalter,
   istAlterUnlesbar,
@@ -61,7 +60,7 @@ const {
   alterNichtLesbarText,
   ohneZiffernKlammern,
 } = require("./alters-lesbarkeit");
-const { WERBE_ANFORDERUNG } = require("./minor-safety");
+const { WERBE_ANFORDERUNG, KIND_BIS } = require("./minor-safety");
 const { untereAltersgrenze } = require("./alters-auslese");
 
 /* Fuer den Werbe-Auftrag: Beginnt die Altersspanne bei 13 oder darunter?
@@ -71,7 +70,7 @@ const { untereAltersgrenze } = require("./alters-auslese");
 function istKindBis13({ alterText, alterUnlesbar } = {}) {
   if (alterUnlesbar === true) return true;
   const untergrenze = untereAltersgrenze(alterText || "");
-  return typeof untergrenze !== "number" || untergrenze <= 13;
+  return typeof untergrenze !== "number" || untergrenze <= KIND_BIS;
 }
 
 const { BRAND_BLOCKLIST_SETS, buildBrandBlocklistBlock, waehleAuftrag } = require("./auftrag-wechsel");
@@ -273,35 +272,27 @@ async function runSingleLargeCall(imageBuffer, mimeType, remainingBudget, lang, 
      vonVornBeginnen). Weil er streamt, kann auch sein Teiltext gerettet werden. */
   const liveNeu = onLiveText && ((texte) => onLiveText({ ...texte, versuch: 2 }));
   let zweiterVersuchLief = false;
+  const zweiterVersuch = () => {
+    try {
+      if (liveNeu) liveNeu({ standard: "", beast: null });
+    } catch (_) {
+      /* still: Der Live-Text ist Komfort, nie Pflicht. */
+    }
+    zweiterVersuchLief = true;
+    return callSingleLarge(messages, remainingBudget, "neuversuch", aufruf, liveNeu || undefined, dauer);
+  };
   let parsed = await mitEinemNeuversuchBeiAbbruch(
     () => callSingleLarge(messages, remainingBudget, "first", aufruf, onLiveText, dauer),
-    () => {
-      try {
-        if (liveNeu) liveNeu({ standard: "", beast: null });
-      } catch (_) {
-        /* still: Der Live-Text ist Komfort, nie Pflicht. */
-      }
-      zweiterVersuchLief = true;
-      return callSingleLarge(messages, remainingBudget, "neuversuch", aufruf, liveNeu || undefined, dauer);
-    }
+    zweiterVersuch
   );
-  if (
-    !zweiterVersuchLief &&
-    neuversuchNachLeererAntwort(parsed, modellEinstellungen(modellDer(dauer)), remainingBudget)
-  ) {
-    parsed = await callSingleLarge(messages, remainingBudget, "neuversuch", aufruf, undefined, dauer);
-  }
-  let missing = parsed
-    ? collectMissingForBothModes(parsed)
-    : { standard: REQUIRED_CARDS.slice(), beast: REQUIRED_CARDS.slice() };
+  if (!zweiterVersuchLief && neuversuchNachLeererAntwort(parsed, remainingBudget)) parsed = await zweiterVersuch();
+  const missing = fehlendeKarten(parsed);
 
   /* Retry bei Unvollständigkeit — analog zu runProfile. Nur ein Retry. */
   const stillIncomplete = missing.standard.length > 0 || missing.beast.length > 0;
   if (stillIncomplete && parsed) {
-    const hint =
-      `\n\nHINWEIS: Im letzten Versuch hast du folgende Karten ausgelassen — bitte liefere ALLE 13 Karten in BEIDEN modes (standard + beast).` +
-      (missing.standard.length > 0 ? `\nStandard fehlt: ${missing.standard.join(", ")}.` : "") +
-      (missing.beast.length > 0 ? `\nBeast fehlt: ${missing.beast.join(", ")}.` : "");
+    /* Der Satz steht in der Sprache der Analyse (P3-K06). */
+    const hint = prompts.nachfrageHinweis(missing);
     console.log(
       JSON.stringify({
         step: "mistral-single-large-details",
@@ -330,24 +321,7 @@ async function runSingleLargeCall(imageBuffer, mimeType, remainingBudget, lang, 
       /* Gleicher cacheKey wie im ersten Versuch — der statische Anfang ist in
          beiden Versuchen bitgleich, der Cache traegt also auch den Retry. */
       const retryParsed = await callSingleLarge(retryMessages, remainingBudget, "retry", aufruf, undefined, dauer);
-      if (retryParsed) {
-        /* Fehlende Karten aus Retry in Originalergebnis mergen (analog runProfile) */
-        for (const mode of ["standard", "beast"]) {
-          if (!parsed[mode]) parsed[mode] = retryParsed[mode];
-          else if (retryParsed[mode]) {
-            if (!parsed[mode].categories) parsed[mode].categories = {};
-            const retryCats = retryParsed[mode].categories || {};
-            for (const key of REQUIRED_CARDS) {
-              if (!parsed[mode].categories[key] && retryCats[key]) {
-                parsed[mode].categories[key] = retryCats[key];
-              }
-            }
-            if (!parsed[mode].profileText && retryParsed[mode].profileText) {
-              parsed[mode].profileText = retryParsed[mode].profileText;
-            }
-          }
-        }
-      }
+      if (retryParsed) ergaenze(parsed, retryParsed);
     } catch (err) {
       console.log(
         JSON.stringify({
@@ -361,7 +335,8 @@ async function runSingleLargeCall(imageBuffer, mimeType, remainingBudget, lang, 
 
   if (dauer.gemessen) loggeKiDauer(dauer);
 
-  if (!parsed) return { normal: null, boost: null, subject: "", visibleText: "" };
+  const absage = dauer.absage === true;
+  if (!parsed) return { normal: null, boost: null, subject: "", visibleText: "", absage };
 
   /* Hard-Facts server-seitig in beide Modi überschreiben. Mistral kann die
      Vorgabe ignorieren; hier garantieren wir Konsistenz. */
@@ -399,7 +374,8 @@ async function runSingleLargeCall(imageBuffer, mimeType, remainingBudget, lang, 
        Anzeige, die die Seite sprengt, und eine Zusage, die nicht mehr stimmt.
        Der Anker selbst ist von Natur aus kurz ("34, weiblich"); 120 Zeichen sind
        grosszuegig. Danach gilt dieselbe Grenze wie fuer jeden Kartenwert. */
-    const ankerKurz = a.slice(0, ANKER_MAX);
+    /* An der Wortgrenze, nie mitten im Wort (P3-K07). */
+    const ankerKurz = a.length <= ANKER_MAX ? a : a.slice(0, ANKER_MAX).replace(/[\s,;]+\S*$/, "");
     const zusammen = rest ? `${ankerKurz}. ${rest}` : ankerKurz;
     return zusammen.slice(0, STRING_BOUND_CATEGORY);
   }
@@ -496,6 +472,8 @@ async function runSingleLargeCall(imageBuffer, mimeType, remainingBudget, lang, 
   return {
     normal: buildProfile("standard"),
     boost: buildProfile("beast"),
+    /* Nur von Belang, wenn beide Profile fehlen (job-pipelines.js). */
+    absage,
     subject,
     visibleText,
     /* Der verbindliche Altersanker aus hard_facts, getrennt von der Karte.
@@ -626,13 +604,6 @@ async function generateBeastAds(boostProfile, standardAds, lang, messung = null,
   }
 }
 
-function collectMissingForBothModes(parsed) {
-  return {
-    standard: parsed.standard ? findMissingCards(parsed.standard) : REQUIRED_CARDS.slice(),
-    beast: parsed.beast ? findMissingCards(parsed.beast) : REQUIRED_CARDS.slice(),
-  };
-}
-
 /* BUG-2026-08-28-02: Traegt ein geretteter Profilblock ueberhaupt Text? Reine
    Formpruefung — ohne sie wuerde ein leeres Geruest als Rettung durchgehen. */
 function hatProfilText(block) {
@@ -719,6 +690,7 @@ async function callSingleLarge(messages, remainingBudget, attemptLabel, aufruf, 
       dauer.wiederholungen += result.wiederholungen || 0;
       dauer.gemessen = true;
       textmengeZaehlen(dauer, result);
+      if (istAbsage(parsed, result)) dauer.absage = true;
     }
     console.log(
       JSON.stringify({

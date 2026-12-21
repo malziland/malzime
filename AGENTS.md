@@ -76,9 +76,9 @@ functions/src/       Firebase Cloud Functions 2nd Gen (Node 24, europe-west1) �
   betriebsprofil.js  Die einstellbaren Werte (Liste: docs/BETRIEBSPROFILE.md), ihre Grenzen
                      und das Lesen aus Firestore; ist der Satz nur gerade nicht lesbar, gilt
                      der zuletzt gueltig gelesene weiter. Vier Obergrenzen SIND Datenschutzzusagen.
-                     Feld `modell` waehlt das Mistral-Modell (nur ERLAUBTE_MODELLE, Nano nur mit Feld `modellFreigabe`; Umschalten:
+                     Feld `modell` waehlt das Mistral-Modell (nur ERLAUBTE_MODELLE, jedes ausser Large 3 nur mit Feld `modellFreigabe`; Umschalten:
                      scripts/modell-umschalten.js)
-  modell-einstellungen.js  Die erlaubten Mistral-Modelle und was am Aufruf je Modell anders ist; Mistral 5 Nano nur mit bestaetigter Datenschutz-Zusage (modellHindernis); weitergereicht von config.js
+  modell-einstellungen.js  Die erlaubten Mistral-Modelle und was am Aufruf je Modell anders ist; jedes ausser Large 3 nur mit bestaetigter Datenschutz-Zusage (modellHindernis); weitergereicht von config.js
   betriebsprofil-kopplung.js  Welche Werte eines Satzes zusammenpassen muessen, auch zum gewaehlten Modell (reine Rechnung, von betriebsprofil.js aufgerufen)
   produktiv-satz.js  Die Werte fuer den echten Betrieb — Quelle fuer config/betriebsprofil und fuer die Spalte „heute“ der Doku
   test-satz.js       Der Einstellungssatz fuer die Tests, an einer Stelle
@@ -94,6 +94,7 @@ functions/src/       Firebase Cloud Functions 2nd Gen (Node 24, europe-west1) �
   upload.js          Multipart + JSON Body Parsing
   privacy.js         Privacy-Risiko-Erkennung (buildPrivacyRisks): lesbare Adresse und Telefonnummer aus dem Feld visible_text der KI-Antwort, Kennzeichen aus dem ganzen Text
   minor-safety.js    Kinderschutz-Filter fuer Werbe-Eintraege: Stufe 1 fuer alle, Stufe 2 bis zur Untergrenze SCHUTZ_BIS; zieht danach aus dem Vorrat die gezeigten Eintraege (Anzahl und Vorrat: WERBE_ANZAHL, WERBE_ANFORDERUNG)
+  profil-texte.js    Die eine Liste der frei geschriebenen Texte eines Profils (Fazit, Kartentext, Ueberschrift) fuer Kinderschutz-Filter und Live-Anzeige; feste Ueberschrift je Karte
   minor-safety-saetze.js  Ganze Saetze mit einem Wort der harten Liste entfernen (moeglicherweise Minderjaehrige) und die Live-Anzeige davon frei halten; die Wortpruefung kommt aus minor-safety.js
   minor-safety-woerter.js  Die Wortlisten dazu (reine Daten, deutsch und englisch); jedes Listenwort braucht ein Beispiel in der Pruefreihe
   alters-lesbarkeit.js  Lesbarkeit der Altersangabe im KI-Text: erster Satz einer Karte, Altersversuch, nicht lesbares Alter
@@ -101,7 +102,9 @@ functions/src/       Firebase Cloud Functions 2nd Gen (Node 24, europe-west1) �
   alters-lesbarkeit-woerter.js  Die Woerter, Kategorien und Abkuerzungen dazu (reine Daten)
   mistral.js         Mistral AI: runSingleLargeCall (Large macht Beschreibung + beide Profile in EINEM Call; je Analyse geht eine der Formvorlagen mit) + generateBeastAds (zweiter Aufruf ohne Bild)
   mistral-http.js    Netzschicht zu Mistral: Zugangsschluessel, Zeitgrenzen, Antwort als Strom, Ueberlastmeldung erkennen
+  mistral-fehler.js  Fehlerantworten von Mistral in einen Fehler uebersetzen, auch wenn sie mit HTTP 200 oder mitten im Strom kommen; in die Meldung kommen nur Status und Fehlercode, nie Antworttext
   mistral-antwort.js  Antwort der KI auseinandernehmen (reine Funktionen): Live-Text, fehlende Karten, Maskierung (escapeXml)
+  mistral-nachfrage.js  Fehlende Teile einer Antwort: erkennen und aus der Nachfrage nachtragen, was die erste Antwort nicht hat (Karten, Profiltext, Listen, Grundangaben); dazu, ob die KI abgelehnt hat (istAbsage)
   kurzauftrag.js     Auftrag und festes Antwortschema fuer Modelle mit `kurzauftrag: true` (heute nur Mistral 5 Nano, vorbereitet, nicht in Betrieb): aus dem normalen Auftrag abgeleitet, jede Regel dort gilt damit auch hier
   sicherheit.js      Wie sicher sich die KI bei einer Karte ist: Wort (Nano) oder Zahl (Large), fuer die Anzeige immer Zahl
   auftrag-wechsel.js  Was am Analyse-Auftrag je Analyse wechselt: die Marken-Sperre hinter dem Bild und die Formvorlage am Ende (beide gewuerfelt, fuer Tests und Messungen vorgebbar)
@@ -235,7 +238,7 @@ Einzelbefehle:
 ## Mistral-Architektur (seit v1.6.0)
 
 Die komplette KI-Pipeline laeuft ueber Mistral AI, in genau einem Weg:
-`runSingleLargeCall` in `mistral.js` schickt das Bild EINMAL an Mistral Large 3 (`mistral-large-2512`; seit 19.11.2026 wieder; im Betrieb umschaltbar auf Large 4 und, sobald Mistral es offiziell freigibt, auf Mistral 5 Nano über das Feld `modell` im Einstellungssatz, nur zwischen `ERLAUBTE_MODELLE` in `modell-einstellungen.js`, Wechsel: docs/RUNBOOK.md „Mistral-Modell wechseln“)
+`runSingleLargeCall` in `mistral.js` schickt das Bild EINMAL an Mistral Large 3 (`mistral-large-2512`; seit 19.11.2026 wieder; im Betrieb umschaltbar auf Large 4 und, sobald Mistral es offiziell freigibt, auf Mistral 5 Nano, beide erst nach bestätigter Datenschutz-Zusage, über das Feld `modell` im Einstellungssatz, nur zwischen `ERLAUBTE_MODELLE` in `modell-einstellungen.js`, Wechsel: docs/RUNBOOK.md „Mistral-Modell wechseln“)
 und erhaelt Beschreibung + beide Profile (Normal + Beast) in einer Antwort. Laeuft im
 Queue-Worker `handle-process-job.js`; SUBJECT-Klassifikation + Privacy-Risks werden
 aus den `subject`/`visible_text`-Feldern der Antwort abgeleitet. Der Auftrag endet

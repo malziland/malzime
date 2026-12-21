@@ -208,6 +208,18 @@ const MINOR_NUR_ALS_WERBUNG = `*wette, admiral, stake, slots, raten*, später be
   jäger meister, jager meister, fett absaug*, brust vergrößer*, nasen korrektur*, haar transplantation*,
   appetit zügler*, saft kur, saft kuren, stoffwechsel kur, stoffwechsel kuren, lach gas`;
 
+/* ── Kinder bis 13: Dating, nur als Werbung (P3-K04, 21.12.2026) ──────────
+   Gilt zusaetzlich zu Stufe 2, wenn die Altersspanne bei 13 oder darunter
+   beginnt. Erklaersaetze und Fliesstext bleiben unberuehrt ("Dating-Apps
+   zielen auf dich" ist ab 14 gewollter Lerninhalt). Pruefreihe:
+   __tests__/minor-safety-kind-bis-13.test.js. "Match" und "Single" fehlen
+   bewusst: Spiele und Musik. */
+const DATING = `dating*, online+dating*, speed+dating*, blind+date*, tinder, tindern, bumble, badoo, lovoo, parship*,
+  elite+partner*, hinge, ok+cupid*, grindr, happn, jaumo, finya, zoosk, zweisam, e+darling*, love+scout*, match.com,
+  neu.de, plenty of fish, single+börse*, single+portal*, single+treff*, partner+börse*, partner+suche*,
+  partner+vermittlung*, partner+agentur*, kontakt+börse*, kontakt+anzeige*, flirt*`;
+const DATING_HARMLOS = `bumble bee*`;
+
 /* Harmlose Wendungen, in denen ein Listenwort steckt. Sie werden vor dem
    Vergleich aus dem Text genommen.
    Was ein Schwein, ein Sporn oder ein Insekt ist, steht als ganzes Wort
@@ -259,5 +271,6 @@ module.exports = {
     ueberall: [WETTEN, KREDIT, ALKOHOL, TABAK, SCHOENHEIT, DIAET, DROGEN],
     nurAlsWerbung: MINOR_NUR_ALS_WERBUNG,
   },
+  KIND: { nurAlsWerbung: DATING, harmlos: DATING_HARMLOS },
   HARMLOS: HARMLOS_WOERTER,
 };

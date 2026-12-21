@@ -647,9 +647,10 @@ meldet der Aufräumdienst nach (spätestens nach 2 Stunden; scheitert nur der
 Vermerk, kommt die Nachricht dann ein zweites Mal — lieber zwei als keine). Scheitert das Hochladen, bevor es einen Auftrag
 gibt (Speicher oder Datenbank weg, unerwarteter Serverfehler), ruft
 `handle-enqueue.js` dieselbe Meldung; Eingabefehler (4xx) melden sich nicht.
-Auf sie hört die Nachricht „Analyse gescheitert“. Ausnahme seit 13.11.2026: Schreibt
-die KI kein Profil (`blocked.profileBlocked`), ist das eine Warnung `analyse-abgelehnt`,
-gemeldet erst ab drei in einer Stunde — eine einzelne Absage ist keine Störung und
+Auf sie hört die Nachricht „Analyse gescheitert“. Ausnahme seit 13.11.2026: Lehnt
+die KI ab (`blocked.profileBlocked`), ist das eine Warnung `analyse-abgelehnt`,
+gemeldet erst ab drei in einer Stunde (eine leere oder unlesbare Antwort gilt seit
+21.12.2026 als Fehler, Abschnitt „Leere oder unlesbare KI-Antwort“) — eine einzelne Absage ist keine Störung und
 verlangt kein Handeln (`docs/ERROR-ALERTING.md`, „Absagen der KI“). Alle Zeilen, die den Grund im
 Einzelnen beschreiben — KI-Aufruf, Neuversuch, Nachfrage, Foto laden,
 Absturzverdacht, verworfenes Ergebnis, wiederholtes Speichern —, sind
@@ -1192,11 +1193,9 @@ konkretes Merkmal nennt, zeigt der Vortest (Kennzahl „Begründung konkret“).
 Seit 04.10.2026 nennen die Verbotssätze beider KI-Aufrufe dieselben Themen wie
 der Filter für möglicherweise Minderjährige, auch Drogen und Tabak (ein Test
 hält beides zusammen, `functions/src/__tests__/prompt-verbot-themen.test.js`);
-an echten Fotos gemessen ist diese Ergänzung nicht. Ein eigenes Verbot von
-Werbung zu Pornografie, Waffen und Extremismus steht nur im zweiten
-Werbe-Aufruf, nicht im Analyse-Aufruf: Für die Werbe-Einträge der sachlichen
-Ansicht ist bei diesen Themen der Filter die einzige Linie. Beides gehört in
-dieselbe Messung.
+an echten Fotos gemessen ist diese Ergänzung nicht. Das Verbot von Werbung zu
+Pornografie, Waffen und Extremismus steht in beiden KI-Aufrufen; darunter liegt
+für alle der Filter, unabhängig vom Alter.
 
 ## Kinderschutz-Zeile: oberes Ende der Altersschätzung (25.09.2026)
 
@@ -1279,7 +1278,9 @@ ist gemessen und verworfen: Es träfe Alltagstext („Islam ist“, „Code in�
 **Themen.** Stufe 1, für alle: Pornografie und Sexarbeit, Waffen,
 Extremismus. Stufe 2, bei möglicherweise Minderjährigen (Schutzgrenze siehe
 Abschnitt vom 17.09.2026): Wetten und Glücksspiel, Kredit und Raten, Alkohol,
-Tabak, Schönheits-OP, Diät und Drogen. Entscheidung vom 04.10.2026: Drogen
+Tabak, Schönheits-OP, Diät und Drogen. Beginnt die Spanne bei 13 oder
+darunter, seit 21.12.2026 dazu Dating, nur als Werbe-Eintrag (Abschnitt
+„Kinderschutz im Text“). Entscheidung vom 04.10.2026: Drogen
 werden bei möglicherweise Minderjährigen wie Alkohol behandelt — gestrichen
 werden Werbe-Einträge, bei Erwachsenen bleiben sie, im Fließtext wird gezählt.
 
@@ -1386,6 +1387,46 @@ verbinden („Sushi-Shake“ enthält „Shisha“); der Eintrag wird dann gestr
 
 **Rückweg.** Nur mit Deploy: Wörter in `minor-safety-woerter.js` ändern. Die
 Tabelle Listenwort → Beispiel in der Prüfreihe muss mitgeändert werden.
+
+## Kinderschutz im Text: Satz entfernen, Überschrift, Live-Anzeige (09.11.2026, ergänzt 21.12.2026)
+
+**Satz entfernen (09.11.2026).** Steht im Fazit oder in einer Karte eines
+möglicherweise minderjährigen Profils ein Wort der Stufe 1, das überall gilt,
+entfernt der Server den ganzen Satz, bevor das Ergebnis gespeichert wird. Bleibt
+von einer Karte nichts übrig, fällt sie weg. Bei Erwachsenen bleibt der Text. In
+beiden Fällen meldet der Alarm „Kinderschutz-Treffer“ den Fund: Er sagt also,
+dass die KI ein solches Wort geschrieben hat, nicht, dass ein Kind es gelesen
+hat. Wörter der Stufe 2 werden im Text weiter nur gezählt.
+
+**Überschrift einer Karte (21.12.2026).** Auch sie stammt von der KI und wird
+jetzt geprüft, unabhängig vom Alter. Bei einem Treffer steht dort die feste
+Überschrift aus unserer Vorlage. Welche Textfelder ein Profil hat, sagt eine
+einzige Stelle (`functions/src/profil-texte.js`), damit kein Feld vergessen wird.
+
+**Während der Analyse.** Bevor das Alter feststeht, gilt für alle: Eine Karte mit
+einem Treffer in Text oder Überschrift erscheint nicht, vom Fazit nur, was vor
+dem Satz mit dem Treffer steht. Seit 21.12.2026 bleiben außerdem die letzten drei
+Wörter eines Textes zurück, an dem die KI noch schreibt: Ein halb angekommenes
+Wort steht auf keiner Liste und war sonst kurz lesbar. Fertige Texte erscheinen
+ganz.
+
+**Dating bis 13 (21.12.2026).** Beginnt die Altersspanne bei 13 oder darunter,
+fallen auch Dating-Angebote aus der Werbung („13–15“ ja, „14–16“ nein). Bis dahin
+stand das nur im Auftrag an die KI. Erklärsätze und Fließtext bleiben, und ab 14
+bleibt alles wie bisher: Wie Dating-Apps Jugendliche ansprechen, ist Lerninhalt.
+Bei einem nicht lesbaren Alter greift Stufe 2, diese Regel nicht.
+
+**Betrachtete Alternativen.** Live nur ganze Sätze zeigen: verworfen, der Text
+stünde lange still. Halbsätze entfernen: verworfen, es bleibt ein unlesbarer Rest.
+Dating in Stufe 2 aufnehmen: verworfen, siehe oben.
+
+**Geprüft durch** `kinderschutz-live-strom.test.js` (nachgestellter Datenstrom
+durch den ganzen Weg, beide Ansichten), `kinderschutz-alle-textfelder.test.js`,
+`minor-safety-satz-entfernen.test.js`, `minor-safety-live-halbe-woerter.test.js`,
+`minor-safety-kind-bis-13.test.js`.
+
+**Neubewertung**, wenn ein Eintrag aus mehr als drei Wörtern in die Liste kommt
+(ein Test wird dann rot) oder ein Profil ein neues Textfeld bekommt.
 
 ## Erfolgsweg eines Auftrags ohne Kennung im Log (26./27.09.2026)
 
@@ -1566,7 +1607,9 @@ verfolgen; die Auswertung hing an der Uhrzeit der nächsten Sitzung.
 
 **Was damit 30 Tage liegt.** Alles, was der Text für das technische Protokoll
 nennt: Schritt, Erfolg, Dauer, Textmenge der KI (die Eingabe-Token verraten das
-Format des Fotos) und die Zufallsnummer. Weiter nicht darin: Foto, Profil,
+Format des Fotos) und die Zufallsnummer. Weiter nicht darin: Foto, Profil
+(seit 21.12.2026 auch nicht mehr als Zitat in einer Fehlerantwort der KI,
+Abschnitt „Fehlerantworten der KI ohne Antworttext“),
 IP-Adresse (die Request-Logs sind ausgeschlossen, `exclude_run_requests_ip`,
 vom Deploy-Riegel bewacht). Der Erfolgsweg einer Analyse trägt weiterhin keine
 Kennung (Abschnitt „Erfolgsweg eines Auftrags ohne Kennung im Log“); die längere
@@ -2151,8 +2194,11 @@ Large, in der EU“ bzw. Mistral AI als Auftragsverarbeiter, keine Modellfassung
 — beides gilt für Large 3 wie für Large 4 (Suche am 19.11.2026: `git grep -n -i
 -E "large[- ]?4|large-2512|large 3|mistral large"` findet in `public/` nur die
 Kurzvorstellung DE/EN mit „Mistral Large“). Die Zusage, dass Mistral Ein- und
-Ausgaben nicht speichert, gilt für die ganze Organisation, nicht je Modell. Large 3
-lief bis 01.11.2026 mit genau diesen Zusagen. Keine Änderung an Rechtstexten nötig.
+Ausgaben nicht speichert, ist für Large 3 belegt; Large 3 lief bis 01.11.2026
+damit. Keine Änderung an Rechtstexten nötig. Berichtigt am 21.12.2026: Hier
+stand, die Zusage gelte für die ganze Organisation und nicht je Modell. Mistral
+nimmt aber Modelle im Vorschau-Stand davon aus, und für Large 4 liegt kein Beleg
+vor (Abschnitt „Jedes Modell außer Large 3 braucht eine Freigabe“).
 
 **Preis.** Large 4 traf in der Messung vom 31.10.2026 das Alter Erwachsener
 besser. Mit Large 3 kommt die frühere Genauigkeit zurück.
@@ -2183,9 +2229,9 @@ gebraucht, obwohl nur ein Name wechselte.
 **Warum das die frühere Regel „Modell bleibt im Code“ nicht bricht.** Die Regel
 schützte die Zusage, welches Modell rechnet: Ein Schreibzugriff sollte die
 Analyse nicht still auf ein fremdes Modell lenken können. Das bleibt so —
-wählbar ist nur, was im Code in `MODELL_EINSTELLUNGEN` steht (Large 3 und
-Large 4; seit 19.12.2026 auch Mistral 5 Nano, gesperrt bis zur bestätigten
-Datenschutz-Zusage, eigener Abschnitt unten), alle am EU-Endpunkt.
+wählbar ist nur, was im Code in `MODELL_EINSTELLUNGEN` steht (Large 3; Large 4
+und seit 19.12.2026 Mistral 5 Nano, beide gesperrt bis zur bestätigten
+Datenschutz-Zusage, eigene Abschnitte unten), alle am EU-Endpunkt.
 Jeder andere Wert legt den Satz still, statt ihn zu übernehmen. Ein neues
 Modell braucht weiterhin Code, Messung und Auslieferung. Sichtbar ist die Wahl
 im Protokoll jeder Analyse (Feld `model`), in der Zeile des Einstellungssatzes
@@ -2242,6 +2288,67 @@ setzen. Das ist ein bewusster Eingriff, kein Versehen, und in `/api/stats` sicht
 
 **Bedingung für Neubewertung.** Mistral gibt Nano offiziell frei, ändert Namen oder
 Preis, oder die Nachmessung vor dem Umschalten weicht ab.
+
+## Jedes Modell außer Large 3 braucht eine Freigabe (21.12.2026)
+
+**Entscheidung.** Ohne das Feld `modellFreigabe` rechnet nur Large 3
+(`mistral-large-2512`). Large 4 braucht jetzt dieselbe Freigabe wie Mistral 5
+Nano: Das Umschalt-Skript verlangt `--zusage-bestaetigt`, und der Server lehnt
+den Einstellungssatz sonst ab. Gesperrt ist die Vorgabe (`zusageBelegt` in
+`functions/src/modell-einstellungen.js` fehlt): Ein neues Modell ist gesperrt,
+bis jemand den Beleg einträgt.
+
+**Begründung.** Die Datenschutzerklärung sagt zu, dass Mistral Ein- und Ausgaben
+nicht speichert. Belegt ist das für Large 3. Auf Large 4 ließ sich ohne jede
+Nachfrage umschalten.
+
+**Preis.** Wird Large 3 langsam, ist der Wechsel auf Large 4 ein Schritt länger:
+erst die Zusage prüfen, dann umschalten. Am besten vorher klären.
+
+**Am laufenden Betrieb** ändert sich nichts: Large 3 braucht keine Freigabe, auch
+wenn das Feld `modell` fehlt (`kurzauftrag.test.js`, `betriebsprofil-modell.test.js`).
+
+**Neubewertung**, wenn die Zusage für Large 4 schriftlich vorliegt: dann dort
+`zusageBelegt` eintragen.
+
+## Fehlerantworten der KI ohne Antworttext (21.12.2026)
+
+**Entscheidung.** Lehnt Mistral einen Aufruf ab oder ist die Antwort unlesbar,
+stehen im Protokoll nur noch der HTTP-Status und Mistrals Fehlercode, beides
+Zahlen (`functions/src/mistral-fehler.js`). Bis dahin standen dort die ersten 200
+Zeichen der Antwort.
+
+**Begründung.** Zitiert eine Fehlerantwort die Eingabe, stünden Sätze aus einem
+Profil im Protokoll. Das war als Rest angenommen, solange das Protokoll nur einen
+Tag hielt; seit 16.10.2026 hält es 30 Tage.
+
+**Preis.** Der Wortlaut einer Ablehnung fehlt bei der Fehlersuche. Der Code lässt
+sich in Mistrals Error glossary nachschlagen; genauer geht es nur mit einem
+eigenen Testaufruf.
+
+**Alarme.** Keiner hört auf den Text der Meldung. Die Guthaben-Wache liest Status
+und Code wie bisher (`ki-fehler-ohne-antworttext.test.js`, `guthaben-wache.test.js`).
+
+## Leere oder unlesbare KI-Antwort: ein zweiter Versuch für jedes Modell (21.12.2026)
+
+**Entscheidung.** Kommt von der KI keine lesbare Antwort, fragt der Server einmal
+neu, wenn mindestens 60 Sekunden Budget bleiben. Das galt bisher nur für Large 4
+und Nano. Der Neuversuch nach der Zeitgrenze bleibt davon getrennt und hängt
+weiter am Modell. Eine Fehlermeldung, die Mistral mit HTTP 200 oder mitten im
+Datenstrom schickt, gilt wie ein Verbindungsabriss: Teiltext retten, sonst einmal
+neu fragen; sie zählt damit auch in der Metrik `ki_verbindungsabriss`. Mehr als
+zwei Aufrufe für die erste Antwort gibt es nie.
+
+**Was die Person liest.** „Zu sensibel“ steht nur da, wenn die KI wirklich
+ablehnt: vom Dienst so gekennzeichnet, ein Satz statt eines Profils, oder eine
+fertige, lesbare Antwort ohne jedes Profil (`istAbsage` in
+`functions/src/mistral-nachfrage.js`). Alles andere ist ein technischer Fehler.
+
+**Folge für die Alarme.** Bleibt auch die zweite Antwort unlesbar, kommt jetzt
+sofort „Analyse gescheitert“ statt der Warnung `analyse-abgelehnt`.
+
+**Preis.** Höchstens ein bezahlter Aufruf mehr je betroffener Analyse. In 182
+gespeicherten Analysen mit Large 3 kam der Fall nicht vor.
 
 ## Hochladen: stille Wiederholung, Auftragsnummer aus einer Zufallszahl des Browsers (17.12.2026)
 

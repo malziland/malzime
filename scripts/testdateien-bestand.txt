@@ -118,6 +118,7 @@ functions/src/__tests__/jobs-fristen-groesse.test.js
 functions/src/__tests__/jobs-livetext.test.js
 functions/src/__tests__/jobs-rc-ticket.test.js
 functions/src/__tests__/jobs.test.js
+functions/src/__tests__/json-repair-abbruch.test.js
 functions/src/__tests__/json-repair.test.js
 functions/src/__tests__/kapazitaets-wache-blind.test.js
 functions/src/__tests__/kapazitaets-wache-emulator-riegel.test.js
@@ -127,8 +128,12 @@ functions/src/__tests__/kein-zwischenspeicher.test.js
 functions/src/__tests__/keine-ip-im-protokoll.test.js
 functions/src/__tests__/keine-personennamen-regel.test.js
 functions/src/__tests__/kennzahlen-im-auftrag.test.js
+functions/src/__tests__/ki-fehler-ohne-antworttext.test.js
 functions/src/__tests__/ki-kennzeichnung-ignorieren.test.js
+functions/src/__tests__/ki-strecke-wege.test.js
 functions/src/__tests__/ki-zeile-ohne-tokens.test.js
+functions/src/__tests__/kinderschutz-alle-textfelder.test.js
+functions/src/__tests__/kinderschutz-live-strom.test.js
 functions/src/__tests__/kostenbremse-netz.test.js
 functions/src/__tests__/kurzauftrag.test.js
 functions/src/__tests__/laufzeit-wache-messtage.test.js
@@ -145,6 +150,8 @@ functions/src/__tests__/meldungen-gemeinsame-annahme.test.js
 functions/src/__tests__/meldungs-schluessel.test.js
 functions/src/__tests__/middleware.test.js
 functions/src/__tests__/minor-safety-diagnose.test.js
+functions/src/__tests__/minor-safety-kind-bis-13.test.js
+functions/src/__tests__/minor-safety-live-halbe-woerter.test.js
 functions/src/__tests__/minor-safety-satz-entfernen.test.js
 functions/src/__tests__/minor-safety-woerter.test.js
 functions/src/__tests__/minor-safety.test.js
@@ -153,11 +160,13 @@ functions/src/__tests__/mistral-503-wiederholung.test.js
 functions/src/__tests__/mistral-ads-split.test.js
 functions/src/__tests__/mistral-antwort.test.js
 functions/src/__tests__/mistral-http.test.js
+functions/src/__tests__/mistral-leere-antwort.test.js
 functions/src/__tests__/mistral-livekarten.test.js
 functions/src/__tests__/mistral-livetext.test.js
 functions/src/__tests__/mistral-mock.test.js
 functions/src/__tests__/mistral-modell-aus-satz.test.js
 functions/src/__tests__/mistral-nachfrage-einmischen.test.js
+functions/src/__tests__/mistral-nachfrage-sprache.test.js
 functions/src/__tests__/mistral-rettung.test.js
 functions/src/__tests__/mistral-rumpf-zeitgrenze.test.js
 functions/src/__tests__/mistral-verbindungsabbruch.test.js

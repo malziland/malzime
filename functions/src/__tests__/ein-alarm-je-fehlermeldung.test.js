@@ -195,6 +195,7 @@ function fehlerzeilen() {
 
 const bausteine = {
   kaputt: antwort("das ist kein json {{{"),
+  absage: antwort("Es tut mir leid, dabei kann ich nicht helfen."),
   abriss,
   http400: () => ({ ok: false, status: 400, text: async () => '{"message":"bad"}' }),
   leer: antwort(JSON.stringify({ subject: "HUMAN" })),
@@ -210,7 +211,7 @@ const bausteine = {
 describe("Die KI schreibt kein Profil: keine Fehlerzeile, genau eine Warnung", () => {
   test.each([
     ["Absage ohne Karten, auch auf die Nachfrage (13.11.2026)", ["leer", "leer"]],
-    ["unlesbare KI-Antwort (Befund T-05)", ["kaputt"]],
+    ["Absage als Satz, auch im zweiten Versuch (P3-K05)", ["absage"]],
     ["Antwort ohne Profil, die Nachfrage scheitert", ["leer", "abriss"]],
   ])("%s", async (_fall, folge) => {
     mistralAntwortet(...folge.map((n) => bausteine[n]));
@@ -230,6 +231,8 @@ describe("Fehlermeldung beim Kind: genau eine Fehlerzeile, und es ist die des Al
   test.each([
     ["Verbindung reisst zweimal ab", ["abriss", "abriss"], "blocked.apiError"],
     ["Mistral meldet einen Fehler (400)", ["http400"], "blocked.apiError"],
+    /* Bis 21.12.2026 galt sie als Absage ("zu sensibel"), P3-K05. */
+    ["unlesbare KI-Antwort, auch im zweiten Versuch (Befund T-05)", ["kaputt"], "blocked.apiError"],
   ])("%s", async (_fall, folge, grund) => {
     mistralAntwortet(...folge.map((n) => bausteine[n]));
     await lauf();

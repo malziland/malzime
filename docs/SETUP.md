@@ -295,4 +295,4 @@ Sprache per URL-Parameter testen: `https://malzi.me/?lang=XX`
 
 - IP-basierte Rate Limits sind in-memory (pro Cloud Functions Instanz). Das globale Stundenlimit verwendet Firestore und ist instanzuebergreifend
 - Logs enthalten nur Request-ID, Status und Modell-Info — keine Bilddaten
-- Liefert Mistral kein auswertbares Profil, bekommt der User eine blockierte Antwort (`blocked.profileBlocked`). Fehlen in einer sonst lesbaren Antwort einzelne Karten, fragt der Code einmal mit demselben Prompt nach; einen zweiten Prompt oder ein zweites Modell gibt es nicht
+- Lehnt Mistral die Auswertung ab, bekommt der User eine blockierte Antwort (`blocked.profileBlocked`). Ist die Antwort leer oder unlesbar, fragt der Code einmal neu; bleibt sie es, heißt es `blocked.apiError`. Fehlen in einer sonst lesbaren Antwort einzelne Karten, fragt der Code einmal mit demselben Prompt nach; einen zweiten Prompt oder ein zweites Modell gibt es nicht

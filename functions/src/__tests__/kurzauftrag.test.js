@@ -9,7 +9,7 @@ const crypto = require("crypto");
 const { kurzauftragFuer, WERBE_SCHEMA, _anwenden } = require("../kurzauftrag");
 const { loadPrompts, loadMuster, loadKurzauftrag, manifest } = require("../i18n");
 const { alsZahl, alsWort, STUFEN } = require("../sicherheit");
-const { modellHindernis, modellEinstellungen, ERLAUBTE_MODELLE } = require("../config");
+const { modellHindernis, modellEinstellungen, ERLAUBTE_MODELLE, MISTRAL_MODEL } = require("../config");
 const { parseSafely } = require("../json-repair");
 
 const NANO = "mistral-5-nano";
@@ -142,9 +142,18 @@ describe("Sperre: Nano rechnet erst nach bestaetigter Datenschutz-Zusage", () =>
     (modell) => expect(modellHindernis(modell, modell)).toMatch(/nicht erlaubt/)
   );
 
-  test("Large 3 und Large 4 brauchen keine Freigabe", () => {
+  /* Bis 21.12.2026 brauchte auch Large 4 keine (P4-K01): Umschalten haette Fotos
+     an ein Modell geschickt, fuer das die Zusage nicht belegt ist. */
+  test("nur Large 3 rechnet ohne Freigabe, jedes andere Modell braucht seine eigene", () => {
     expect(modellHindernis("mistral-large-2512")).toBeNull();
-    expect(modellHindernis("mistral-large-4")).toBeNull();
-    expect(ERLAUBTE_MODELLE.filter((m) => modellHindernis(m))).toEqual([NANO]);
+    expect(modellHindernis("mistral-large-2512", "mistral-large-4")).toBeNull();
+    expect(modellHindernis(MISTRAL_MODEL)).toBeNull();
+    const andere = ERLAUBTE_MODELLE.filter((m) => m !== "mistral-large-2512");
+    expect(andere).toEqual(["mistral-large-4", NANO]);
+    for (const modell of andere) {
+      expect(modellHindernis(modell)).toMatch(/nicht freigegeben/);
+      expect(modellHindernis(modell, "mistral-large-2512")).toMatch(/nicht freigegeben/);
+      expect(modellHindernis(modell, modell)).toBeNull();
+    }
   });
 });

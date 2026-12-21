@@ -28,8 +28,9 @@
      ohneTemperatur       das Modell lehnt `temperature` ab
      kurzauftrag          eigener Auftrag mit festem Antwortschema
                           (kurzauftrag.js)
-     freigabeNoetig       erst nach bestaetigter Datenschutz-Zusage waehlbar
-                          (modellHindernis unten)
+     zusageBelegt         fuer dieses Modell ist belegt, dass Mistral nichts
+                          speichert; jedes andere rechnet erst nach bestaetigter
+                          Zusage (modellHindernis unten)
    Der Einstellungssatz in Firestore haelt Werte, die fuer JEDES Modell hier
    passen; das prueft betriebsprofil-kopplung.test.js am produktiven Satz.
    Beim Lesen aus Firestore prueft betriebsprofil-kopplung.js den Satz gegen
@@ -41,6 +42,7 @@ const MODELL_EINSTELLUNGEN = {
   /* 300 s und 5000 Token: die Werte, mit denen Large 3 bis 01.11.2026 lief
      (rund 2.800 Ausgabe-Token je Analyse, gemessen 19.11.2026). */
   "mistral-large-2512": {
+    zusageBelegt: true,
     aufrufZusatz: {},
     werbeMaxTokens: 600,
     werbeZeitgrenzeMs: 30_000,
@@ -52,7 +54,9 @@ const MODELL_EINSTELLUNGEN = {
     /* Anlauf bis 01.11.2026, abgenommen im Live-Test 11.08.2026. */
     tippAnlaufMs: 25_000,
   },
-  /* Lasttest 31.10.2026, 30 zugleich: Fertige Analysen brauchten bis 170 s, zwei
+  /* Braucht seit 21.12.2026 dieselbe Freigabe wie Nano (P4-K01): Ob die Zusage
+     fuer Large 4 gilt, ist nicht belegt.
+     Lasttest 31.10.2026, 30 zugleich: Fertige Analysen brauchten bis 170 s, zwei
      hingen bis zur Zeitgrenze von 280 s, dieselben Fotos liefen sonst durch.
      Darum 200 s und ein zweiter Versuch statt langem Warten. Die Werbung lief
      unter Last in ihre 30 s; 45 s kosten nur, wenn Mistral haengt. */
@@ -71,7 +75,7 @@ const MODELL_EINSTELLUNGEN = {
   /* MISTRAL 5 NANO — VORBEREITET, NICHT IN BETRIEB (19.12.2026). Vorgesehener
      Nachfolger von Large 3 (Abschaltung 30.04.2027). Solange Mistral es als
      Vorschau fuehrt, gilt dafuer die Zusage nicht, dass nichts gespeichert
-     wird; deshalb freigabeNoetig. Messung 19.12.2026 (14 Fotos, je drei
+     wird; deshalb ohne zusageBelegt. Messung 19.12.2026 (14 Fotos, je drei
      Laeufe): Median 44 s, laengste 65 s, 42 von 42 vollstaendig, hoechstens
      13.800 Antwort-Token (Nachdenken zaehlt mit). Jede Temperatur ausser 1
      lehnt Mistral ab (HTTP 400). */
@@ -79,7 +83,6 @@ const MODELL_EINSTELLUNGEN = {
     aufrufZusatz: { reasoning_effort: "low" },
     ohneTemperatur: true,
     kurzauftrag: true,
-    freigabeNoetig: true,
     ausgabeToken: 24_000,
     werbeMaxTokens: 8000,
     werbeZeitgrenzeMs: 45_000,
@@ -106,12 +109,13 @@ const wirksameZeitgrenzeMs = (satzMs, m) => Math.min(satzMs, modellEinstellungen
    Feld `modellFreigabe` neben `modell` in config/betriebsprofil: der volle Name
    des Modells, fuer das die Datenschutz-Zusage bestaetigt ist. Es wird mit dem
    Umschalten geschrieben (scripts/modell-umschalten.js --zusage-bestaetigt) und
-   gilt nur fuer genau diesen Namen. */
+   gilt nur fuer genau diesen Namen. Gesperrt ist die Vorgabe: Ein neues Modell
+   braucht die Freigabe, bis jemand den Beleg eintraegt (P4-K01). */
 function modellHindernis(modell, freigabe) {
   if (typeof modell !== "string" || !ERLAUBTE_MODELLE.includes(familie(modell))) {
     return `Modell ${JSON.stringify(modell)} ist nicht erlaubt (erlaubt: ${ERLAUBTE_MODELLE.join(", ")})`;
   }
-  if (modellEinstellungen(modell).freigabeNoetig && freigabe !== modell) {
+  if (!modellEinstellungen(modell).zusageBelegt && freigabe !== modell) {
     return `Modell ${JSON.stringify(modell)} ist nicht freigegeben (Feld modellFreigabe fehlt oder nennt ein anderes; docs/RUNBOOK.md, Abschnitt 3c)`;
   }
   return null;

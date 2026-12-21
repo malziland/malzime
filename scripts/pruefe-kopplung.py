@@ -75,8 +75,8 @@ ZEILEN_GRENZEN = {
     # beiden Dateien 650 Zeilen Luft, und die Grenze saehe nichts mehr.
     # ANGEHOBEN 01.11.2026 fuer den Wechsel auf Large 4: der eigene Werbe-Auftrag fuer Kinder ist
     # eine Vorlage neben den anderen, keine Logik.
-    "functions/src/locales/de/prompts.js": 540,
-    "functions/src/locales/en/prompts.js": 500,
+    "functions/src/locales/de/prompts.js": 545,  # 21.12.2026 von 540/500: Hinweis der Nachfrage
+    "functions/src/locales/en/prompts.js": 505,  # steht je Sprache hier statt in mistral.js (P3-K06)
     # Die Vorlagen selbst: reine Daten, drei Stueck je Sprache. Eine weitere
     # Vorlage aendert, was die KI schreibt, und braucht eine Messung
     # (Regeln im Kopf von de/muster.js) — die Grenze schlaegt dann an, und

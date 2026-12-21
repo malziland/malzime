@@ -421,6 +421,12 @@ Find other, more specific brands that fit this particular photo better.
 
 ONLY EXCEPTION: If one of these brands is actually visible in the photo (logo, print, device), use it anyway — visible evidence beats the block.`;
 
+/* Second request when cards are missing; see the German file (P3-K06). */
+module.exports.nachfrageHinweis = ({ standard, beast }) =>
+  `\n\nNOTE: In your last attempt you left out the following cards — please provide ALL 13 cards in BOTH modes (standard + beast).` +
+  (standard.length > 0 ? `\nMissing in standard: ${standard.join(", ")}.` : "") +
+  (beast.length > 0 ? `\nMissing in beast: ${beast.join(", ")}.` : "");
+
 /* v2.8: Second, small call for the beast ads only. See the German file for
    the reasoning and the measured numbers. Contains the full safety rules —
    they must NOT get lost when moving to a new prompt. */

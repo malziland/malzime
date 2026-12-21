@@ -36,6 +36,13 @@ function detectHardcodedGerman(code) {
     issues.push("German phrases outside comments");
   }
 
+  /* Saetze ohne Umlaut (P3-K06): "HINWEIS: Im letzten Versuch hast du …" ging
+     bis 21.12.2026 aus mistral.js auf Deutsch an die KI, auch bei einer
+     englischen Analyse. */
+  if (/\bhast du\b/i.test(stripped)) {
+    issues.push("German address outside comments");
+  }
+
   return issues;
 }
 

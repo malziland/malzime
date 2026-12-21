@@ -298,10 +298,8 @@ async function runSingleLargeCall(imageBuffer, mimeType, remainingBudget, lang, 
   /* Retry bei Unvollständigkeit — analog zu runProfile. Nur ein Retry. */
   const stillIncomplete = missing.standard.length > 0 || missing.beast.length > 0;
   if (stillIncomplete && parsed) {
-    const hint =
-      `\n\nHINWEIS: Im letzten Versuch hast du folgende Karten ausgelassen — bitte liefere ALLE 13 Karten in BEIDEN modes (standard + beast).` +
-      (missing.standard.length > 0 ? `\nStandard fehlt: ${missing.standard.join(", ")}.` : "") +
-      (missing.beast.length > 0 ? `\nBeast fehlt: ${missing.beast.join(", ")}.` : "");
+    /* Der Satz steht in der Sprache der Analyse (P3-K06). */
+    const hint = prompts.nachfrageHinweis(missing);
     console.log(
       JSON.stringify({
         step: "mistral-single-large-details",

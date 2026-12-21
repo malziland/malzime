@@ -48,7 +48,7 @@ const {
   escapeXml,
   ohneWerbeAbsagen,
 } = require("./mistral-antwort");
-const { fehlendeKarten, ergaenze } = require("./mistral-nachfrage");
+const { fehlendeKarten, ergaenze, istAbsage } = require("./mistral-nachfrage");
 const {
   hatAltersPlatzhalter,
   istAlterUnlesbar,
@@ -272,24 +272,20 @@ async function runSingleLargeCall(imageBuffer, mimeType, remainingBudget, lang, 
      vonVornBeginnen). Weil er streamt, kann auch sein Teiltext gerettet werden. */
   const liveNeu = onLiveText && ((texte) => onLiveText({ ...texte, versuch: 2 }));
   let zweiterVersuchLief = false;
+  const zweiterVersuch = () => {
+    try {
+      if (liveNeu) liveNeu({ standard: "", beast: null });
+    } catch (_) {
+      /* still: Der Live-Text ist Komfort, nie Pflicht. */
+    }
+    zweiterVersuchLief = true;
+    return callSingleLarge(messages, remainingBudget, "neuversuch", aufruf, liveNeu || undefined, dauer);
+  };
   let parsed = await mitEinemNeuversuchBeiAbbruch(
     () => callSingleLarge(messages, remainingBudget, "first", aufruf, onLiveText, dauer),
-    () => {
-      try {
-        if (liveNeu) liveNeu({ standard: "", beast: null });
-      } catch (_) {
-        /* still: Der Live-Text ist Komfort, nie Pflicht. */
-      }
-      zweiterVersuchLief = true;
-      return callSingleLarge(messages, remainingBudget, "neuversuch", aufruf, liveNeu || undefined, dauer);
-    }
+    zweiterVersuch
   );
-  if (
-    !zweiterVersuchLief &&
-    neuversuchNachLeererAntwort(parsed, modellEinstellungen(modellDer(dauer)), remainingBudget)
-  ) {
-    parsed = await callSingleLarge(messages, remainingBudget, "neuversuch", aufruf, undefined, dauer);
-  }
+  if (!zweiterVersuchLief && neuversuchNachLeererAntwort(parsed, remainingBudget)) parsed = await zweiterVersuch();
   const missing = fehlendeKarten(parsed);
 
   /* Retry bei Unvollständigkeit — analog zu runProfile. Nur ein Retry. */
@@ -339,7 +335,8 @@ async function runSingleLargeCall(imageBuffer, mimeType, remainingBudget, lang, 
 
   if (dauer.gemessen) loggeKiDauer(dauer);
 
-  if (!parsed) return { normal: null, boost: null, subject: "", visibleText: "" };
+  const absage = dauer.absage === true;
+  if (!parsed) return { normal: null, boost: null, subject: "", visibleText: "", absage };
 
   /* Hard-Facts server-seitig in beide Modi überschreiben. Mistral kann die
      Vorgabe ignorieren; hier garantieren wir Konsistenz. */
@@ -474,6 +471,8 @@ async function runSingleLargeCall(imageBuffer, mimeType, remainingBudget, lang, 
   return {
     normal: buildProfile("standard"),
     boost: buildProfile("beast"),
+    /* Nur von Belang, wenn beide Profile fehlen (job-pipelines.js). */
+    absage,
     subject,
     visibleText,
     /* Der verbindliche Altersanker aus hard_facts, getrennt von der Karte.
@@ -690,6 +689,7 @@ async function callSingleLarge(messages, remainingBudget, attemptLabel, aufruf, 
       dauer.wiederholungen += result.wiederholungen || 0;
       dauer.gemessen = true;
       textmengeZaehlen(dauer, result);
+      if (istAbsage(parsed, result)) dauer.absage = true;
     }
     console.log(
       JSON.stringify({

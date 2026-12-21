@@ -520,7 +520,7 @@ describe("runSingleLargeCall", () => {
     }));
 
     const result = await runSingleLargeCall(Buffer.from("fake"), "image/jpeg", () => 60000, "de");
-    expect(result).toEqual({ normal: null, boost: null, subject: "", visibleText: "" });
+    expect(result).toEqual({ normal: null, boost: null, subject: "", visibleText: "", absage: false });
   });
 
   test("propagates rate_limit code so caller can mark blocked.overloaded", async () => {

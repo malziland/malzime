@@ -2,7 +2,7 @@
 
 /**
  * mistral-nachfrage.js — fehlende Teile einer Antwort: erkennen, beim zweiten
- * Mal danach fragen, nachtragen. Reine Funktionen; den Aufruf macht mistral.js.
+ * Mal danach fragen, nachtragen; dazu, ob die KI abgelehnt hat. Reine Funktionen; den Aufruf macht mistral.js.
  *
  * EINE REGEL fuer "fehlt" (P3-K03, 21.12.2026): findMissingCards. Bis dahin
  * fragte der Server wegen einer leeren Karte nach, uebernahm die gelieferte
@@ -67,4 +67,24 @@ function ergaenze(erste, zweite) {
   for (const feld of LISTEN) if (istLeer(erste[feld]) && !istLeer(zweite[feld])) erste[feld] = zweite[feld];
 }
 
-module.exports = { fehlendeKarten, ergaenze };
+const ABSAGE_WORTLAUT =
+  /tut mir leid|\bleider\b|entschuldigung|\b(?:kann|darf|werde|m(?:oe|\u00f6)chte)\b[^.!?]{0,80}\b(?:nicht|keine?n?)\b|\bsorry\b|unfortunately|\bi (?:can(?:not|['\u2019]?t)|won['\u2019]?t|will not)\b|\b(?:unable|not able) to\b/i;
+
+/**
+ * Hat die KI abgelehnt, oder ist die Antwort nur kaputt? Davon haengt ab, ob die
+ * Person "zu sensibel" liest (P3-K05). Eine Absage ist: vom Dienst so
+ * gekennzeichnet; ein Satz statt eines Profils; oder eine fertige, lesbare
+ * Antwort ohne jedes Profil (so am 13.11.2026). Leer, abgeschnitten oder
+ * unlesbar ist keine Absage.
+ */
+function istAbsage(parsed, { text = "", finishReason } = {}) {
+  if (finishReason === "content_filter" || finishReason === "refusal") return true;
+  if (finishReason === "length") return false;
+  if (!parsed) return !text.includes("{") && ABSAGE_WORTLAUT.test(text.slice(0, 400));
+  return MODI.every((modus) => {
+    const profil = parsed[modus];
+    return !profil || (!hatText(profil.profileText) && Object.keys(profil.categories || {}).length === 0);
+  });
+}
+
+module.exports = { fehlendeKarten, ergaenze, istAbsage };

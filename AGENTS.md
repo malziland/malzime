@@ -101,8 +101,9 @@ functions/src/       Firebase Cloud Functions 2nd Gen (Node 24, europe-west1) â€
   alters-lesbarkeit-woerter.js  Die Woerter, Kategorien und Abkuerzungen dazu (reine Daten)
   mistral.js         Mistral AI: runSingleLargeCall (Large macht Beschreibung + beide Profile in EINEM Call; je Analyse geht eine der Formvorlagen mit) + generateBeastAds (zweiter Aufruf ohne Bild)
   mistral-http.js    Netzschicht zu Mistral: Zugangsschluessel, Zeitgrenzen, Antwort als Strom, Ueberlastmeldung erkennen
+  mistral-fehler.js  Fehlerantworten von Mistral: Fehlermeldung in einer Antwort mit HTTP 200 oder mitten im Strom erkennen; in die Meldung kommen nur Status und Fehlercode
   mistral-antwort.js  Antwort der KI auseinandernehmen (reine Funktionen): Live-Text, fehlende Karten, Maskierung (escapeXml)
-  mistral-nachfrage.js  Fehlende Teile einer Antwort: erkennen und aus der Nachfrage nachtragen, was die erste Antwort nicht hat (Karten, Profiltext, Listen, Grundangaben)
+  mistral-nachfrage.js  Fehlende Teile einer Antwort: erkennen und aus der Nachfrage nachtragen, was die erste Antwort nicht hat (Karten, Profiltext, Listen, Grundangaben); dazu, ob die KI abgelehnt hat (istAbsage)
   kurzauftrag.js     Auftrag und festes Antwortschema fuer Modelle mit `kurzauftrag: true` (heute nur Mistral 5 Nano, vorbereitet, nicht in Betrieb): aus dem normalen Auftrag abgeleitet, jede Regel dort gilt damit auch hier
   sicherheit.js      Wie sicher sich die KI bei einer Karte ist: Wort (Nano) oder Zahl (Large), fuer die Anzeige immer Zahl
   auftrag-wechsel.js  Was am Analyse-Auftrag je Analyse wechselt: die Marken-Sperre hinter dem Bild und die Formvorlage am Ende (beide gewuerfelt, fuer Tests und Messungen vorgebbar)

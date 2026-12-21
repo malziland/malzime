@@ -163,8 +163,11 @@ describe("Wann gilt ein Profil als vorhanden", () => {
        Ausgaben, also ein echtes Testloch. Meine Begruendung hat den Befund
        wegerklaert, statt ihn zu pruefen. Die Zeile misst jetzt dasselbe wie
        `hasAnyProfile`, und der Fall unten deckt sie ab. */
-    const r = await laufMit({ normal: null, boost: null });
+    const r = await laufMit({ normal: null, boost: null, absage: true });
     expect(r.result.blockedReason).toBe("blocked.profileBlocked");
+    /* P3-K05: Ohne Absage der KI ist es ein Fehler, nicht "zu sensibel". */
+    const fehler = await laufMit({ normal: null, boost: null, absage: false });
+    expect(fehler.result.blockedReason).toBe("blocked.apiError");
   });
 
   test("bei halbem Ergebnis wird gar nicht blockiert", async () => {
@@ -211,10 +214,12 @@ describe("Profil ohne Karten", () => {
     }).catch((fehler) => ({ fehler }));
   }
 
-  test("wird als fehlendes Profil gemeldet, nicht als 'irgendein Fehler'", async () => {
+  /* Bis 21.12.2026 `blocked.profileBlocked` ("zu sensibel"). Hier hat die KI
+     aber geschrieben, nur unvollstaendig — keine Absage (P3-K05). */
+  test("wird als Fehler gemeldet, nicht als Absage", async () => {
     const r = await laufMit({ normal: { profileText: "Text ohne Karten" }, boost: null });
     expect(r.success).toBe(false);
-    expect(r.result.blockedReason).toBe("blocked.profileBlocked");
+    expect(r.result.blockedReason).toBe("blocked.apiError");
   });
 
   test("auch wenn beide Profile Text ohne Karten haben", async () => {
@@ -222,6 +227,6 @@ describe("Profil ohne Karten", () => {
       normal: { profileText: "a" },
       boost: { categories: {} },
     });
-    expect(r.result.blockedReason).toBe("blocked.profileBlocked");
+    expect(r.result.blockedReason).toBe("blocked.apiError");
   });
 });

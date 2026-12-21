@@ -187,22 +187,18 @@ describe("Werbe-Auftrag fuer Kinder bis 13", () => {
   });
 });
 
+/* Seit 21.12.2026 fuer jedes Modell (P3-K05); bis dahin nur Large 4 und Nano. */
 describe("neuversuchNachLeererAntwort — keine lesbare Antwort", () => {
   const { neuversuchNachLeererAntwort: pruefe } = require("../verbindungsfehler");
-  const { modellEinstellungen } = require("../config");
-  const large4 = modellEinstellungen("mistral-large-4");
 
-  test("Large 4 ohne Antwort, genug Budget: ja", () => {
-    expect(pruefe(null, large4, () => 60_000)).toBe(true);
+  test("keine Antwort, genug Budget: ja", () => {
+    expect(pruefe(null, () => 60_000)).toBe(true);
   });
   test("knapp zu wenig Budget: nein", () => {
-    expect(pruefe(null, large4, () => 59_999)).toBe(false);
+    expect(pruefe(null, () => 59_999)).toBe(false);
   });
   test("lesbare Antwort: nein", () => {
-    expect(pruefe({ standard: {} }, large4, () => 300_000)).toBe(false);
-  });
-  test("Large 3 bleibt wie bisher", () => {
-    expect(pruefe(null, modellEinstellungen("mistral-large-2512"), () => 300_000)).toBe(false);
+    expect(pruefe({ standard: {} }, () => 300_000)).toBe(false);
   });
 });
 

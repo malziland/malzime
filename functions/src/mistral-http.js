@@ -19,6 +19,7 @@
  */
 
 const { extrahiereLiveText } = require("./mistral-antwort");
+const { pruefeFehlermeldung, zeitFehler } = require("./mistral-fehler");
 const { liveOhneHarteWoerter, ohneAngefangeneWoerter } = require("./minor-safety");
 
 const { MISTRAL_ENDPOINT, MISTRAL_MODEL, modellEinstellungen } = require("./config");
@@ -106,6 +107,7 @@ async function leseStreamAntwort(res, onLiveText, httpStart, spur) {
       } catch (_) {
         continue; /* defensiv: eine unlesbare Zeile kippt nicht den Aufruf */
       }
+      pruefeFehlermeldung(chunk, volltext);
       const choice = chunk.choices?.[0];
       const delta = choice?.delta?.content;
       if (typeof delta === "string") {
@@ -187,9 +189,6 @@ async function callMistralRaw(options) {
   }, werte);
   return { ...result, waitMs };
 }
-
-/* Der Fehler, mit dem ein Aufruf an unserer eigenen Zeitgrenze endet. */
-const zeitFehler = (ms) => Object.assign(new Error(`Mistral request timeout after ${ms}ms`), { code: "timeout" });
 
 async function callMistralRawUnthrottled({
   model,
@@ -384,6 +383,7 @@ async function callMistralRawUnthrottled({
     } finally {
       clearTimeout(timeoutId);
     }
+    pruefeFehlermeldung(json);
     const choice = json.choices?.[0];
     let text = "";
     const msgContent = choice?.message?.content;

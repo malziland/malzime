@@ -264,11 +264,14 @@ async function runPipeline(job) {
   /* Konfigurationsfehler zuerst: Er sieht aus wie ein Serverfehler, ist aber
      einer, den NUR wir beheben koennen — und er dauert an, bis das jemand tut.
      Wer das nicht unterscheidet, schickt Nutzer in ein sinnloses "gleich
-     nochmal versuchen". */
+     nochmal versuchen". Und "zu sensibel" steht nur da, wenn die KI wirklich
+     abgelehnt hat (istAbsage, mistral-nachfrage.js); eine leere oder kaputte
+     Antwort ist ein Fehler (P3-K05). */
   if (configMissing) blockedReason = "blocked.configMissing";
   else if (quotaError) blockedReason = "blocked.overloaded";
   else if (pipelineError) blockedReason = "blocked.apiError";
-  else blockedReason = "blocked.profileBlocked";
+  else if (profiles.absage === true) blockedReason = "blocked.profileBlocked";
+  else blockedReason = "blocked.apiError";
 
   return {
     result: {

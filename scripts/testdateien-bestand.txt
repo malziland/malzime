@@ -149,6 +149,7 @@ functions/src/__tests__/mistral-503-wiederholung.test.js
 functions/src/__tests__/mistral-ads-split.test.js
 functions/src/__tests__/mistral-antwort.test.js
 functions/src/__tests__/mistral-http.test.js
+functions/src/__tests__/mistral-leere-antwort.test.js
 functions/src/__tests__/mistral-livekarten.test.js
 functions/src/__tests__/mistral-livetext.test.js
 functions/src/__tests__/mistral-mock.test.js

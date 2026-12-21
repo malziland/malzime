@@ -69,11 +69,11 @@ describe("am Quelltext", () => {
       aufrufe(zeilen, "belegtesFreigeben").map(({ nr }) => ({ name, nr }))
     );
     const jeDatei = stellen.reduce((zahl, { name }) => ({ ...zahl, [name]: (zahl[name] || 0) + 1 }), {});
-    /* Einlass: eine gemeinsame Rueckabwicklung. Verarbeiter: verlassener
+    /* Einlass: eine gemeinsame Rueckabwicklung (seit 21.12.2026 in einreichung.js). Verarbeiter: verlassener
        Auftrag. Aufraeumdienst: verlassen und ueberfaellig. Statusabfrage: ein
        vom Browser abgemeldeter Auftrag (PRIV-2026-10-03-57). */
     expect(jeDatei).toEqual({
-      "handle-enqueue.js": 1,
+      "einreichung.js": 1,
       "handle-job-status.js": 1,
       "handle-process-job.js": 1,
       "handle-reap.js": 2,

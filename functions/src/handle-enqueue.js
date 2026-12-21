@@ -28,14 +28,12 @@ const { resolveLanguage } = require("./i18n");
 const { checkAndIncrement, getMaintenanceStatus } = require("./counter");
 const { notifyLimitReached } = require("./notify");
 const { ALLOWED_ORIGINS } = require("./domains");
-const { createJob, failJob, platzBestaetigen, getJob, abandonJob, countQueuedJobs } = require("./jobs");
-const { meldeGescheiterteAnalyse } = require("./jobs");
-const { neuerBildPfad, storeImage } = require("./queue-storage");
-const { belegtesFreigeben } = require("./ruecknahme");
-const { enqueueJob } = require("./cloud-tasks");
+const { createJob, countQueuedJobs, meldeGescheiterteAnalyse } = require("./jobs");
+const { neuerBildPfad } = require("./queue-storage");
 const { zaehleAbweisung } = require("./statistik");
-const einreichung = require("./einreichung"); /* dasselbe Foto nur einmal */
-const { feldAus, festeNummerAus, wiederholungBeantwortet, zweiterVersuchVerloren } = einreichung;
+/* Dasselbe Foto nur einmal, und die zweite Haelfte des Einlasses. */
+const { feldAus, festeNummerAus, wiederholungBeantwortet, zweiterVersuchVerloren } = require("./einreichung");
+const { einlassAbschliessen, einlassZuruecknehmen, SCHLANGE_VOLL } = require("./einreichung");
 
 /**
  * Magic-Byte-Erkennung — prüft den echten Datei-Inhalt gegen den vom Client
@@ -62,29 +60,6 @@ function sanitizeExif(raw) {
     if (typeof raw.model === "string") safe.model = raw.model.slice(0, 100);
   }
   return safe;
-}
-
-/* DIE EINE RUECKABWICKLUNG des Einlasses (STRUCT-2026-10-03-36). Ab dem
-   gezogenen Stundenplatz kann ein Auftrag an drei Stellen noch scheitern
-   (Anlegen oder Speichern, Warteschlange nachtraeglich voll, Einreihen).
-   EINE Reihenfolge fuer alle:
-     1. den Auftrag beenden — mit `grund` als gescheitert (sein Uebergang
-        schreibt die eine Meldung "Analyse gescheitert"; ohne Auftrag oder
-        ohne gelungenen Uebergang meldet der Einlass selbst), ohne `grund` als
-        verlassen (zu spaet gekommen ist kein Fehler, keine Meldung)
-     2. Foto loeschen und Platz im Stundenfenster freigeben (ruecknahme.js)
-   `imagePath` nur mitgeben, wenn das Speichern begonnen hat. Ohne Auftrag
-   und ohne Grund (17.12.2026: ein zweiter Versuch desselben Fotos, der beim
-   Anlegen verloren hat) gibt es nichts zu beenden — nur den Platz frei. */
-async function einlassZuruecknehmen({ jobId, grund, stempel, imagePath }) {
-  if (grund) {
-    const gemeldet = jobId ? await failJob(jobId, grund).catch(() => false) : false;
-    if (!gemeldet) meldeGescheiterteAnalyse(grund);
-    if (!jobId) await zaehleAbweisung("anlegenGescheitert"); /* mit Auftrag: zaehlt der Aufraeumdienst */
-  } else if (jobId) {
-    await abandonJob(jobId, "einlass"); /* zaehlt als Abweisung, nicht als verworfen */
-  }
-  await belegtesFreigeben({ zaehlerStempel: stempel, imagePath });
 }
 
 /* JEDE ABWEISUNG ZAEHLT (16.10.2026, statistik.js), mit festem Grund und VOR
@@ -250,7 +225,20 @@ async function handleEnqueue(req, res, secrets) {
     }
 
     const festeNummer = festeNummerAus(jsonBody, fields); /* VOR Einlassgrenze und Stundenlimit */
-    if (await wiederholungBeantwortet(res, festeNummer, requestId)) return;
+    /* Fuehrt einen Auftrag zu Ende, den ein frueherer Versuch desselben Fotos
+       angelegt, aber nicht eingereiht hat (einreichung.js). Er ist schon gezaehlt. */
+    const weiterfuehren = async (job) =>
+      einlassAbschliessen(res, {
+        jobId: job.id,
+        resultToken: job.resultToken,
+        imagePath: job.imagePath,
+        stempel: job.zaehlerStempel,
+        einlassgrenze: await aktuelleEinlassgrenze().catch(() => null),
+        file,
+        requestId,
+        traceId,
+      });
+    if (await wiederholungBeantwortet(res, festeNummer, requestId, weiterfuehren)) return;
 
     /* ── Einlassgrenze, erster Blick ──
        Nur die Grenze holen. Die eigentliche Entscheidung faellt weiter unten,
@@ -301,11 +289,7 @@ async function handleEnqueue(req, res, secrets) {
         console.log(
           JSON.stringify({ requestId, warning: "queue-too-deep", wartende: schonWartend, grenze: einlassgrenze })
         );
-        await abweisen(res, "schlangeVoll", 429, {
-          blocked: "queueFull",
-          retryAfterSeconds: 300,
-          message: "Gerade warten sehr viele Analysen — bitte in ein paar Minuten nochmal.",
-        });
+        await abweisen(res, "schlangeVoll", 429, SCHLANGE_VOLL);
         return;
       }
     } catch (err) {
@@ -353,7 +337,6 @@ async function handleEnqueue(req, res, secrets) {
        ueber den Pfad, was dort liegt. */
     const imagePath = neuerBildPfad(file.mimeType);
     let jobId;
-    let speichernBegonnen = false;
     try {
       /* Die Marke des Einlasses reist mit dem Auftrag: fuer den Nachtrag im
          Worker und fuer eine Freigabe, die genau diesen Eintrag trifft
@@ -367,93 +350,28 @@ async function handleEnqueue(req, res, secrets) {
         zaehlerNachtrag: counter.nachtragNoetig === true,
         jobId: festeNummer,
       });
-      speichernBegonnen = true;
-      await storeImage(file.buffer, file.mimeType, imagePath);
     } catch (err) {
-      const lage = { festeNummer, speichernBegonnen, stempel: counter.stempel, requestId, einlassZuruecknehmen };
+      const lage = { festeNummer, stempel: counter.stempel, requestId, weiterfuehren };
       if (await zweiterVersuchVerloren(res, err, lage)) return; /* dasselbe Foto, schon angelegt */
       /* Der Stunden-Slot ist hier schon gezogen, aber es entsteht nie eine
-         Analyse — das Kind sieht "ueberlastet". Ein Speichern, das mit einem
-         Fehler endet, kann trotzdem geschrieben haben: deshalb loeschen,
-         sobald es begonnen hat. */
+         Analyse — das Kind sieht "ueberlastet". */
       console.log(JSON.stringify({ requestId, traceId, warning: "store-or-create-failed", error: err.message }));
-      await einlassZuruecknehmen({
-        jobId,
-        grund: "store_failed",
-        stempel: counter.stempel,
-        imagePath: speichernBegonnen ? imagePath : null,
-      });
+      await einlassZuruecknehmen({ jobId: null, grund: "store_failed", stempel: counter.stempel, imagePath: null });
       res.status(503).json({ error: "Queue unavailable", code: "store_failed" });
       return;
     }
 
-    /* ── ZWEITE STUFE der Einlassgrenze (BUG-2026-08-30-14) ──
-       Sie laeuft bei JEDEM Upload und kostet zwei Lesezugriffe (den Auftrag
-       und eine zaehlende Abfrage). Eine Schwelle "erst ab 80 % der Grenze"
-       stand hier vom 30.08. bis 01.09. als Kommentar — im Code gab es sie nie
-       (DOC-2026-09-01-04). Gemessen am 01.09. im Emulator: 170 gleichzeitige
-       Uploads mit dieser Stufe bei jedem Auftrag, keine einzige abgerissene
-       Verbindung, 128 angenommen, 42 sauber abgewiesen. Die Verbindungs-
-       abrisse vom 30.08. (94 von 170) stammten von der damals versuchten
-       atomaren Reservierung, nicht von dieser Stufe (docs/ARCHITECTURE.md,
-       "Einlass-Politik").
-
-       Hier wird nur GEZAEHLT, ohne Sperre: Wie viele warten vor mir? Die
-       Antwort ist stabil, jeder entscheidet fuer sich, und es gibt keinen
-       Wettlauf. Wer zu spaet kommt, nimmt sich selbst zurueck — bevor der
-       Auftrag Kosten verursacht. */
-    try {
-      if (einlassgrenze === null) throw { _uebersprungen: true };
-      const angelegt = await getJob(jobId);
-      if (!(await platzBestaetigen(angelegt, einlassgrenze))) {
-        await einlassZuruecknehmen({ jobId, grund: null, stempel: counter.stempel, imagePath });
-        console.log(JSON.stringify({ requestId, traceId, warning: "queue-too-deep-nachtraeglich" }));
-        await abweisen(res, "schlangeVoll", 429, {
-          blocked: "queueFull",
-          retryAfterSeconds: 300,
-          message: "Gerade warten sehr viele Analysen — bitte in ein paar Minuten nochmal.",
-        });
-        return;
-      }
-    } catch (err) {
-      /* Uebersprungen ist kein Fehler — nur der Normalfall weit unter der
-         Grenze. Er darf nicht ins Fehlerprotokoll, sonst geht der echte
-         Fehler im Rauschen unter. */
-      if (!err || !err._uebersprungen) {
-        /* Fail-open wie die erste Stufe: Eine Kapazitaetsbremse darf nie zum
-           Ausfall eskalieren. Der Fehler geht laut ins Protokoll. */
-        console.error(
-          JSON.stringify({
-            severity: "ERROR",
-            error: "platz-bestaetigung-fehlgeschlagen",
-            /* Nur Code und Art (27.09.2026): Der Fehlertext von Firestore kann
-               den Dokumentpfad samt jobId enthalten, und der Auftrag wird
-               danach analysiert. */
-            code: (err && err.code) || null,
-            art: (err && err.name) || null,
-          })
-        );
-      }
-    }
-
-    try {
-      await enqueueJob(jobId).then(() => einreichung.alsEingereihtMarkieren(jobId)); /* Vermerk fuer Wiederholungen */
-    } catch (err) {
-      /* Job ist angelegt, aber Cloud Tasks hat ihn nicht angenommen — sonst
-         bliebe er für immer `queued` und der Client pollt ewig. Sauber als
-         `failed` markieren, den Platz zurückgeben (BIZ-001: dieser Job löst
-         nie eine echte Analyse aus) und das Bild gleich wieder löschen. */
-      console.log(JSON.stringify({ requestId, traceId, jobId, warning: "enqueue-failed", error: err.message }));
-      await einlassZuruecknehmen({ jobId, grund: "enqueue_failed", stempel: counter.stempel, imagePath });
-      res.status(503).json({ error: "Queue unavailable", code: "enqueue_failed" });
-      return;
-    }
-
-    /* Ohne jobId und traceId (27.09.2026): Auf dem Erfolgsweg eines Auftrags
-       traegt keine Logzeile eine Kennung — Begruendung in handle-process-job.js
-       ("AB HIER KEINE KENNUNG IM LOG"). requestId ist ein Server-Zufall. */
-    console.log(JSON.stringify({ requestId, step: "enqueue", status: "ok" }));
-    res.status(200).json({ jobId, resultToken });
+    /* Foto speichern, zweite Stufe der Einlassgrenze, einreihen, antworten. */
+    await einlassAbschliessen(res, {
+      jobId,
+      resultToken,
+      imagePath,
+      stempel: counter.stempel,
+      einlassgrenze,
+      file,
+      requestId,
+      traceId,
+    });
   } catch (err) {
     const status = err.status || 500;
     const code = err.code || "unknown_error";

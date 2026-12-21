@@ -184,6 +184,9 @@ async function handleProcessJob(req, res) {
   /* Idempotenter Claim — verhindert Doppelverarbeitung bei Task-Wiederholung. */
   const claimed = await claimJob(jobId);
   if (!claimed) {
+    /* Schon beendet: Hier raeumt niemand mehr auf. Ein Nachzuegler des Einlasses
+       kann das Foto erst nach dem Beenden gespeichert haben (P2-K01). */
+    if (job.status !== "queued" && job.status !== "processing") await deleteImage(job.imagePath);
     console.log(JSON.stringify({ step: "process-job", jobId, status: "already-claimed", jobStatus: job.status }));
     res.status(200).json({ ok: false, reason: "already_claimed" });
     return;

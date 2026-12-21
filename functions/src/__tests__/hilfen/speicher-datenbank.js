@@ -17,7 +17,7 @@
      const speicher = require("./hilfen/speicher-datenbank");
 
    Stoerungen: `speicher.vor(fn)` haengt eine Funktion vor jeden Zugriff. Sie
-   bekommt `{ art, pfad, daten }` (art: get | set | update | delete | abfrage |
+   bekommt `{ art, pfad, daten }` (art: get | set | create | update | delete | abfrage |
    zaehlen | transaktion | transaktion-ende) und darf werfen oder ein Promise
    zurueckgeben, auf das der Zugriff dann wartet. "transaktion-ende" kommt, wenn
    die Transaktion schon geschrieben hat. `speicher.leeren()` nimmt Dokumente und Stoerungen
@@ -93,6 +93,12 @@ function dokument(pfad) {
     async set(daten, optionen) {
       await zugriff("set", pfad, daten);
       schreibe(pfad, daten, optionen);
+    },
+    /* Wie Firestore: Code 6, wenn es das Dokument schon gibt, nie ueberschreiben. */
+    async create(daten) {
+      await zugriff("create", pfad, daten);
+      if (dokumente.has(pfad)) throw Object.assign(new Error("ALREADY_EXISTS"), { code: 6 });
+      schreibe(pfad, daten);
     },
     async update(aenderung) {
       await zugriff("update", pfad, aenderung);

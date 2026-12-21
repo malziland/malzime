@@ -76,6 +76,7 @@ functions/src/__tests__/durchsatz-zwei-bremsen.test.js
 functions/src/__tests__/durchsatz.test.js
 functions/src/__tests__/ein-alarm-je-fehlermeldung.test.js
 functions/src/__tests__/einlass-ohne-satz-echt.test.js
+functions/src/__tests__/einlass-wiederholung-echt.test.js
 functions/src/__tests__/einlassgrenze-profil.test.js
 functions/src/__tests__/einstiegspunkt-betriebswerte.test.js
 functions/src/__tests__/ergebnis-speichern.test.js

@@ -120,6 +120,10 @@ async function zustandswechsel(jobId, ziel, darf, felder) {
   return versuch().catch(versuch);
 }
 const nurWartend = (daten) => daten.status === "queued";
+/* Nimmt der EINLASS einen Auftrag zurueck, darf ihn kein anderer Versuch
+   desselben Fotos schon eingereiht haben (P2-K04, einreichung.js). */
+const nurImEinlass = (daten) => daten.status === "queued" && !daten.eingereihtAm;
+const EINLASS_GRUENDE = ["store_failed", "enqueue_failed"];
 
 /* Meldet beim Loeschen nach, was im Endzustand eine Fehlermeldung zeigte und
    noch nicht gemeldet ist — fuer den Aufraeumdienst, NACH dem Loeschen des
@@ -198,13 +202,8 @@ async function createJob({ lang, imagePath, exif, resultToken, zaehlerStempel, z
   };
   if (jobId) await anlegenOhneUeberschreiben(ref, daten);
   else await ref.set(daten);
-  /* Gibt die ID zurueck, wie seit jeher.
-     ABWAEGUNG (30.08.2026): Kurzzeitig lieferte createJob zusaetzlich den
-     Zeitstempel, damit die zweite Stufe der Einlassgrenze ihn nicht nachlesen
-     muss. Das spart EINEN Lesevorgang pro Upload — bei 2000 Analysen etwa
-     einen Zehntelcent. Dafuer aendert es einen Vertrag, an dem 35 Teststellen
-     haengen. Das Verhaeltnis stimmt nicht: Ein gebrochener Vertrag kostet
-     mehr als er spart, und genau solche Kopplung wollen wir loswerden. */
+  /* Nur die ID. Den Zeitstempel mitzuliefern sparte der zweiten Stufe der
+     Einlassgrenze EINEN Lesevorgang je Upload (verworfen 30.08.2026). */
   return ref.id;
 }
 
@@ -362,7 +361,8 @@ async function ersatzErgebnisSpeichern(jobId, job, meldeGrund) {
  */
 async function failJob(jobId, reason) {
   const errorReason = typeof reason === "string" ? reason.slice(0, 300) : "unknown";
-  const darf = (daten) => daten.status === "queued" || daten.status === "processing";
+  const offen = (daten) => daten.status === "queued" || daten.status === "processing";
+  const darf = EINLASS_GRUENDE.includes(reason) ? nurImEinlass : offen;
   const felder = () => ({ finishedAt: Date.now(), errorReason, gemeldet: false });
   const gemacht = await zustandswechsel(jobId, "failed", darf, felder);
   if (gemacht) await meldenUndVermerken(jobsRef().doc(jobId), reason);
@@ -618,7 +618,7 @@ async function setLiveText(jobId, texte) {
 async function abandonJob(jobId, art = null) {
   /* BUG-001: nur einen noch `queued` Job verlassen — ein inzwischen in
      Verarbeitung gegangener (oder fertiger) Job wird NICHT abgewürgt. */
-  return zustandswechsel(jobId, "abandoned", nurWartend, () => ({
+  return zustandswechsel(jobId, "abandoned", art === "einlass" ? nurImEinlass : nurWartend, () => ({
     finishedAt: Date.now(),
     ...(art === "einlass" ? { abbruchArt: art } : {}),
   }));

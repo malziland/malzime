@@ -590,7 +590,11 @@ async function analyzeImageQueued() {
     /* ── Job einreihen ── (Abriss: still neu versuchen, nie doppelt — js/einreichen.js) */
     const enqueueStart = Date.now();
     state.currentAbortController = abbruch;
-    const { antwort: enqueueResp, versuche } = await reiheEin({
+    const {
+      antwort: enqueueResp,
+      daten,
+      versuche,
+    } = await reiheEin({
       url: ENQUEUE_URL,
       zeitgrenzeMs: ENQUEUE_TIMEOUT_MS,
       abbruch,
@@ -613,14 +617,7 @@ async function analyzeImageQueued() {
     if (state.requestId !== myId) {
       /* Abgeloest, aber der Server hat das Foto schon angenommen: Den Auftrag
          holt niemand mehr ab — abmelden statt ihn analysieren zu lassen. */
-      if (enqueueResp.ok) {
-        try {
-          const verwaist = await enqueueResp.jsonMitTimeout();
-          meldeAuftragAb(verwaist && verwaist.jobId, verwaist && verwaist.resultToken);
-        } catch (_) {
-          /* Antwort nicht lesbar — der Server raeumt nach seiner Karenz. */
-        }
-      }
+      if (daten) meldeAuftragAb(daten.jobId, daten.resultToken);
       return;
     }
 
@@ -687,8 +684,7 @@ async function analyzeImageQueued() {
       return;
     }
 
-    const enqueueData = await enqueueResp.jsonMitTimeout();
-    const jobId = enqueueData && enqueueData.jobId;
+    const jobId = daten && daten.jobId;
     if (!jobId) {
       stopScanAnim(true);
       setStatus(t("error.queueFailed"), traceId, "error.queueFailed");
@@ -702,9 +698,7 @@ async function analyzeImageQueued() {
       return;
     }
     /* PRIV-003: Abhol-Ticket vom Server merken + bei jedem Poll mitschicken. */
-    const resultToken = enqueueData.resultToken || null;
-    /* Kam inzwischen ein anderes Foto, gehoert dieser Auftrag keinem mehr. */
-    if (state.requestId !== myId) return void meldeAuftragAb(jobId, resultToken);
+    const resultToken = daten.resultToken || null;
     storeJobId(jobId, resultToken);
     /* Ab hier gibt es wieder eine Job-Nummer, die zum aktuellen Foto gehoert —
        die Hintergrund-Wiederaufnahme darf also wieder uebernehmen. */

@@ -8,7 +8,9 @@
    Jetzt: Scheitert der Aufruf an der Verbindung (er wirft, statt zu
    antworten), versucht die Seite es bis zu zweimal neu, nach einer kurzen
    Pause. Eine ANTWORT des Servers — auch eine Fehlerantwort — wird nie
-   wiederholt: Sie ist eine Entscheidung, kein Netzproblem.
+   wiederholt: Sie ist eine Entscheidung, kein Netzproblem. Reisst eine Zusage
+   aber mitten im Rumpf ab, kennt die Seite die Auftragsnummer nicht; das zaehlt
+   als Verbindungsfehler und wird wiederholt (P1-K06, Audit 21.12.2026).
 
    Doppelt angenommen wird dabei nichts: Jeder Versuch traegt dieselbe Zahl
    `einreichung`, der Server gibt fuer sie immer denselben Auftrag zurueck
@@ -19,7 +21,7 @@
    - wenn das Geraet meldet, dass es offline ist (dafuer gibt es eine eigene,
      passendere Meldung). */
 
-import { sleep, fetchWithTimeout } from "./netz-hilfen.js";
+import { sleep, fetchWithTimeout, mitFrist, KURZER_RUMPF_MS } from "./netz-hilfen.js";
 
 /* Pausen vor dem zweiten und dritten Versuch. Zwei Eintraege = hoechstens
    zwei Wiederholungen (freigegeben 17.12.2026: „bis zu zweimal neu“). */
@@ -78,19 +80,24 @@ export function neueEinreichung() {
 }
 
 /* Der Einreih-Aufruf selbst (bis 17.12.2026 in api.js): ein POST mit dem
-   vorbereiteten Rumpf und der Zufallszahl, je Versuch mit Zeitgrenze. */
-export function reiheEin({ url, rumpf, zeitgrenzeMs, abbruch, beiWiederholung }) {
+   vorbereiteten Rumpf und der Zufallszahl, je Versuch mit Zeitgrenze. Liefert
+   { antwort, daten, versuche }; `daten` ist der gelesene Rumpf einer Zusage,
+   bei einer Fehlerantwort null. */
+export async function reiheEin({ url, rumpf, zeitgrenzeMs, abbruch, beiWiederholung }) {
   const einreichung = neueEinreichung();
   const body = JSON.stringify(einreichung ? { ...rumpf, einreichung } : rumpf);
-  return einreichenMitWiederholung({
+  const { antwort: ausgang, versuche } = await einreichenMitWiederholung({
     abbruch,
     beiWiederholung,
-    senden: () =>
-      fetchWithTimeout(
+    senden: async () => {
+      const antwort = await fetchWithTimeout(
         url,
         { method: "POST", headers: { "Content-Type": "application/json" }, body },
         zeitgrenzeMs,
         abbruch
-      ),
+      );
+      return { antwort, daten: antwort.ok ? await mitFrist(antwort.jsonMitTimeout(), KURZER_RUMPF_MS) : null };
+    },
   });
+  return { ...ausgang, versuche };
 }

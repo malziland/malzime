@@ -2244,8 +2244,10 @@ Preis, oder die Nachmessung vor dem Umschalten weicht ab.
 **Entscheidung.** Scheitert das Hochladen eines Fotos an der Verbindung (der
 Aufruf wirft, statt zu antworten), versucht der Browser es bis zu zweimal neu
 (`public/js/einreichen.js`). Damit dabei kein Foto doppelt ankommt, schickt er je
-Foto eine zweite Zufallszahl mit (`einreichung`, bei jedem Versuch dieselbe). Der
-Server leitet daraus die Auftragsnummer ab (SHA-256 mit festem Vorsatz, 20
+Foto eine zweite Zufallszahl mit (`einreichung`, bei jedem Versuch dieselbe).
+Wiederholt wird seit 21.12.2026 auch, wenn der Server zugesagt hat, die Antwort
+aber vor ihrem Ende abreißt oder 15 Sekunden ausbleibt: Ohne sie kennt der
+Browser den Auftrag nicht. Der Server leitet daraus die Auftragsnummer ab (SHA-256 mit festem Vorsatz, 20
 Zeichen aus Buchstaben und Ziffern, `auftragsNummerFuer` in
 `functions/src/einreichung.js`). Kommen zwei Versuche gleichzeitig, verliert der
 zweite beim Anlegen (Firestore `create`, nie überschreiben), gibt seinen Platz im

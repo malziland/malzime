@@ -7,6 +7,20 @@ export function sleep(ms) {
   return new Promise((r) => setTimeout(r, ms));
 }
 
+/* Laesst ein Versprechen nach `ms` scheitern, wenn es bis dahin nicht fertig
+   ist. Beendet wird dadurch nur das WARTEN; die Arbeit dahinter laeuft weiter. */
+export function mitFrist(versprechen, ms, fehler = () => new Error("zeitgrenze")) {
+  let uhr;
+  const frist = new Promise((_, scheitere) => {
+    uhr = setTimeout(() => scheitere(fehler()), ms);
+  });
+  return Promise.race([versprechen, frist]).finally(() => clearTimeout(uhr));
+}
+
+/* Ein kurzer Antwort-Rumpf (Zusage oder Ablehnung beim Einreihen) ist mit den
+   Kopfzeilen praktisch da. Kommt er so lange nicht, kommt er nicht mehr. */
+export const KURZER_RUMPF_MS = 15000;
+
 /* BUG-003 (offen seit dem KURZAUDIT 07/2026, geschlossen 08/2026): Der Timer
    lief frueher im `.finally()` der fetch-Promise aus — also sobald die
    Kopfzeilen da waren. Bricht die Verbindung danach mitten im Antwort-Rumpf ab,
@@ -21,9 +35,10 @@ export function sleep(ms) {
 export function fetchWithTimeout(url, options, timeoutMs, abbruch) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const weitergeben = () => controller.abort();
   if (abbruch) {
     if (abbruch.signal.aborted) controller.abort();
-    else abbruch.signal.addEventListener("abort", () => controller.abort(), { once: true });
+    else abbruch.signal.addEventListener("abort", weitergeben, { once: true });
   }
   return fetch(url, { ...options, signal: controller.signal }).then(
     (resp) => {
@@ -32,6 +47,9 @@ export function fetchWithTimeout(url, options, timeoutMs, abbruch) {
          da braucht es keinen laufenden Timer mehr. Nur im Erfolgsfall bleibt er
          scharf, bis der Rumpf tatsaechlich gelesen ist. */
       if (!resp.ok || !roh) clearTimeout(timer);
+      /* P1-K06: Hat der Server zugesagt, wird der Rumpf auch nach einem Abbruch
+         zu Ende gelesen — nur damit laesst sich der Auftrag noch abmelden. */
+      if (resp.ok && abbruch) abbruch.signal.removeEventListener("abort", weitergeben);
       resp.jsonMitTimeout = roh
         ? () => roh().finally(() => clearTimeout(timer))
         : () => Promise.reject(new Error("Antwort ohne JSON-Rumpf"));

@@ -222,6 +222,7 @@ public/__tests__/demo-bilder.test.js
 public/__tests__/demo-klick-vor-i18n.test.js
 public/__tests__/druck-wache.test.js
 public/__tests__/einreichen.test.js
+public/__tests__/einreihen-antwort.test.js
 public/__tests__/en-keine-doppelung.test.js
 public/__tests__/error-logger-puffer.test.js
 public/__tests__/escapeHtml.test.js

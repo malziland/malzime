@@ -446,6 +446,10 @@ EINSTELLUNG_SUMMEN = {
     "eslint.config.mjs": "d2913f0c42baef58",
     "functions/eslint.config.js": "2d4fdc7b434dd749",
     ".prettierignore": "ee7c566a5bcc22f7",
+    # P6-K03 (21.12.2026): `"requirePragma": true` darin, und Prettier prueft
+    # nichts mehr und meldet trotzdem "All matched files use Prettier code style!".
+    ".prettierrc": "60c6d92e0206d2b9",
+    "functions/.prettierrc": "60c6d92e0206d2b9",
     "functions/jest.setup.js": "b938133bac01c11a",
 }
 # Dateien, die es NICHT gibt und nicht geben darf, ohne dass sie hier stehen:
@@ -453,9 +457,22 @@ EINSTELLUNG_SUMMEN = {
 # (`vitest.config.ts` hat Vorrang vor `vitest.config.js`), und eine `.npmrc`
 # kann jedes npm-Skript ins Leere laufen lassen (`script-shell`). Je Ordner die
 # Muster der Dateinamen; was in EINSTELLUNG_SUMMEN steht, ist ausgenommen.
+# `.gitleaks.toml` und `.gitleaksignore` nehmen Ordner oder Funde aus der
+# Geheimnis-Suche (P6-K03). Wer eine davon braucht, traegt sie oben als
+# festgeschriebene Datei ein.
+_PRETTIER_DATEIEN = (".prettierrc", ".prettierrc.*", "prettier.config.*", "package.yaml")
 EINSTELLUNG_FREMD = {
-    "": ("vitest.config.*", "vite.config.*", "vitest.workspace.*", "playwright.config.*", "eslint.config.*", ".npmrc"),
-    "functions": ("jest.config.*", "eslint.config.*", ".prettierignore", ".npmrc"),
+    "": (
+        "vitest.config.*", "vite.config.*", "vitest.workspace.*", "playwright.config.*", "eslint.config.*", ".npmrc",
+        ".gitleaks.toml", ".gitleaksignore", *_PRETTIER_DATEIEN,
+    ),
+    "functions": ("jest.config.*", "eslint.config.*", ".prettierignore", ".npmrc", *_PRETTIER_DATEIEN),
+}
+# Prettier nimmt die Einstellung, die der geprueften Datei am naechsten liegt:
+# In diesen Ordnern gilt deshalb jede Tiefe, auch fuer eine `package.json`.
+EINSTELLUNG_FREMD_TIEF = {
+    "public": (*_PRETTIER_DATEIEN, "package.json"),
+    "functions/src": (*_PRETTIER_DATEIEN, "package.json"),
 }
 
 
@@ -954,6 +971,11 @@ def vertrag_npm():
                         f"{pfad}: npm-Skript '{vorsilbe}{name}' — npm fuehrt es ungefragt mit '{name}' aus; "
                         "es koennte den Lauf veraendern, ohne dass sich dessen Wortlaut aendert"
                     )
+        if "prettier" in daten:
+            m.append(
+                f"{pfad}: der Schluessel 'prettier' geht der festgeschriebenen .prettierrc vor — "
+                "die Formatpruefung waere damit umgestellt"
+            )
         eigene = {**(daten.get("dependencies") or {}), **(daten.get("devDependencies") or {})}
         for paket, skript in SKRIPT_PAKETE.get(pfad, {}).items():
             if paket not in eigene:
@@ -982,12 +1004,14 @@ def vertrag_einstellungen():
             m.append(f"{pfad} fehlt — die Datei bestimmt, was ein Pflicht-Schritt prueft")
         elif _summe_roh(pfad) != soll:
             m.append(f"{pfad} weicht vom festgeschriebenen Stand ab (Pruefsumme der ganzen Datei)")
-    for ordner, muster in EINSTELLUNG_FREMD.items():
+    orte = [(o, mu, False) for o, mu in EINSTELLUNG_FREMD.items()]
+    orte += [(o, mu, True) for o, mu in EINSTELLUNG_FREMD_TIEF.items()]
+    for ordner, muster, tief in orte:
         verzeichnis = WURZEL / ordner if ordner else WURZEL
         if not verzeichnis.is_dir():
             continue
-        for eintrag in sorted(verzeichnis.iterdir()):
-            pfad = f"{ordner}/{eintrag.name}" if ordner else eintrag.name
+        for eintrag in sorted(verzeichnis.rglob("*") if tief else verzeichnis.iterdir()):
+            pfad = eintrag.relative_to(WURZEL).as_posix()
             if pfad not in EINSTELLUNG_SUMMEN and any(fnmatch.fnmatchcase(eintrag.name, mu) for mu in muster):
                 m.append(
                     f"{pfad} ist nicht vorgesehen — die Datei stellt ein Pruefwerkzeug um, "

@@ -31,12 +31,18 @@ function setFetchForTest(impl) {
   fetchFuerTest = impl || null;
 }
 
+/** Sind Benachrichtigungen eingerichtet? Leere Zugangsdaten (docs/SETUP.md) und
+ *  ein Platzhalter wie "none" (docs/SELF-HOSTING.md) heissen: abgeschaltet. */
+function ntfyEingerichtet(ntfyUrl, ntfyTopic) {
+  return Boolean(ntfyTopic) && /^https?:\/\//i.test(String(ntfyUrl || ""));
+}
+
 /** Der Versandweg — Attrappe, falls hinterlegt, sonst das echte fetch. */
 function versand(...args) {
   return (fetchFuerTest || fetch)(...args);
 }
 
-function versandUnterdrueckt() {
+function versandUnterdrueckt(eigenerAbruf = null) {
   /* In der Produktion wirkt NTFY_STUMM nie (lokale-schalter.js): Eine
      stummgeschaltete Benachrichtigung waere dort ein Ausfall ohne Signal. */
   if (lokalSchalterAn("NTFY_STUMM")) return "NTFY_STUMM=1";
@@ -67,14 +73,83 @@ function versandUnterdrueckt() {
      ausdruecklich eine Attrappe (setFetchForTest) — dasselbe Muster wie in
      mistral-http.js. Ohne diese Hinterlegung geht aus einem Testlauf nichts
      hinaus, auch nicht versehentlich. */
-  if (process.env.JEST_WORKER_ID !== undefined && !fetchFuerTest) {
+  if (process.env.JEST_WORKER_ID !== undefined && !fetchFuerTest && !eigenerAbruf) {
     return "Testlauf ohne hinterlegte Attrappe (setFetchForTest)";
   }
   return null;
 }
 
+/* ══════════════════════════════════════════════════════════════════════
+   EIN GESCHEITERTER PUSH BLEIBT NICHT STILL (P5-K04)
+   ══════════════════════════════════════════════════════════════════════
+   Fuer die Nachrichten der Wachen gibt es keine E-Mail. Fiel ntfy aus, war das
+   nur eine Zeile ohne Schweregrad, und niemand erfuhr davon. Jetzt schreibt
+   jeder endgueltig gescheiterte Push eine Fehlerzeile. Sie faellt in die
+   Alarmregel "malziME Function Errors" (docs/ERROR-ALERTING.md: ERROR-Zeilen
+   der Dienste enqueue, reapjobs, laufzeitwache, satzwache), und die schickt
+   auch eine E-Mail. Der Dienst `erinnerung` steht in keiner Regel; fuer ihn
+   meldet der Waechter im Aufraeumdienst (erinnerungs-waechter.js). */
+
+/* BLEIBT IM CODE — Schwelle der Alarmierung: Wer es von selbst wieder versucht
+   (die drei Wachen des Aufraeumdienstes), meldet erst nach so vielen
+   gescheiterten Versuchen hintereinander. */
+const VERSUCHE_BIS_ALARM = 3;
+/* BLEIBT IM CODE — haelt die Stoerung an, erinnert die Fehlerzeile taeglich. */
+const ERINNERN_NACH_MS = 24 * 60 * 60 * 1000;
+
+/* Je Titel: gescheiterte Versuche in Folge und wann zuletzt gemeldet wurde.
+   Lebt in der Instanz, wie die Zaehler der Wachen. */
+const gescheitert = new Map();
+
+function meldeGescheitert({ titel, text, grund, wiederholt }) {
+  if (wiederholt) {
+    const stand = gescheitert.get(titel) || { versuche: 0, gemeldetUm: null };
+    stand.versuche += 1;
+    gescheitert.set(titel, stand);
+    if (stand.versuche < VERSUCHE_BIS_ALARM) return;
+    if (stand.gemeldetUm !== null && Date.now() - stand.gemeldetUm < ERINNERN_NACH_MS) return;
+    stand.gemeldetUm = Date.now();
+  }
+  console.error(
+    JSON.stringify({
+      severity: "ERROR",
+      step: "ntfy",
+      error: "push-nicht-zugestellt",
+      titel,
+      grund,
+      ...(text ? { nachricht: text } : {}),
+      hinweis: "Diese Nachricht kam NICHT aufs Handy. ntfy-Dienst und Zugangsdaten pruefen (RUNBOOK).",
+    })
+  );
+}
+
+/* Schickt den Rumpf an ntfy, hoechstens fuenf Sekunden lang (BUG-003: ein
+   haengender Server darf keine Function blockieren). Wirft nie; Rueckgabe: null,
+   wenn der Server die Nachricht angenommen hat, sonst der Grund. */
+async function zustellen(ntfyUrl, rumpf, abruf = null) {
+  const controller = new AbortController();
+  const fetchTimeout = setTimeout(() => controller.abort(), 5000);
+  try {
+    const res = await (abruf || versand)(ntfyUrl, {
+      signal: controller.signal,
+      method: "POST",
+      headers: { "Content-Type": "application/json; charset=utf-8" },
+      body: JSON.stringify(rumpf),
+    });
+    if (res.ok) return null;
+    const body = res.text ? await res.text().catch(() => "") : "";
+    console.log(JSON.stringify({ warning: "ntfy-failed", status: res.status, body }));
+    return `Status ${res.status}`;
+  } catch (err) {
+    console.log(JSON.stringify({ warning: "ntfy-error", error: err.message }));
+    return err.message;
+  } finally {
+    clearTimeout(fetchTimeout);
+  }
+}
+
 async function notifyLimitReached({ ntfyUrl, ntfyTopic, adminSecret, count, limit }) {
-  if (!ntfyUrl || !ntfyTopic) return;
+  if (!ntfyEingerichtet(ntfyUrl, ntfyTopic)) return;
   const stumm = versandUnterdrueckt();
   if (stumm) {
     console.log(JSON.stringify({ step: "notify", status: "unterdrueckt", grund: stumm, count, limit }));
@@ -82,10 +157,8 @@ async function notifyLimitReached({ ntfyUrl, ntfyTopic, adminSecret, count, limi
   }
 
   const baseUrl = SITE_URL;
+  const titel = "malziME: Stundenlimit erreicht";
 
-  /* BUG-003: Timeout verhindert dass ein haengender ntfy-Server die Cloud Function blockiert */
-  const controller = new AbortController();
-  const fetchTimeout = setTimeout(() => controller.abort(), 5000);
   try {
     /* Wie lange die Knoepfe in dieser Mitteilung gueltig sind — aus dem
        Einstellungssatz, damit die Dauer nur an einer Stelle steht. */
@@ -97,91 +170,75 @@ async function notifyLimitReached({ ntfyUrl, ntfyTopic, adminSecret, count, limi
     const boostToken = createAdminToken("boost", adminSecret, werte.ticketGueltigkeitMs);
     const resetToken = createAdminToken("reset", adminSecret, werte.ticketGueltigkeitMs);
 
-    const res = await versand(ntfyUrl, {
-      signal: controller.signal,
-      method: "POST",
-      headers: { "Content-Type": "application/json; charset=utf-8" },
-      body: JSON.stringify({
-        topic: ntfyTopic,
-        title: "malziME: Stundenlimit erreicht",
-        message: `${count}/${limit} Analysen in dieser Stunde. Analyse deaktiviert.`,
-        priority: 4,
-        tags: ["warning"],
-        actions: [
-          {
-            action: "view",
-            label: "+100 Analysen",
-            url: `${baseUrl}/api/admin/boost?hmac=${encodeURIComponent(boostToken)}`,
-          },
-          {
-            action: "view",
-            label: "Reset",
-            url: `${baseUrl}/api/admin/reset?hmac=${encodeURIComponent(resetToken)}`,
-          },
-          {
-            action: "view",
-            label: "Stats",
-            url: `${baseUrl}/stats`,
-          },
-        ],
-      }),
+    const grund = await zustellen(ntfyUrl, {
+      topic: ntfyTopic,
+      title: titel,
+      message: `${count}/${limit} Analysen in dieser Stunde. Analyse deaktiviert.`,
+      priority: 4,
+      tags: ["warning"],
+      actions: [
+        {
+          action: "view",
+          label: "+100 Analysen",
+          url: `${baseUrl}/api/admin/boost?hmac=${encodeURIComponent(boostToken)}`,
+        },
+        {
+          action: "view",
+          label: "Reset",
+          url: `${baseUrl}/api/admin/reset?hmac=${encodeURIComponent(resetToken)}`,
+        },
+        {
+          action: "view",
+          label: "Stats",
+          url: `${baseUrl}/stats`,
+        },
+      ],
     });
-    if (!res.ok) {
-      const body = await res.text().catch(() => "");
-      console.log(JSON.stringify({ warning: "ntfy-failed", status: res.status, body }));
-    }
+    if (grund) meldeGescheitert({ titel, grund });
   } catch (err) {
     console.log(JSON.stringify({ warning: "ntfy-error", error: err.message }));
-  } finally {
-    clearTimeout(fetchTimeout);
+    meldeGescheitert({ titel, grund: err.message });
   }
 }
 
 /**
- * Sendet eine schlichte Meldung über ntfy — ohne Schaltflächen, ohne Token.
+ * Sendet eine Meldung über ntfy — ohne Token. Gebraucht von allen Wachen und
+ * der Erinnerung; getrennt von `notifyLimitReached`, das signierte Token trägt.
+ * Wirft nie. Rückgabe: true nur, wenn der Server die Nachricht angenommen hat.
  *
- * FEATURE-2026-08-29-03: Gebraucht von der Laufzeit-Wache. Bewusst getrennt von
- * `notifyLimitReached`: Die trägt Admin-Aktionen und damit signierte Token im
- * Text; für eine reine Beobachtung wäre das unnötige Angriffsfläche.
- *
- * Wie oben mit Zeitgrenze — ein hängender ntfy-Server darf keine Function
- * blockieren — und still bei Fehlern: Eine Meldung, die nicht ankommt, ist
- * ärgerlich, aber kein Grund, den geplanten Lauf scheitern zu lassen.
+ * `beiFehlschlag`: "sofort" (Vorgabe) schreibt je Fehlschlag eine Fehlerzeile;
+ * "wiederholt" ist für Absender, die es selbst wieder versuchen
+ * (VERSUCHE_BIS_ALARM); "absender" heißt, der Absender meldet es selbst.
+ * `abruf` ersetzt den Netzaufruf (Tests). Abgeschaltete
+ * Benachrichtigungen (ntfyEingerichtet) sind kein Fehlschlag.
  */
-async function sendeNtfy({ ntfyUrl, ntfyTopic, text, titel = "malziME", prioritaet = 4 }) {
-  if (!ntfyUrl || !ntfyTopic || !text) return false;
-  const stumm = versandUnterdrueckt();
+async function sendeNtfy({
+  ntfyUrl,
+  ntfyTopic,
+  text,
+  titel = "malziME",
+  prioritaet = 4,
+  tags = ["hourglass"],
+  actions,
+  abruf = null,
+  beiFehlschlag = "sofort",
+}) {
+  if (!text || !ntfyEingerichtet(ntfyUrl, ntfyTopic)) return false;
+  const stumm = versandUnterdrueckt(abruf);
   if (stumm) {
     console.log(JSON.stringify({ step: "ntfy", status: "unterdrueckt", grund: stumm, titel }));
     return false;
   }
-  const controller = new AbortController();
-  const fetchTimeout = setTimeout(() => controller.abort(), 5000);
-  try {
-    const res = await versand(ntfyUrl, {
-      signal: controller.signal,
-      method: "POST",
-      headers: { "Content-Type": "application/json; charset=utf-8" },
-      body: JSON.stringify({
-        topic: ntfyTopic,
-        title: titel,
-        message: text,
-        priority: prioritaet,
-        tags: ["hourglass"],
-      }),
-    });
-    if (!res.ok) {
-      const body = await res.text().catch(() => "");
-      console.log(JSON.stringify({ warning: "ntfy-failed", status: res.status, body }));
-      return false;
-    }
+  const rumpf = { topic: ntfyTopic, title: titel, message: text, priority: prioritaet, tags };
+  const grund = await zustellen(ntfyUrl, actions ? { ...rumpf, actions } : rumpf, abruf);
+  if (grund === null) {
+    gescheitert.delete(titel);
     return true;
-  } catch (err) {
-    console.log(JSON.stringify({ warning: "ntfy-error", error: err.message }));
-    return false;
-  } finally {
-    clearTimeout(fetchTimeout);
   }
+  if (beiFehlschlag !== "absender") {
+    meldeGescheitert({ titel, text, grund, wiederholt: beiFehlschlag === "wiederholt" });
+  }
+  return false;
 }
 
-module.exports = { notifyLimitReached, sendeNtfy, setFetchForTest };
+module.exports = { notifyLimitReached, sendeNtfy, ntfyEingerichtet, setFetchForTest };

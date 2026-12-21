@@ -62,6 +62,9 @@ const mockDatenbank = {
   doc: (pfad) => ({
     async get() {
       if (pfad === "config/erinnerung") return { exists: true, data: () => ({ letzterErfolg: Date.now() }) };
+      /* Seit 21.12.2026 sieht der Waechter auch hier nach (P5-K03, P5-K06). */
+      if (pfad === "stats/tages-wache") return { exists: true, data: () => ({ letzterLauf: Date.now() }) };
+      if (pfad === "config/maintenance") return { exists: false, data: () => undefined };
       if (pfad !== "config/betriebsprofil") throw new Error(`unerwartetes Dokument ${pfad}`);
       if (mockSatzDokument instanceof Error) throw mockSatzDokument;
       return { exists: mockSatzDokument !== null, data: () => mockSatzDokument };

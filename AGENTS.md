@@ -87,7 +87,7 @@ functions/src/       Firebase Cloud Functions 2nd Gen (Node 24, europe-west1) �
                      (netzUeberZeitstempel): Faellt der Zaehler bei Andrang aus
                      — er schreibt in EIN Dokument —, zaehlt das Netz statt zu
                      schreiben und haelt die Kostenbremse aufrecht.
-  notify.js          ntfy Push-Benachrichtigungen bei Limit-Erreichung
+  notify.js          ntfy Push-Benachrichtigungen: Stundenlimit mit Knoepfen, Nachrichten der Wachen und der Erinnerung; eine Fehlerzeile, wenn ein Push endgueltig nicht zugestellt wird
   animal.js          Motiv-Entscheidung am Feld subject der KI-Antwort (classifySubject), Tierart aus dem Beschreibungstext (detectAnimalType) + Easter-Egg-Profile (Hund/Katze/Vogel/...)
   middleware.js      Rate Limiting (IP-basiert, Grenze+Fenster aus dem Einstellungssatz), IP-Extraktion
   upload.js          Multipart + JSON Body Parsing
@@ -136,8 +136,9 @@ functions/src/       Firebase Cloud Functions 2nd Gen (Node 24, europe-west1) �
   guthaben-wache.js  Push, wenn Mistral wegen der Abrechnung ablehnt (402, oder 403 mit Code ab 2300; etwa Guthaben leer): der Arbeiter vermerkt Zeitpunkt und Code in stats/guthaben-wache, der Aufraeumdienst sendet; erneut erst bei einer Ablehnung mindestens 60 Minuten nach der letzten Nachricht
   werbe-wache.js     Push, wenn die Beast-Werbung laenger als 30 Minuten am Stueck ausfaellt (mindestens 10 gescheiterte Versuche — Aussetzer, leer oder Fehler —, kein Erfolg dazwischen, auch ueber Pausen); eine Nachricht je Ausfall, Marke erst nach bestaetigtem Versand (Zustand stats/werbe-wache); liest das Ergebnis des Werbe-Aufrufs aus den Kennzahlen der Auftraege; vom Aufraeumdienst je Lauf gerufen, vor dem Loeschen der zugestellten Auftraege
   statistik.js       Dauerhafte, anonyme Zaehler (Sammlung statistik, ohne Ablaufdatum, nur Summen): je 10-Minuten-Fenster (UTC) Ausgaenge, Abweisungen je Grund, Dauer-Klassen; je Tag (Wiener Datum) Browser-Fehler nach Phase und Geraetefamilie, Textmenge der KI. Der Aufraeumdienst zaehlt jeden Auftrag vor dem Loeschen (zaehleVorDemLoeschen, nie doppelt); Abweisungen und Browser-Fehler ueber einen Sammler
-  handle-erinnerung.js  Wochenlauf (montags): ntfy-Push, bevor die halbjaehrliche ZDR-Nachpruefung (eine Woche vorher) oder die halbjaehrliche Pruefung der Barrierefreiheit (drei Wochen vorher) faellig wird — mit Handlungsanleitung
-  erinnerungs-waechter.js  Waechter ueber die Wochen-Erinnerung: liest ihr Lebenszeichen, meldet veraltet, nie gelaufen oder wiederholt nicht lesbar (vom Aufraeumdienst je Lauf gerufen)
+  handle-erinnerung.js  Taeglicher Lauf (9 Uhr Wien), hoechstens ein Push je Zusage und Kalenderwoche: ntfy-Push, bevor die halbjaehrliche ZDR-Nachpruefung (eine Woche vorher) oder die halbjaehrliche Pruefung der Barrierefreiheit (drei Wochen vorher) faellig wird — mit Handlungsanleitung
+  erinnerungs-waechter.js  Waechter ueber Laeufe und Zustaende, deren Ausfall sonst niemand meldet: Lebenszeichen der Erinnerung und der taeglichen Wache, nicht zugestellter Push der Erinnerung, Wartungsmodus laenger als 60 Minuten an; je Stoerung hoechstens eine Fehlerzeile am Tag (vom Aufraeumdienst je Lauf gerufen)
+  wachen-hilfen.js   Was mehrere Wachen brauchen: Zeitgrenze um Datenbank-Zugriffe, Wiener Uhrzeit fuer die Nachrichten
   zusagen.js         Gemeinsame Fristlogik fuer datierte oeffentliche Zusagen: ZDR-Pruefdatum und Pruefdatum der Barrierefreiheit (Erinnerung und CI-Waechter rechnen mit derselben Definition)
   locales/           Backend-Locale-Dateien
     manifest.json    Verfuegbare Sprachen + Default

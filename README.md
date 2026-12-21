@@ -110,15 +110,16 @@ functions/src/              Firebase Cloud Functions (2nd Gen, Node 24, europe-w
   upload.js                 Multipart- und JSON-Body-Parsing
   auth.js                   HMAC-basierte Admin-Token + Nonces
   domains.js                Zentrale CORS-/Origin-Whitelist
-  notify.js                 ntfy Push-Benachrichtigungen bei Limit-Erreichung
+  notify.js                 ntfy Push-Benachrichtigungen (Stundenlimit, Wachen, Erinnerung); Fehlerzeile, wenn eine nicht zugestellt wird
   kapazitaets-wache.js      Meldet, wenn Einstellungssatz und Warteschlange auseinanderlaufen
   laufzeit-wache.js         Meldet, wenn Analysen an ihre Zeitgrenze stossen
   wartezeit-wache.js        Push, wenn eine Analyse laenger als 5 Minuten auf ihren Start wartet (vom Aufraeumdienst je Lauf gerufen)
   guthaben-wache.js         Push, wenn Mistral wegen der Abrechnung ablehnt, etwa bei leerem Guthaben (vom Aufraeumdienst je Lauf gerufen)
   werbe-wache.js            Push, wenn die Beast-Werbung laenger als 30 Minuten am Stueck ausfaellt (vom Aufraeumdienst je Lauf gerufen)
   statistik.js              Dauerhafte, anonyme Zaehler (Sammlung statistik): je 10 Minuten Ausgaenge und Dauer-Klassen, je Tag Browser-Fehler und Textmenge der KI
-  handle-erinnerung.js      Wochenlauf: ntfy-Push vor Ablauf der halbjaehrlichen ZDR-Nachpruefung und der halbjaehrlichen Pruefung der Barrierefreiheit (mit Anleitung)
-  erinnerungs-waechter.js   Meldet, wenn die Wochen-Erinnerung ausbleibt
+  handle-erinnerung.js      Taeglicher Lauf, hoechstens ein Push je Woche: ntfy-Push vor Ablauf der halbjaehrlichen ZDR-Nachpruefung und der halbjaehrlichen Pruefung der Barrierefreiheit (mit Anleitung)
+  erinnerungs-waechter.js   Meldet, wenn die Erinnerung oder die taegliche Wache ausbleibt oder der Wartungsmodus laenger als 60 Minuten an ist
+  wachen-hilfen.js          Zeitgrenze um Datenbank-Zugriffe und Wiener Uhrzeit fuer die Wachen
   zusagen.js                Gemeinsame Fristlogik fuer datierte Zusagen: ZDR-Pruefdatum, Pruefdatum der Barrierefreiheit (Erinnerung + CI-Waechter)
   i18n.js                   Backend-Locale-Loader (loadPrompts, loadAnimals, resolveLanguage)
   locales/                  Backend-Locale-Dateien (de/prompts.js, de/muster.js, de/kurzauftrag.js, de/animals.js, en/..., manifest.json)

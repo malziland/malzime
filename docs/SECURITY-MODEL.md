@@ -2147,8 +2147,11 @@ Large, in der EU“ bzw. Mistral AI als Auftragsverarbeiter, keine Modellfassung
 — beides gilt für Large 3 wie für Large 4 (Suche am 19.11.2026: `git grep -n -i
 -E "large[- ]?4|large-2512|large 3|mistral large"` findet in `public/` nur die
 Kurzvorstellung DE/EN mit „Mistral Large“). Die Zusage, dass Mistral Ein- und
-Ausgaben nicht speichert, gilt für die ganze Organisation, nicht je Modell. Large 3
-lief bis 01.11.2026 mit genau diesen Zusagen. Keine Änderung an Rechtstexten nötig.
+Ausgaben nicht speichert, ist für Large 3 belegt; Large 3 lief bis 01.11.2026
+damit. Keine Änderung an Rechtstexten nötig. Berichtigt am 21.12.2026: Hier
+stand, die Zusage gelte für die ganze Organisation und nicht je Modell. Mistral
+nimmt aber Modelle im Vorschau-Stand davon aus, und für Large 4 liegt kein Beleg
+vor (Abschnitt „Jedes Modell außer Large 3 braucht eine Freigabe“).
 
 **Preis.** Large 4 traf in der Messung vom 31.10.2026 das Alter Erwachsener
 besser. Mit Large 3 kommt die frühere Genauigkeit zurück.
@@ -2179,9 +2182,9 @@ gebraucht, obwohl nur ein Name wechselte.
 **Warum das die frühere Regel „Modell bleibt im Code“ nicht bricht.** Die Regel
 schützte die Zusage, welches Modell rechnet: Ein Schreibzugriff sollte die
 Analyse nicht still auf ein fremdes Modell lenken können. Das bleibt so —
-wählbar ist nur, was im Code in `MODELL_EINSTELLUNGEN` steht (Large 3 und
-Large 4; seit 19.12.2026 auch Mistral 5 Nano, gesperrt bis zur bestätigten
-Datenschutz-Zusage, eigener Abschnitt unten), alle am EU-Endpunkt.
+wählbar ist nur, was im Code in `MODELL_EINSTELLUNGEN` steht (Large 3; Large 4
+und seit 19.12.2026 Mistral 5 Nano, beide gesperrt bis zur bestätigten
+Datenschutz-Zusage, eigene Abschnitte unten), alle am EU-Endpunkt.
 Jeder andere Wert legt den Satz still, statt ihn zu übernehmen. Ein neues
 Modell braucht weiterhin Code, Messung und Auslieferung. Sichtbar ist die Wahl
 im Protokoll jeder Analyse (Feld `model`), in der Zeile des Einstellungssatzes
@@ -2238,6 +2241,28 @@ setzen. Das ist ein bewusster Eingriff, kein Versehen, und in `/api/stats` sicht
 
 **Bedingung für Neubewertung.** Mistral gibt Nano offiziell frei, ändert Namen oder
 Preis, oder die Nachmessung vor dem Umschalten weicht ab.
+
+## Jedes Modell außer Large 3 braucht eine Freigabe (21.12.2026)
+
+**Entscheidung.** Ohne das Feld `modellFreigabe` rechnet nur Large 3
+(`mistral-large-2512`). Large 4 braucht jetzt dieselbe Freigabe wie Mistral 5
+Nano: Das Umschalt-Skript verlangt `--zusage-bestaetigt`, und der Server lehnt
+den Einstellungssatz sonst ab. Gesperrt ist die Vorgabe (`zusageBelegt` in
+`functions/src/modell-einstellungen.js` fehlt): Ein neues Modell ist gesperrt,
+bis jemand den Beleg einträgt.
+
+**Begründung.** Die Datenschutzerklärung sagt zu, dass Mistral Ein- und Ausgaben
+nicht speichert. Belegt ist das für Large 3. Auf Large 4 ließ sich ohne jede
+Nachfrage umschalten.
+
+**Preis.** Wird Large 3 langsam, ist der Wechsel auf Large 4 ein Schritt länger:
+erst die Zusage prüfen, dann umschalten. Am besten vorher klären.
+
+**Am laufenden Betrieb** ändert sich nichts: Large 3 braucht keine Freigabe, auch
+wenn das Feld `modell` fehlt (`kurzauftrag.test.js`, `betriebsprofil-modell.test.js`).
+
+**Neubewertung**, wenn die Zusage für Large 4 schriftlich vorliegt: dann dort
+`zusageBelegt` eintragen.
 
 ## Hochladen: stille Wiederholung, Auftragsnummer aus einer Zufallszahl des Browsers (17.12.2026)
 

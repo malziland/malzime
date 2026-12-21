@@ -10,19 +10,19 @@
  *
  * SICHERUNGEN, weil dieses Skript in die Produktionsdatenbank schreibt:
  *   · nur erlaubte Modelle (modell-einstellungen.js);
- *   · Mistral 5 Nano nur mit --zusage-bestaetigt: Solange Mistral es als
- *     Vorschau fuehrt, gilt die Zusage „nichts wird gespeichert“ dafuer nicht.
- *     Was vorher zu pruefen ist, steht in docs/RUNBOOK.md, Abschnitt 3c;
+ *   · jedes Modell ausser Large 3 nur mit --zusage-bestaetigt: Belegt ist die
+ *     Zusage „nichts wird gespeichert“ nur fuer Large 3; Vorschau-Modelle nimmt
+ *     Mistral davon aus. Was vorher zu pruefen ist, steht in docs/RUNBOOK.md, Abschnitt 3c;
  *   · der aktive Satz muss zum Modell passen — mit derselben Pruefung, die im
  *     Betrieb entscheidet; sonst liefe danach keine Analyse;
  *   · ohne --ausfuehren wird nur angezeigt;
- *   · es schreibt NUR die Felder modell und (bei Nano) modellFreigabe (update) und misst danach nach;
+ *   · es schreibt NUR die Felder modell und (ausser bei Large 3) modellFreigabe (update) und misst danach nach;
  *   · es weigert sich, wenn FIRESTORE_EMULATOR_HOST gesetzt ist.
  *
  * Aufruf:
  *   node scripts/modell-umschalten.js mistral-large-2512               nur anzeigen
  *   node scripts/modell-umschalten.js mistral-large-2512 --ausfuehren  wirklich schreiben
- *   node scripts/modell-umschalten.js mistral-5-nano --zusage-bestaetigt [--ausfuehren]
+ *   node scripts/modell-umschalten.js mistral-large-4 --zusage-bestaetigt [--ausfuehren]
  *   … --projekt <projekt-id>                                           anderes Projekt als "malzime"
  */
 const pfad = require("path");

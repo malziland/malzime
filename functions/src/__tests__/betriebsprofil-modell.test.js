@@ -80,9 +80,18 @@ describe("Feld modell im Einstellungssatz", () => {
     }
   );
 
+  test("Large 4 ohne Freigabe rechnet nicht, mit Freigabe schon (P4-K01)", async () => {
+    setze({ aktiv: AKTIV, modell: "mistral-large-4", profile: PROFILE });
+    const stand = await geltendeWerte();
+    expect(stand.werte).toBeNull();
+    expect(stand.grund).toMatch(/nicht freigegeben/);
+    setze({ aktiv: AKTIV, modell: "mistral-large-4", modellFreigabe: "mistral-large-4", profile: PROFILE });
+    expect((await geltendeWerte()).werte).not.toBeNull();
+  });
+
   test("passt der Satz nicht zum Modell, wird er abgelehnt (Large 4 braucht mehr Text)", async () => {
     /* Der Testsatz erlaubt weniger Text, als Large 4 braucht. */
-    setze({ aktiv: "t", modell: "mistral-large-4", profile: { t: SATZ } });
+    setze({ aktiv: "t", modell: "mistral-large-4", modellFreigabe: "mistral-large-4", profile: { t: SATZ } });
     const stand = await geltendeWerte();
     expect(stand.werte).toBeNull();
     expect(stand.grund).toMatch(/singleLargeMaxTokens .* zu klein/);
@@ -100,7 +109,7 @@ test("Lesefehler: das zuletzt gelesene Modell (Large 4) gilt weiter", async () =
   const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
   const echt = Date.now;
   try {
-    setze({ aktiv: AKTIV, profile: PROFILE, modell: "mistral-large-4" });
+    setze({ aktiv: AKTIV, profile: PROFILE, modell: "mistral-large-4", modellFreigabe: "mistral-large-4" });
     expect((await geltendeWerte()).modell).toBe("mistral-large-4");
     mockDoc.wirft = true;
     const spaeter = echt() + 31_000;

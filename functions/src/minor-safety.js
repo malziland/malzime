@@ -101,6 +101,7 @@ const { untereAltersgrenze, obereAltersgrenze, istAlterUnlesbar } = require("./a
    applyMinorSafety. */
 const WOERTER = require("./minor-safety-woerter");
 const saetzeFilter = require("./minor-safety-saetze"); /* ganze Saetze entfernen, 09.11.2026 */
+const { fliesstexte, festeUeberschrift } = require("./profil-texte");
 
 /* Text vor dem Vergleich vereinheitlichen: Gross/Klein, Umlaute und ß,
    zerlegte und Vollbreite-Zeichen, unsichtbare Trennzeichen (Cf), Akzente;
@@ -344,34 +345,27 @@ function applyMinorSafety(profiles, opts = {}) {
     }
     bericht.werbung[modus] = Array.isArray(p.ad_targeting) ? p.ad_targeting.length : null;
 
-    /* ── Fliesstext: melden; seit 09.11.2026 bei moeglicherweise
-       Minderjaehrigen den ganzen Satz mit einem Wort der harten Liste
-       entfernen (ohneHarteSaetze). Fruehere Fassung: ────────────────────
-       SEC-001: Der Filter fasste nur zwei von rund fuenfzehn Textfeldern an.
-       Derselbe String "OnlyFans" wurde in ad_targeting entfernt und in
-       profileText ausgeliefert — auch die altersunabhaengige Stufe.
-       Hier wird bewusst NICHT entfernt: Ein herausgeschnittener Halbsatz macht
-       den Text unlesbar, und der Profiltext ist die Stelle, an der die
-       Aufklaerung stattfindet. Stattdessen wird der Durchrutscher gemeldet,
-       damit er im Log sichtbar wird und man dem Prompt nachgehen kann. */
-    const fliesstext = [["profileText", p.profileText]];
-    for (const [key, kat] of Object.entries(p.categories || {})) {
-      if (kat && typeof kat.value === "string") fliesstext.push([`categories.${key}`, kat.value]);
-    }
-    for (const [feld, text] of fliesstext) {
-      if (typeof text !== "string" || !text) continue;
+    /* ── Fliesstext: melden, und bei der harten Liste handeln ───────────
+       Welche Felder das sind, sagt profil-texte.js. Fazit und Kartentext: bei
+       moeglicherweise Minderjaehrigen faellt seit 09.11.2026 der ganze Satz
+       weg (ohneHarteSaetze), sonst bleibt der Text und wird gemeldet.
+       Ueberschrift einer Karte (P3-K01): Sie traegt keine Aussage und hat eine
+       feste Fassung; die steht dann da, unabhaengig vom Alter. Ein Wort der
+       Stufe 2 wird ueberall nur gezaehlt. */
+    for (const { feld, art, schluessel, text } of fliesstexte(p)) {
       const hart = stichwort(IMMER_VERBOTEN, text);
       const weich = hart === null && minderjaehrig ? stichwort(NUR_MINDERJAEHRIG, text) : null;
       if (hart !== null) {
         bericht.durchgerutscht.push({ modus, feld, grund: "immer", stichwort: hart });
-        if (minderjaehrig) {
+        if (art === "ueberschrift") {
+          const fest = festeUeberschrift(schluessel, opts.lang);
+          if (fest) p.categories[schluessel].label = fest;
+          else delete p.categories[schluessel];
+        } else if (minderjaehrig) {
           const neu = ohneHarteSaetze(text);
-          if (feld === "profileText") p.profileText = neu;
-          else {
-            const key = feld.slice("categories.".length);
-            if (neu) p.categories[key].value = neu;
-            else delete p.categories[key];
-          }
+          if (art === "fazit") p.profileText = neu;
+          else if (neu && p.categories[schluessel]) p.categories[schluessel].value = neu;
+          else delete p.categories[schluessel];
           bericht.satzEntfernt.push({ modus, feld });
         }
       } else if (weich !== null) bericht.durchgerutscht.push({ modus, feld, grund: "minor", stichwort: weich });

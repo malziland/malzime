@@ -91,6 +91,36 @@ test("Stundenlimit erreicht: Fehlerzeile ohne Knopf-Links", async () => {
   expect(fehler.mock.calls[0][0]).not.toMatch(/hmac|geheimes-topic|s3cret/);
 });
 
+/* Der Einlass versucht es nach einem `false` mit dem naechsten Upload wieder. */
+describe("Rueckgabe von notifyLimitReached", () => {
+  const melde = (mehr = {}) =>
+    notify.notifyLimitReached({ ...ZIEL, adminSecret: "s3cret", count: 500, limit: 500, ...mehr });
+
+  test("true nur, wenn der Versand bestaetigt ist", async () => {
+    expect(await melde()).toBe(false);
+    antwort = async () => {
+      throw new Error("ECONNREFUSED");
+    };
+    expect(await melde()).toBe(false);
+    antwort = async () => ({ ok: true });
+    expect(await melde()).toBe(true);
+    expect(await melde({ ntfyUrl: "" })).toBe(false);
+    expect(await melde({ ntfyUrl: "none", ntfyTopic: "none" })).toBe(false);
+    expect(await melde({ adminSecret: undefined })).toBe(false);
+  });
+
+  test("viele Versuche in einer Stoerung: eine Fehlerzeile, nach einem Erfolg wieder eine", async () => {
+    const scheitert = antwort;
+    for (let i = 0; i < 6; i += 1) await melde();
+    expect(zeilen()).toHaveLength(1);
+    antwort = async () => ({ ok: true });
+    await melde();
+    antwort = scheitert;
+    await melde();
+    expect(zeilen()).toHaveLength(2);
+  });
+});
+
 test("die Alarmregel erfasst die Dienste, die so melden", () => {
   const doku = fs.readFileSync(path.join(__dirname, "../../../docs/ERROR-ALERTING.md"), "utf8");
   const dienste = doku.match(/service_name=\(("admin" OR [^)]*)\)/)[1];

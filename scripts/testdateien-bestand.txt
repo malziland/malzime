@@ -34,6 +34,7 @@ e2e/tastatur-erreichbarkeit.test.js
 functions/src/__tests__/abkuendigungen-script.test.js
 functions/src/__tests__/abmelden-ueber-adressgrenze.test.js
 functions/src/__tests__/abweisungen-zaehlen.test.js
+functions/src/__tests__/admin-boost-echt.test.js
 functions/src/__tests__/admin.test.js
 functions/src/__tests__/age-markers.test.js
 functions/src/__tests__/alters-obergrenze.test.js
@@ -156,6 +157,7 @@ functions/src/__tests__/mistral-rumpf-zeitgrenze.test.js
 functions/src/__tests__/mistral-verbindungsabbruch.test.js
 functions/src/__tests__/mistral-zeitbudget.test.js
 functions/src/__tests__/mistral.test.js
+functions/src/__tests__/nonce-genau-einmal.test.js
 functions/src/__tests__/notify-riegel.test.js
 functions/src/__tests__/notify.test.js
 functions/src/__tests__/nur-nachtrag-script.test.js
@@ -190,6 +192,7 @@ functions/src/__tests__/upload-http.test.js
 functions/src/__tests__/upload.test.js
 functions/src/__tests__/verify-infrastructure-script.test.js
 functions/src/__tests__/verify-infrastructure-wiederholungsregel.test.js
+functions/src/__tests__/verlorene-bestaetigung-wachen.test.js
 functions/src/__tests__/vor-dem-push-script.test.js
 functions/src/__tests__/wachen-nachricht-ohne-satz.test.js
 functions/src/__tests__/wachen-nicht-blind.test.js

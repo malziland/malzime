@@ -399,6 +399,8 @@ Links der Knöpfe. Sie fällt in die vorhandene Richtlinie „malziME Function E
 - **Wartezeit, Beast-Werbung, Guthaben** versuchen es selbst wieder: Fehlerzeile erst
   nach drei gescheiterten Versuchen in Folge, solange es anhält nach 24 Stunden erneut.
   Gezählt wird je Instanz.
+- **Stundenlimit:** Fehlerzeile beim ersten Fehlschlag, solange es anhält nach 24 Stunden
+  erneut; der Einlass versucht es mit einem späteren Upload wieder.
 - **Laufzeit-Wache:** Fehlerzeile sofort; die Nachricht gilt nicht als gemeldet, der
   nächste Morgen versucht es wieder.
 - **Erinnerung:** Ihr Dienst steht in keiner Alarmregel. Sie vermerkt den Fehlschlag in

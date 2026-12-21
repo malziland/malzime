@@ -163,6 +163,7 @@ describe("notifyLimitReached", () => {
         count: 1000,
         limit: 1000,
       })
-    ).resolves.toBeUndefined();
+      /* Seit 21.12.2026 erfaehrt der Einlass, dass nichts hinausging. */
+    ).resolves.toBe(false);
   });
 });

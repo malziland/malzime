@@ -5,7 +5,8 @@ const { lokalSchalterAn } = require("./lokale-schalter");
 
 /**
  * Sendet eine Push-Benachrichtigung über ntfy wenn das Stundenlimit erreicht wird.
- * Nur 1× pro Limit-Fenster (bei justReached), nicht bei jeder blockierten Anfrage.
+ * Wie oft, entscheidet der Einlass. Rückgabe: true nur, wenn der Server die
+ * Nachricht angenommen hat; bei false versucht es der Einlass später wieder.
  */
 
 /* ══════════════════════════════════════════════════════════════════════
@@ -101,12 +102,14 @@ const ERINNERN_NACH_MS = 24 * 60 * 60 * 1000;
    Lebt in der Instanz, wie die Zaehler der Wachen. */
 const gescheitert = new Map();
 
-function meldeGescheitert({ titel, text, grund, wiederholt }) {
-  if (wiederholt) {
+/* `abVersuch`: Der Absender versucht es selbst wieder — Fehlerzeile erst ab dem
+   so vielten Fehlschlag in Folge, dann einmal am Tag. Ohne: jedes Mal. */
+function meldeGescheitert({ titel, text, grund, abVersuch = null }) {
+  if (abVersuch !== null) {
     const stand = gescheitert.get(titel) || { versuche: 0, gemeldetUm: null };
     stand.versuche += 1;
     gescheitert.set(titel, stand);
-    if (stand.versuche < VERSUCHE_BIS_ALARM) return;
+    if (stand.versuche < abVersuch) return;
     if (stand.gemeldetUm !== null && Date.now() - stand.gemeldetUm < ERINNERN_NACH_MS) return;
     stand.gemeldetUm = Date.now();
   }
@@ -149,11 +152,11 @@ async function zustellen(ntfyUrl, rumpf, abruf = null) {
 }
 
 async function notifyLimitReached({ ntfyUrl, ntfyTopic, adminSecret, count, limit }) {
-  if (!ntfyEingerichtet(ntfyUrl, ntfyTopic)) return;
+  if (!ntfyEingerichtet(ntfyUrl, ntfyTopic)) return false;
   const stumm = versandUnterdrueckt();
   if (stumm) {
     console.log(JSON.stringify({ step: "notify", status: "unterdrueckt", grund: stumm, count, limit }));
-    return;
+    return false;
   }
 
   const baseUrl = SITE_URL;
@@ -165,7 +168,7 @@ async function notifyLimitReached({ ntfyUrl, ntfyTopic, adminSecret, count, limi
     const { werte } = await geltendeWerte();
     if (!werte) {
       console.error(JSON.stringify({ step: "notify", grund: "kein Einstellungssatz — keine Aktions-Knoepfe" }));
-      return;
+      return false;
     }
     const boostToken = createAdminToken("boost", adminSecret, werte.ticketGueltigkeitMs);
     const resetToken = createAdminToken("reset", adminSecret, werte.ticketGueltigkeitMs);
@@ -194,10 +197,17 @@ async function notifyLimitReached({ ntfyUrl, ntfyTopic, adminSecret, count, limi
         },
       ],
     });
-    if (grund) meldeGescheitert({ titel, grund });
+    if (grund === null) {
+      gescheitert.delete(titel);
+      return true;
+    }
+    /* Der naechste Upload versucht es wieder: sofort melden, aber einmal am Tag. */
+    meldeGescheitert({ titel, grund, abVersuch: 1 });
+    return false;
   } catch (err) {
     console.log(JSON.stringify({ warning: "ntfy-error", error: err.message }));
-    meldeGescheitert({ titel, grund: err.message });
+    meldeGescheitert({ titel, grund: err.message, abVersuch: 1 });
+    return false;
   }
 }
 
@@ -236,7 +246,7 @@ async function sendeNtfy({
     return true;
   }
   if (beiFehlschlag !== "absender") {
-    meldeGescheitert({ titel, text, grund, wiederholt: beiFehlschlag === "wiederholt" });
+    meldeGescheitert({ titel, text, grund, abVersuch: beiFehlschlag === "wiederholt" ? VERSUCHE_BIS_ALARM : null });
   }
   return false;
 }

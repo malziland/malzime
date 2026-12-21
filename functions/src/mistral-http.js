@@ -93,10 +93,10 @@ async function leseStreamAntwort(res, onLiveText, httpStart, spur) {
     zeilenRest += decoder.decode(value, { stream: true });
 
     /* Nur KOMPLETTE Zeilen verarbeiten; der Rest wartet auf den naechsten
-       Chunk. Ein \r vor dem \n (CRLF) wird mit abgeraeumt. */
+       Chunk. Ein \r vor dem \n (CRLF) nimmt trim() unten weg. */
     let umbruch;
     while ((umbruch = zeilenRest.indexOf("\n")) >= 0) {
-      const zeile = zeilenRest.slice(0, umbruch).replace(/\r$/, "");
+      const zeile = zeilenRest.slice(0, umbruch);
       zeilenRest = zeilenRest.slice(umbruch + 1);
       if (!zeile.startsWith("data:")) continue; /* Leerzeilen, Kommentare */
       const nutzlast = zeile.slice(5).trim();
@@ -349,6 +349,7 @@ async function callMistralRawUnthrottled({
       clearTimeout(timeoutId);
       const e = new Error(`Mistral HTTP ${res.status}: ${bodyText.slice(0, 200).replace(/\s+/g, " ")}`);
       e.status = res.status;
+      e.wiederholungen = wiederholungen;
       /* Grund einer Ablehnung wegen der Abrechnung (guthaben-wache.js): aus dem ganzen
          Rumpf, die Meldung oben ist gekuerzt. Nur vier Ziffern. */
       if (res.status === 402 || res.status === 403)

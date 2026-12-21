@@ -79,6 +79,16 @@ describe.each(MODELLE)("%s", (modell) => {
   });
 });
 
+/* Der Abriss hat den zweiten Versuch schon verbraucht: kein dritter, bezahlter. */
+test("Abriss, dann leere Antwort: es bleibt bei zwei Anfragen", async () => {
+  const abriss = () => {
+    throw new TypeError("fetch failed");
+  };
+  const { ergebnis, anfragen } = await lauf([abriss, () => strom()]);
+  expect(anfragen).toBe(2);
+  expect(ergebnis).toMatchObject({ normal: null, boost: null, absage: false });
+});
+
 test("weniger als 60 s Budget: kein zweiter Versuch", async () => {
   const { ergebnis, anfragen } = await lauf([() => strom()], { budget: 59_999 });
   expect(anfragen).toBe(1);

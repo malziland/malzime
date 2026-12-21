@@ -374,7 +374,8 @@ async function runSingleLargeCall(imageBuffer, mimeType, remainingBudget, lang, 
        Anzeige, die die Seite sprengt, und eine Zusage, die nicht mehr stimmt.
        Der Anker selbst ist von Natur aus kurz ("34, weiblich"); 120 Zeichen sind
        grosszuegig. Danach gilt dieselbe Grenze wie fuer jeden Kartenwert. */
-    const ankerKurz = a.slice(0, ANKER_MAX);
+    /* An der Wortgrenze, nie mitten im Wort (P3-K07). */
+    const ankerKurz = a.length <= ANKER_MAX ? a : a.slice(0, ANKER_MAX).replace(/[\s,;]+\S*$/, "");
     const zusammen = rest ? `${ankerKurz}. ${rest}` : ankerKurz;
     return zusammen.slice(0, STRING_BOUND_CATEGORY);
   }

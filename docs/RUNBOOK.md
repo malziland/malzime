@@ -1057,7 +1057,11 @@ wie lange die Auswahl offen war, gemessen ab dem Tippen auf die Auswahl (0 =
 nicht gemessen). Sofort leer zurück oder erst nach einer Weile — was das am
 Gerät bedeutet, zeigt erst der Versuch dort. Nicht mit „Abbrechen“
 gleichsetzen: In Chromium löst ein echtes Abbrechen ohne vorheriges Foto gar
-keine Meldung aus (Abnahme 14.10.2026; am Samsung-Gerät nicht geprüft).
+keine Meldung aus (Abnahme 14.10.2026; am Samsung-Gerät nicht geprüft). Seit
+21.12.2026 gilt das auch nach einem Foto: Das Antippen leert die vorige Wahl,
+damit dieselbe Datei noch einmal gewählt werden kann; ein Abbrechen danach
+ändert für den Browser nichts mehr. Die Phase `auswahl-leer-nach-foto` sollte
+dadurch seltener werden und steht dann nicht mehr für ein bloßes Abbrechen.
 
 **Seit 09.11.2026 gibt es einen Ausweichweg** (Ursache am Prüfgerät nachgestellt:
 Chrome merkt sich bei der Auswahl die Zeitangabe des Fotos; legt Android die

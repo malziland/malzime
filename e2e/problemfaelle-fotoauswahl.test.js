@@ -108,3 +108,46 @@ test.describe("Beispielbild nach einem hochgeladenen Foto (P1-K01)", () => {
     expect(bilder[0] === erwartet).toBe(true);
   });
 });
+
+/* Der echte Weg: auf das Feld tippen, im Auswahlfenster eine Datei von der
+   Platte nehmen. `setInputFiles` am Feld selbst loest keinen Klick aus. */
+async function imFensterWaehlen(page, dateien) {
+  const [fenster] = await Promise.all([page.waitForEvent("filechooser"), page.click(".file-drop")]);
+  await fenster.setFiles(dateien);
+}
+
+test.describe("Dasselbe Foto noch einmal wählen (P1-K02)", () => {
+  test("die zweite Wahl derselben Datei startet einen neuen Durchgang", async ({ page }) => {
+    const bilder = await seiteOeffnen(page);
+    await imFensterWaehlen(page, FOTO);
+    await expect.poll(() => bilder.length, { timeout: 15000 }).toBe(1);
+    await expect(page.locator("#status")).toContainText("warten sehr viele Analysen");
+    await imFensterWaehlen(page, FOTO);
+    await expect.poll(() => bilder.length, { timeout: 15000 }).toBe(2);
+    expect(bilder[1] === bilder[0]).toBe(true);
+    /* Auch: Foto, Beispielbild, dasselbe Foto. */
+    await page.click('[data-demo="selfie"]');
+    await expect.poll(() => bilder.length, { timeout: 15000 }).toBe(3);
+    await imFensterWaehlen(page, FOTO);
+    await expect.poll(() => bilder.length, { timeout: 15000 }).toBe(4);
+    expect(bilder[3] === bilder[0]).toBe(true);
+  });
+
+  test("ein geöffnetes und leer verlassenes Fenster ändert nichts am laufenden Foto", async ({ page }) => {
+    const bilder = await seiteOeffnen(page);
+    const fehler = [];
+    await page.route("**/api/errors", (r) => {
+      fehler.push(JSON.parse(r.request().postData()));
+      return json(r, 200, {});
+    });
+    await imFensterWaehlen(page, FOTO);
+    await expect.poll(() => bilder.length, { timeout: 15000 }).toBe(1);
+    await expect(page.locator("#imagePreview img")).toHaveCount(1);
+    await Promise.all([page.waitForEvent("filechooser"), page.click(".file-drop")]);
+    await page.waitForTimeout(800);
+    expect(bilder).toHaveLength(1);
+    await expect(page.locator("#imagePreview img")).toHaveCount(1);
+    /* Das Leeren beim Antippen ist keine „leere Auswahl“ und wird nicht gemeldet. */
+    expect(fehler.filter((f) => String(f.phase).startsWith("auswahl-leer"))).toEqual([]);
+  });
+});

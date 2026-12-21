@@ -57,7 +57,13 @@ starteFotoHelfer();
    Wartezeit versetzt. */
 /* Das Tippen auf die Fotoauswahl oeffnet sie (auch ueber das Etikett und per
    Tastatur kommt hier ein Klick an) — ab hier misst die Dauer, falls die
-   Auswahl leer zurueckkommt (js/foto-fehler.js). */
+   Auswahl leer zurueckkommt (js/foto-fehler.js).
+   P1-K02: Dabei wird die vorige Wahl geleert, sonst meldet der Browser
+   dieselbe Datei nicht als neue Wahl, und der zweite Versuch nach einer
+   Fehlermeldung bleibt wirkungslos. Hier und nicht gleich nach der Auswahl:
+   Dann ist die Datei laengst gelesen, der Zugriff auf sie wird nicht beruehrt.
+   Das Leeren loest selbst kein `change` aus, also auch keine Meldung. */
+elements.fileInput.addEventListener("click", () => (elements.fileInput.value = ""));
 elements.fileInput.addEventListener("click", () => merkeAuswahlGeoeffnet());
 elements.fileInput.addEventListener("change", () => {
   const file = elements.fileInput.files[0];

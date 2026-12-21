@@ -29,7 +29,9 @@
  * jede Minute dieselbe Nachricht (Abnahme 19.12.2026).
  */
 
+const { randomUUID } = require("crypto");
 const { datenbank } = require("./db");
+const { mitZeitgrenze, wienerZeit } = require("./wachen-hilfen");
 
 const DOKUMENT = "stats/guthaben-wache";
 
@@ -39,9 +41,10 @@ const DOKUMENT = "stats/guthaben-wache";
 const RUHE_MS = 60 * 60 * 1000;
 /* BLEIBT IM CODE — so lange haelt eine Reservierung, wie bei der Werbe-Wache. */
 const RESERVIERUNG_MS = 5 * 60 * 1000;
-/* BLEIBT IM CODE — Schutzgrenze: Haengt die Datenbank, wartet weder das Kind
-   noch das Loeschen laenger auf diese Wache. */
-const WARTEN_MS = 5000;
+/* BLEIBT IM CODE — Hoechstalter der letzten Ablehnung (P5-K12), genau 24 Stunden
+   meldet noch: Kam der Push so lange nicht hinaus und lehnt Mistral nicht mehr
+   ab, ist laengst aufgeladen, und "keine Analyse geht durch" waere falsch. */
+const VERALTET_MS = 24 * 60 * 60 * 1000;
 /* BLEIBT IM CODE — wie bei den anderen Wachen: so viele Laeufe ohne Messung
    hintereinander, dann eine Fehlerzeile. */
 const FEHLER_BIS_ALARM = 5;
@@ -63,14 +66,6 @@ const URSACHEN = {
 };
 
 let fehlerInFolge = 0;
-
-function mitZeitgrenze(versprechen) {
-  let uhr;
-  const grenze = new Promise((_, ablehnen) => {
-    uhr = setTimeout(() => ablehnen(Object.assign(new Error("Zeitgrenze"), { code: "zeitgrenze" })), WARTEN_MS);
-  });
-  return Promise.race([versprechen, grenze]).finally(() => clearTimeout(uhr));
-}
 
 /** Lehnt Mistral wegen der Abrechnung ab? Status und Code entscheiden, nie der Text. */
 const istAbrechnungsfehler = (err) =>
@@ -104,30 +99,38 @@ async function vermerkeAblehnung(err, jetzt = Date.now()) {
 }
 
 /** Ist diese Ablehnung eine Nachricht wert? (reine Rechnung) */
-function meldepflichtig(letzteAblehnung, letzteMeldung) {
-  if (typeof letzteAblehnung !== "number") return false;
+function meldepflichtig(letzteAblehnung, letzteMeldung, jetzt = letzteAblehnung) {
+  if (typeof letzteAblehnung !== "number" || jetzt - letzteAblehnung > VERALTET_MS) return false;
   return typeof letzteMeldung !== "number" || letzteAblehnung - letzteMeldung >= RUHE_MS;
 }
 
 /** Text der Nachricht (reine Rechnung). */
-function baueMeldung(code) {
+function baueMeldung(code, letzteAblehnung = null) {
   const ursache = URSACHEN[code] || `Mistral lehnt wegen der Abrechnung ab (Code ${code || "unbekannt"}).`;
+  const zuletzt = letzteAblehnung === null ? "" : `Letzte Ablehnung: ${wienerZeit(letzteAblehnung)} (Wiener Zeit). `;
   return (
-    `malziME: ${ursache} Es geht keine Analyse mehr durch. ` +
+    `malziME: ${ursache} Es geht keine Analyse mehr durch. ${zuletzt}` +
     "Beheben: admin.mistral.ai, Bereich Billing. Danach laeuft es von selbst weiter."
   );
 }
 
 /* Reserviert die Nachricht, falls eine faellig ist — in einer Transaktion,
-   damit zwei Laeufe nicht zugleich senden. Rueckgabe: { status, code }. */
+   damit zwei Laeufe nicht zugleich senden. Rueckgabe: { status, code, abgelehntUm }. */
 function reservieren(ref, jetzt) {
+  /* Zufallszahl je Aufruf: Geht nur die Bestaetigung der Datenbank verloren,
+     trifft die Wiederholung auf die EIGENE Reservierung (Bauart von P2-K02). */
+  const lauf = randomUUID();
+  let reserviert = null;
   return datenbank().runTransaction(async (tx) => {
     const snap = await tx.get(ref);
-    const { letzteAblehnung, letzteMeldung, reserviertBis, code = null } = (snap.exists && snap.data()) || {};
-    if (!meldepflichtig(letzteAblehnung, letzteMeldung)) return { status: "im-rahmen" };
+    const daten = (snap.exists && snap.data()) || {};
+    if (reserviert && daten.lauf === lauf) return reserviert;
+    const { letzteAblehnung, letzteMeldung, reserviertBis, code = null } = daten;
+    if (!meldepflichtig(letzteAblehnung, letzteMeldung, jetzt)) return { status: "im-rahmen" };
     if (typeof reserviertBis === "number" && jetzt < reserviertBis) return { status: "reserviert" };
-    tx.set(ref, { reserviertBis: jetzt + RESERVIERUNG_MS }, { merge: true });
-    return { status: "faellig", code };
+    tx.set(ref, { reserviertBis: jetzt + RESERVIERUNG_MS, lauf }, { merge: true });
+    reserviert = { status: "faellig", code, abgelehntUm: letzteAblehnung };
+    return reserviert;
   });
 }
 
@@ -143,7 +146,11 @@ async function pruefeGuthaben({ melder = null, jetzt = Date.now() } = {}) {
        Aufraeumdienst oeffnet nicht jede Minute eine Transaktion. */
     const snap = await mitZeitgrenze(ref.get());
     const { letzteAblehnung, letzteMeldung } = (snap.exists && snap.data()) || {};
-    const { status: lage, code } = meldepflichtig(letzteAblehnung, letzteMeldung)
+    const {
+      status: lage,
+      code,
+      abgelehntUm,
+    } = meldepflichtig(letzteAblehnung, letzteMeldung, jetzt)
       ? await mitZeitgrenze(reservieren(ref, jetzt))
       : { status: "im-rahmen" };
     /* "reserviert" ist kein Erfolg: Scheitert nur die Marke nach dem Versand,
@@ -151,7 +158,7 @@ async function pruefeGuthaben({ melder = null, jetzt = Date.now() } = {}) {
     if (lage === "im-rahmen") fehlerInFolge = 0;
     if (lage !== "faellig") return { status: lage };
     const zugestellt = melder
-      ? await Promise.resolve(melder(baueMeldung(code))).then(
+      ? await Promise.resolve(melder(baueMeldung(code, abgelehntUm))).then(
           (r) => r === true,
           () => false
         )

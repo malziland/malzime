@@ -233,7 +233,7 @@ Für Google Cloud Tasks gibt es keinen Emulator. Im Lokal-Modus (`QUEUE_LOCAL=1`
 | `handle-process-job.js` | Queue-Worker: claimt den Job, ruft die Mistral-Pipeline, schreibt das Ergebnis |
 | `handle-job-status.js` | Queue: Status-Polling für den Client + Liveness-Herzschlag (`GET`); Abmelden eines noch wartenden Auftrags, nur mit Abhol-Ticket (`DELETE`) |
 | `handle-reap.js` | Queue: Reaper (Minutentakt) für verlassene / hängende / abgelaufene Jobs |
-| `handle-erinnerung.js` | Wochenlauf (montags): erinnert per ntfy-Push, bevor die halbjährliche ZDR-Nachprüfung (eine Woche vorher) oder die halbjährliche Prüfung der Barrierefreiheit (drei Wochen vorher) fällig wird — inkl. Handlungsanleitung im Text |
+| `handle-erinnerung.js` | Täglicher Lauf, höchstens ein ntfy-Push je Zusage und Woche: erinnert, bevor die halbjährliche ZDR-Nachprüfung (eine Woche vorher) oder die halbjährliche Prüfung der Barrierefreiheit (drei Wochen vorher) fällig wird — inkl. Handlungsanleitung im Text |
 | `zusagen.js` | Gemeinsame Fristlogik für datierte öffentliche Zusagen: ZDR-Prüfdatum und Prüfdatum der Barrierefreiheit (Erinnerung + CI-Wächter rechnen mit derselben Definition) |
 | `jobs.js` | Queue: Job-Lebenszyklus + Firestore-Zugriff auf die `jobs`-Collection |
 | `cloud-tasks.js` | Queue: Cloud-Tasks-Anbindung (+ Lokal-Shim) |
@@ -253,7 +253,7 @@ Für Google Cloud Tasks gibt es keinen Emulator. Im Lokal-Modus (`QUEUE_LOCAL=1`
 | `middleware.js` | Rate-Limit + IP-Extraktion |
 | `upload.js` | Multipart- und JSON-Body-Parsing |
 | `auth.js` | HMAC-Admin-Tokens + Nonces |
-| `notify.js` | ntfy-Push bei Limit-Erreichung |
+| `notify.js` | ntfy-Push (Stundenlimit, Wachen, Erinnerung); Fehlerzeile, wenn einer nicht zugestellt wird |
 | `domains.js` | Zentrale CORS-Whitelist |
 | `i18n.js` | Backend-Locale-Loader |
 | `mistral-http.js` | Netzschicht zu Mistral: Zeitgrenzen, Wiederholung bei Überlast, Antwort als Strom |
@@ -276,7 +276,8 @@ Für Google Cloud Tasks gibt es keinen Emulator. Im Lokal-Modus (`QUEUE_LOCAL=1`
 | `ruecknahme.js` | Zurückgeben, was ein nie analysierter Auftrag belegt: Foto löschen und Platz im Stundenfenster freigeben, beides sofort begonnen — die eine Stelle dafür, abgewartet (auf jedes höchstens fünf Sekunden) |
 | `oeffentliche-huelle.js` | Was für jede öffentliche Schnittstelle gilt: `Cache-Control: no-store`, gepackte Anfragen abweisen (von `index.js` um jede öffentliche Function gelegt) |
 | `warteschlangen-rechnung.js` | Die eine Rechnung für Einlassgrenze und Wartezeit-Ansage: die engere von zwei Bremsen (Parallelität, Rate) |
-| `erinnerungs-waechter.js` | Wächter über die Wochen-Erinnerung: liest ihr Lebenszeichen, meldet veraltet, nie gelaufen oder wiederholt nicht lesbar (vom Aufräumdienst je Lauf gerufen) |
+| `erinnerungs-waechter.js` | Wächter über Läufe und Zustände, deren Ausfall sonst niemand meldet: Lebenszeichen der Erinnerung und der täglichen Wache, nicht zugestellter Push der Erinnerung, Wartungsmodus länger als 60 Minuten an (vom Aufräumdienst je Lauf gerufen) |
+| `wachen-hilfen.js` | Was mehrere Wachen brauchen: Zeitgrenze um Datenbank-Zugriffe, Wiener Uhrzeit für die Nachrichten |
 | `modell-einstellungen.js` | Erlaubte Mistral-Modelle und was am Aufruf je Modell anders ist; Nano nur mit bestätigter Datenschutz-Zusage (weitergereicht von `config.js`) |
 | `betriebsprofil-kopplung.js` | Welche Werte eines Satzes zusammenpassen müssen (reine Rechnung, von `betriebsprofil.js` aufgerufen) |
 | `produktiv-satz.js` | Betriebswerte für den echten Betrieb — Quelle für `config/betriebsprofil` |

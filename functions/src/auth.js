@@ -79,16 +79,30 @@ function verifyNonce(nonce, action, secret) {
  * Der Bearer-Pfad (direktes Admin-Secret) haengt nicht an Nonces, und die
  * Admin-Mutationen selbst schreiben ohnehin in Firestore — bei einem echten
  * Firestore-Ausfall geht durch fail-closed also nichts verloren.
+ *
+ * GENAU EINMAL: Geht nur die Bestaetigung der Datenbank verloren, wiederholt die
+ * Bibliothek den Schreibvorgang von selbst und meldet ALREADY_EXISTS ueber den
+ * eigenen Eintrag. Als eigener gilt er nur mit der Zufallszahl DIESES Aufrufs;
+ * jeder weitere Aufruf hat eine andere und bleibt abgewiesen.
  */
 async function consumeNonce(nonce) {
   const { datenbank } = require("./db");
   const hash = crypto.createHash("sha256").update(nonce).digest("hex").slice(0, 16);
   const ref = datenbank().collection("usedNonces").doc(hash);
+  const aufruf = crypto.randomUUID();
   try {
-    await ref.create({ usedAt: Date.now() });
+    await ref.create({ usedAt: Date.now(), aufruf });
     return true;
   } catch (err) {
-    if (err.code === 6) return false; // ALREADY_EXISTS
+    if (err.code === 6) {
+      /* ALREADY_EXISTS. Nicht nachlesbar heisst: abgewiesen. */
+      try {
+        const snap = await ref.get();
+        return Boolean(snap.exists && snap.data().aufruf === aufruf);
+      } catch (_) {
+        return false;
+      }
+    }
     console.log(JSON.stringify({ warning: "nonce-store-error", error: err.message }));
     return false; // fail-closed
   }

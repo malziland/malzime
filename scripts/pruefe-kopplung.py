@@ -222,17 +222,17 @@ ZEILEN_GRENZEN = {
     # rund 5 Prozent.
     "functions/src/betriebsprofil-kopplung.js": 150,
     "functions/src/meldungs-annahme.js": 115,
-    "functions/src/erinnerungs-waechter.js": 108,
+    "functions/src/erinnerungs-waechter.js": 240,  # 21.12.2026: drei Zustaende statt einem (P5-K01/K03/K06)
     "functions/src/warteschlangen-rechnung.js": 91,
     "functions/src/analyse-ausgang.js": 83,
     "functions/src/oeffentliche-huelle.js": 57,
     # 07./08.10.2026 (Pruefrunden): +50 — Loeschen und Freigabe beginnen
     # gleichzeitig, auf beide wird begrenzt gewartet, samt Begruendung.
     "functions/src/ruecknahme.js": 95,
-    "functions/src/index.js": 385,
+    "functions/src/index.js": 425,  # 21.12.2026: Einstiege fangen je Pruefung ab, lesen dreimal (P5-K03/K10)
     "functions/src/handle-reap.js": 357,
     "functions/src/handle-job-status.js": 354,
-    "functions/src/handle-erinnerung.js": 273,
+    "functions/src/handle-erinnerung.js": 300,  # 21.12.2026: taeglicher Lauf, ein Push je Woche (P5-K01)
     "public/js/auftrag-abfrage.js": 160,
     # 08.10.2026: aus api.js herausgeloest, als die Datei ueber ihre Grenze wuchs.
     "public/js/auftrag-abmelden.js": 115,

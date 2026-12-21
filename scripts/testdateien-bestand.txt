@@ -34,6 +34,7 @@ e2e/tastatur-erreichbarkeit.test.js
 functions/src/__tests__/abkuendigungen-script.test.js
 functions/src/__tests__/abmelden-ueber-adressgrenze.test.js
 functions/src/__tests__/abweisungen-zaehlen.test.js
+functions/src/__tests__/admin-boost-echt.test.js
 functions/src/__tests__/admin.test.js
 functions/src/__tests__/age-markers.test.js
 functions/src/__tests__/alters-obergrenze.test.js
@@ -130,6 +131,7 @@ functions/src/__tests__/ki-kennzeichnung-ignorieren.test.js
 functions/src/__tests__/ki-zeile-ohne-tokens.test.js
 functions/src/__tests__/kostenbremse-netz.test.js
 functions/src/__tests__/kurzauftrag.test.js
+functions/src/__tests__/laufzeit-wache-messtage.test.js
 functions/src/__tests__/laufzeit-wache-zustand.test.js
 functions/src/__tests__/laufzeit-wache.test.js
 functions/src/__tests__/libheif-herkunft.test.js
@@ -161,6 +163,7 @@ functions/src/__tests__/mistral-rumpf-zeitgrenze.test.js
 functions/src/__tests__/mistral-verbindungsabbruch.test.js
 functions/src/__tests__/mistral-zeitbudget.test.js
 functions/src/__tests__/mistral.test.js
+functions/src/__tests__/nonce-genau-einmal.test.js
 functions/src/__tests__/notify-riegel.test.js
 functions/src/__tests__/notify.test.js
 functions/src/__tests__/nur-nachtrag-script.test.js
@@ -177,6 +180,7 @@ functions/src/__tests__/prompt-vorlagen.test.js
 functions/src/__tests__/pruefe-live-verhalten.test.js
 functions/src/__tests__/pruefstand-github.test.js
 functions/src/__tests__/pruefstand-script.test.js
+functions/src/__tests__/push-nicht-zugestellt.test.js
 functions/src/__tests__/queue-storage-emulator-riegel.test.js
 functions/src/__tests__/queue-storage-laden.test.js
 functions/src/__tests__/queue-storage.test.js
@@ -197,12 +201,15 @@ functions/src/__tests__/upload.test.js
 functions/src/__tests__/verify-infrastructure-diagnose-zeitplaene.test.js
 functions/src/__tests__/verify-infrastructure-script.test.js
 functions/src/__tests__/verify-infrastructure-wiederholungsregel.test.js
+functions/src/__tests__/verlorene-bestaetigung-wachen.test.js
 functions/src/__tests__/verlorene-bestaetigung.test.js
 functions/src/__tests__/vor-dem-push-script.test.js
 functions/src/__tests__/wachen-nachricht-ohne-satz.test.js
 functions/src/__tests__/wachen-nicht-blind.test.js
+functions/src/__tests__/waechter-stille-ausfaelle.test.js
 functions/src/__tests__/warteschlange-nachziehen.test.js
 functions/src/__tests__/wartezeit-wache.test.js
+functions/src/__tests__/wartungsmodus-skript.test.js
 functions/src/__tests__/werbe-aufruf-ueberlast.test.js
 functions/src/__tests__/werbe-wache.test.js
 functions/src/__tests__/wirkung-jeder-wert.test.js

@@ -1,10 +1,14 @@
 "use strict";
 
 /**
- * handle-erinnerung.js — woechentlicher Blick auf datierte Zusagen.
+ * handle-erinnerung.js — taeglicher Blick auf datierte Zusagen.
  *
- * Laeuft montags und schickt einen ntfy-Push, sobald die ZDR-Nachpruefung
- * innerhalb der naechsten Woche faellig wird (oder schon ueberfaellig ist).
+ * Laeuft jeden Morgen und schickt einen ntfy-Push, sobald die ZDR-Nachpruefung
+ * innerhalb der naechsten Woche faellig wird (oder schon ueberfaellig ist) —
+ * je Zusage hoechstens einen in der Kalenderwoche, also wie bisher montags.
+ * Bis 21.12.2026 lief sie nur montags (P5-K01): Eine Seite, die in diesen
+ * Sekunden nicht lesbar war, wurde erst eine Woche spaeter wieder gelesen, und
+ * ein nicht zugestellter Push blieb ebenso lange liegen.
  * Der Push nennt nicht nur DASS etwas ansteht, sondern auch WAS zu tun ist —
  * eine Erinnerung ohne Anleitung waere nur ein schlechtes Gewissen.
  * Seit 07.10.2026 erinnert derselbe Lauf an die halbjaehrliche Pruefung der
@@ -21,11 +25,14 @@
  *
  * Fail-soft: Jeder Fehler (Seite nicht erreichbar, Datum unlesbar, ntfy weg)
  * wird nur als Warnung geloggt — eine Erinnerung darf nie den Betrieb stoeren
- * und nie den Fehleralarm ausloesen (kein severity ERROR).
+ * und nie den Fehleralarm ausloesen (kein severity ERROR). Bleibt es dabei,
+ * meldet der Waechter im Aufraeumdienst (erinnerungs-waechter.js).
  */
 
 const { datenbank } = require("./db");
 const { SITE_URL } = require("./domains");
+const { sendeNtfy, ntfyEingerichtet } = require("./notify");
+const { mitZeitgrenze } = require("./wachen-hilfen");
 const {
   leseZdrPruefdatum,
   leseBarrierefreiheitsPruefdatum,
@@ -109,7 +116,7 @@ const ZUSAGEN = [
  * Wirft nie. `bewertet` sagt, ob die Frist WIRKLICH gelesen und bewertet wurde
  * — davon haengt das Lebenszeichen ab, nicht davon, ob ein Push hinausging.
  */
-async function pruefeEine(zusage, { ntfyUrl, ntfyTopic, abruf, jetzt }) {
+async function pruefeEine(zusage, { ntfyUrl, ntfyTopic, abruf, jetzt, woche, gesendetWoche }) {
   let bewertet = false;
   const ende = (ergebnis) => ({ ergebnis, bewertet });
   try {
@@ -150,36 +157,32 @@ async function pruefeEine(zusage, { ntfyUrl, ntfyTopic, abruf, jetzt }) {
       return ende({ gesendet: false, grund: "nichts-faellig", tageBisFrist: stand.tageBisFrist });
     }
 
-    if (!ntfyUrl || !ntfyTopic) {
+    if (gesendetWoche[zusage.kennung] === woche) {
+      return ende({ gesendet: false, grund: "diese-woche-schon-gesendet", tageBisFrist: stand.tageBisFrist });
+    }
+
+    if (!ntfyEingerichtet(ntfyUrl, ntfyTopic)) {
       console.log(JSON.stringify({ warning: "erinnerung-ohne-ntfy-konfiguration", zusage: zusage.kennung }));
       return ende({ gesendet: false, grund: "keine-ntfy-konfiguration" });
     }
 
     const meldung = zusage.meldung(stand);
-    const pushController = new AbortController();
-    const pushTimeout = setTimeout(() => pushController.abort(), 5000);
-    try {
-      const res = await abruf(ntfyUrl, {
-        signal: pushController.signal,
-        method: "POST",
-        headers: { "Content-Type": "application/json; charset=utf-8" },
-        body: JSON.stringify({
-          topic: ntfyTopic,
-          title: meldung.titel,
-          message: meldung.text,
-          priority: stand.ueberfaellig ? 5 : 4,
-          tags: zusage.tags,
-          actions: [{ action: "view", label: zusage.knopf.label, url: zusage.knopf.url }],
-        }),
-      });
-      if (!res.ok) {
-        console.log(
-          JSON.stringify({ warning: "erinnerung-ntfy-fehlgeschlagen", zusage: zusage.kennung, status: res.status })
-        );
-        return ende({ gesendet: false, grund: "ntfy-fehlgeschlagen" });
-      }
-    } finally {
-      clearTimeout(pushTimeout);
+    /* P5-K14: ueber den gemeinsamen Versandweg — der sperrt den Testbetrieb.
+       Der eigene Versand hier ging daran vorbei. */
+    const zugestellt = await sendeNtfy({
+      ntfyUrl,
+      ntfyTopic,
+      titel: meldung.titel,
+      text: meldung.text,
+      prioritaet: stand.ueberfaellig ? 5 : 4,
+      tags: zusage.tags,
+      actions: [{ action: "view", label: zusage.knopf.label, url: zusage.knopf.url }],
+      abruf: abruf === fetch ? null : abruf,
+      beiFehlschlag: "absender",
+    });
+    if (!zugestellt) {
+      console.log(JSON.stringify({ warning: "erinnerung-ntfy-fehlgeschlagen", zusage: zusage.kennung }));
+      return ende({ gesendet: false, grund: "ntfy-fehlgeschlagen" });
     }
 
     console.log(
@@ -197,6 +200,26 @@ async function pruefeEine(zusage, { ntfyUrl, ntfyTopic, abruf, jetzt }) {
   }
 }
 
+const WIENER_TAG = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Vienna" });
+
+/** Montag der laufenden Kalenderwoche in Wien, als "2026-12-21". */
+function wochenbeginn(jetzt) {
+  const tag = new Date(`${WIENER_TAG.format(new Date(jetzt))}T00:00:00Z`);
+  tag.setUTCDate(tag.getUTCDate() - ((tag.getUTCDay() + 6) % 7));
+  return tag.toISOString().slice(0, 10);
+}
+
+/* In welcher Woche je Zusage zuletzt ein Push hinausging. Nicht lesbar: leer —
+   lieber eine Erinnerung doppelt als keine. */
+async function leseGesendetWoche() {
+  try {
+    const snap = await mitZeitgrenze(datenbank().doc(LEBENSZEICHEN_DOC).get());
+    return { ...((snap.exists && snap.data().gesendetWoche) || {}) };
+  } catch (_) {
+    return {};
+  }
+}
+
 /**
  * Prüft alle Zusagen nacheinander und hinterlaesst EIN Lebenszeichen.
  * Gibt je Zusage das Ergebnis zurueck (`{ zdr, barrierefreiheit }`).
@@ -206,22 +229,30 @@ async function pruefeEine(zusage, { ntfyUrl, ntfyTopic, abruf, jetzt }) {
 async function pruefeAlleZusagen({ ntfyUrl, ntfyTopic, abruf = fetch, jetzt = Date.now() } = {}) {
   /* OPS-2026-08-13-44: Der Reaper-Wächter darf nicht schon dann grün bleiben,
      wenn diese Funktion bloß GELAUFEN ist — sonst hält eine Erinnerung, die
-     jeden Montag scheitert (Seite nicht lesbar, Datum unlesbar, Absturz), den
+     jedes Mal scheitert (Seite nicht lesbar, Datum unlesbar, Absturz), den
      Wächter über ihr `letzterLauf`-Feld ewig ruhig. Dieses Flag wird erst true,
      wenn JEDE Frist WIRKLICH gelesen und bewertet wurde — scheitert nur eine
      der Zusagen, bleibt `letzterErfolg` stehen und der Wächter meldet es. Das
      Lebenszeichen führt `letzterErfolg` getrennt von `letzterLauf`, und der
      Wächter schaut auf `letzterErfolg`. */
   let checkGelang = false;
+  /* Fuer den Waechter: Zeitpunkt eines nicht zugestellten Pushs, oder null. */
+  const versand = { pushGescheitert: null };
   try {
     const ergebnisse = {};
     let alleBewertet = true;
+    const woche = wochenbeginn(jetzt);
+    const gesendetWoche = await leseGesendetWoche();
     for (const zusage of ZUSAGEN) {
-      const lauf = await pruefeEine(zusage, { ntfyUrl, ntfyTopic, abruf, jetzt });
+      const lauf = await pruefeEine(zusage, { ntfyUrl, ntfyTopic, abruf, jetzt, woche, gesendetWoche });
       ergebnisse[zusage.kennung] = lauf.ergebnis;
+      if (lauf.ergebnis.gesendet) gesendetWoche[zusage.kennung] = woche;
+      if (lauf.ergebnis.grund === "ntfy-fehlgeschlagen") versand.pushGescheitert = Date.now();
       if (!lauf.bewertet) alleBewertet = false;
     }
     checkGelang = alleBewertet;
+    /* Nur mit Inhalt: Ein leeres Feld ueberschriebe bei Firestore das alte. */
+    if (Object.keys(gesendetWoche).length) versand.gesendetWoche = gesendetWoche;
     return ergebnisse;
   } finally {
     /* AUDIT-BEFUND OPS-2026-08-12-11: Diese Funktion schweigt in JEDEM Fehlerfall
@@ -232,7 +263,7 @@ async function pruefeAlleZusagen({ ntfyUrl, ntfyTopic, abruf = fetch, jetzt = Da
        Wer darauf schaut, ist der Reaper (handle-reap.js) — er laeuft jede Minute
        und steht in der Alarmrichtlinie. Ein ausbleibendes Lebenszeichen wird so
        laut, ohne dass die Erinnerung selbst laut werden muss. */
-    await schreibeLebenszeichen(checkGelang);
+    await schreibeLebenszeichen(checkGelang, versand);
   }
 }
 
@@ -244,9 +275,9 @@ async function pruefeZusagen(optionen) {
 /* Lebenszeichen: kein Personenbezug, keine Nutzdaten. `letzterLauf` sagt „die
    Funktion lief", `letzterErfolg` sagt „die Frist wurde wirklich bewertet". Der
    Reaper-Wächter schaut auf letzteres (OPS-2026-08-13-44). */
-async function schreibeLebenszeichen(erfolg = false) {
+async function schreibeLebenszeichen(erfolg, versand) {
   try {
-    const daten = { letzterLauf: Date.now() };
+    const daten = { letzterLauf: Date.now(), ...versand };
     if (erfolg) daten.letzterErfolg = Date.now();
     await datenbank().doc(LEBENSZEICHEN_DOC).set(daten, { merge: true });
   } catch (err) {

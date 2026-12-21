@@ -101,10 +101,13 @@ describe("Zustandsdokument unlesbar", () => {
   });
 
   test("bei lesbarem, leerem Zustand gilt die Schwelle unveraendert", async () => {
-    /* Gegenprobe: Ohne Lesefehler ist der erste auffaellige Tag noch kein
-       anhaltender Einbruch — sonst wuerde die Behebung die Schwelle
-       aushebeln, statt nur den Ausfall abzudecken. */
+    /* Gegenprobe: Der erste auffaellige Tag ist noch kein anhaltender
+       Einbruch — sonst wuerde die Behebung die Schwelle aushebeln, statt nur
+       den Ausfall abzudecken. Seit 21.12.2026 (P5-K02) zaehlen Messtage: Hier
+       ist genau einer langsam (vorher standen in der Historie schon drei). */
     mockZustand.daten = undefined;
+    mockHistorie.tage = auffaelligeHistorie().slice(0, 15);
+    mockHistorie.tage.push(tag("2026-08-28", 150, 30));
     const gemeldet = [];
 
     const ergebnis = await pruefeLaufzeit({ melder: async (t) => gemeldet.push(t), jetzt: JETZT });

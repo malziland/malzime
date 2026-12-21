@@ -201,6 +201,26 @@ describe("Nachricht", () => {
   });
 });
 
+/* P5-K12: Kam der Push lange nicht hinaus, war das Guthaben oft schon wieder da. */
+describe("veraltete Ablehnung", () => {
+  const TAG = 24 * 60 * MIN;
+  test.each([
+    [TAG - MIN, 1],
+    [TAG, 1],
+    [TAG + MIN, 0],
+  ])("letzte Ablehnung vor %i ms: %i Nachrichten", async (alter, anzahl) => {
+    await wache.vermerkeAblehnung(LEER, T - alter);
+    await wache.pruefeGuthaben({ melder, jetzt: T });
+    expect(melder).toHaveBeenCalledTimes(anzahl);
+  });
+
+  test("die Nachricht nennt den Zeitpunkt in Wiener Zeit", async () => {
+    await wache.vermerkeAblehnung(LEER, T);
+    await wache.pruefeGuthaben({ melder, jetzt: T });
+    expect(melder.mock.calls[0][0]).toContain("Letzte Ablehnung: 11.01. 09:00 (Wiener Zeit).");
+  });
+});
+
 /* Der ganze Weg: echte Pipeline, gestellt sind nur Bild und Antworten der KI. */
 describe("von der Analyse bis zur Nachricht", () => {
   const karten = { interessen: { value: "Du magst Fussball." } };

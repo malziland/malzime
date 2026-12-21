@@ -450,3 +450,31 @@ describe("nie still ausfallen", () => {
     }
   });
 });
+
+/* P5-K09: Ein Lauf, der erst nach der Zeitgrenze fertig wird, ist einer ohne
+   Messung — er setzte die Zaehlung vorher zurueck. */
+describe("Zaehlung der Laeufe ohne Messung", () => {
+  afterEach(() => jest.useRealTimers());
+
+  test("fuenf zu langsame Laeufe in Folge: eine Fehlerzeile", async () => {
+    jest.useFakeTimers();
+    speicher.vor(({ art }) => (art === "get" ? new Promise((fertig) => setTimeout(fertig, 31 * SEK)) : undefined));
+    for (let i = 0; i < 5; i += 1) {
+      const p = wache.pruefeWerbung({ melder, jetzt: T + i * MIN });
+      await jest.advanceTimersByTimeAsync(70 * SEK);
+      expect((await p).status).toBe("nicht-messbar");
+    }
+    expect(fehler).toHaveBeenCalledTimes(1);
+  });
+
+  test("nur die Transaktion scheitert, jeden Lauf: nach fuenf Laeufen eine Fehlerzeile", async () => {
+    speicher.vor(({ art }) => {
+      if (art === "transaktion") throw new Error("ABORTED");
+    });
+    for (let i = 0; i < 5; i += 1) {
+      fertig(T + i * MIN, A);
+      await laufNach(T + i * MIN);
+    }
+    expect(fehler).toHaveBeenCalledTimes(1);
+  });
+});

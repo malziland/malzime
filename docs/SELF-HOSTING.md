@@ -108,7 +108,7 @@ Hier sind alle Stellen die du fuer deine eigene Instanz anpassen musst.
 
 Die Adresse der Seite (`SITE_URL`) und alle erlaubten Domains stehen zentral in dieser einen
 Datei. Aendere **nur die Werte** und lass beide Exporte stehen — `SITE_URL` brauchen die
-Wochen-Erinnerung und die Push-Benachrichtigungen:
+Erinnerung an die datierten Zusagen und die Push-Benachrichtigungen:
 
 ```js
 const SITE_URL = "https://DEINE-DOMAIN.com";

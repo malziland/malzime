@@ -375,13 +375,42 @@ Nachricht liegt dann in der App, aber das Handy meldet sich nicht von selbst.
   `Unable to publish poll request … HTTP 429` (Betriebs-Speicher `betrieb-eu`, Aufbewahrung:
   RUNBOOK, „Logs und Aufbewahrung“). Einen Alarm dazu
   gibt es nicht.
-- **Was das für die Alarme heißt:** Keiner geht verloren. Jede der fünf Alarmregeln
+- **Was das für die Alarme heißt:** Keiner der Alarmregeln geht verloren. Jede der fünf Alarmregeln
   verschickt zusätzlich eine E-Mail; `scripts/verify-infrastructure.sh` prüft bei jeder
-  Auslieferung je Regel, dass ein eingeschalteter E-Mail-Kanal dranhängt. Die Nachricht
-  „Stundenlimit erreicht" und die Meldungen des Nachtlaufs kennen keinen zweiten Weg —
-  sie stehen dann in der App, ohne zu wecken.
+  Auslieferung je Regel, dass ein eingeschalteter E-Mail-Kanal dranhängt. Keinen zweiten Weg für den
+  Weckruf haben die Nachrichten, die der Server selbst schickt, und die Meldungen des
+  Nachtlaufs — sie stehen dann in der App, ohne zu wecken. Vom Server kommen:
+  „Stundenlimit erreicht“, „lange Wartezeit“, „Beast-Werbung faellt aus“,
+  „Mistral-Guthaben pruefen“, die Laufzeit- und Kapazitäts-Meldung der täglichen Wache,
+  die Meldungen zum Einstellungssatz und die Erinnerung an die datierten Zusagen.
+- **Kommt ein Push gar nicht beim ntfy-Server an** (Dienst weg, Zugang falsch), bleibt
+  das seit 21.12.2026 nicht mehr still — Abschnitt „Push nicht zugestellt“ unten.
 - **Entscheidung:** Es bleibt dabei (`docs/SECURITY-MODEL.md`, „Der Push aufs Handy kann
   ausbleiben").
+
+## Push nicht zugestellt (seit 21.12.2026)
+
+Nimmt der ntfy-Server eine Nachricht nicht an, schreibt der Absender eine Fehlerzeile:
+`step: "ntfy"`, `error: "push-nicht-zugestellt"`, dazu Titel, Grund und — außer bei
+„Stundenlimit erreicht“ — der Text der Nachricht. Sie trägt nie Zugangsdaten oder die
+Links der Knöpfe. Sie fällt in die vorhandene Richtlinie „malziME Function Errors“
+(Dienste `enqueue`, `reapjobs`, `laufzeitwache`, `satzwache`) und kommt damit per E-Mail.
+
+- **Wartezeit, Beast-Werbung, Guthaben** versuchen es selbst wieder: Fehlerzeile erst
+  nach drei gescheiterten Versuchen in Folge, solange es anhält nach 24 Stunden erneut.
+  Gezählt wird je Instanz.
+- **Stundenlimit:** Fehlerzeile beim ersten Fehlschlag, solange es anhält nach 24 Stunden
+  erneut; der Einlass versucht es mit einem späteren Upload wieder.
+- **Laufzeit-Wache:** Fehlerzeile sofort; die Nachricht gilt nicht als gemeldet, der
+  nächste Morgen versucht es wieder.
+- **Erinnerung:** Ihr Dienst steht in keiner Alarmregel. Sie vermerkt den Fehlschlag in
+  `config/erinnerung` (`pushGescheitert`), und der Aufräumdienst schreibt
+  `erinnerung-push-nicht-zugestellt`.
+- Abgeschaltete Benachrichtigungen (leere Zugangsdaten oder ein Platzhalter statt einer
+  Adresse) sind kein Fehlschlag.
+
+Was zu tun ist: die Nachricht steht in der Fehlerzeile, also zuerst danach handeln. Dann
+den ntfy-Dienst und `NTFY_URL_EU`, `NTFY_TOPIC_EU` prüfen.
 
 ## Push „lange Wartezeit“ (seit Oktober 2026)
 
@@ -486,7 +515,8 @@ gescheitert“ kommt daneben weiterhin, nennt aber die Ursache nicht.
 - **Wie oft:** nach der ersten Ablehnung innerhalb von rund einer Minute, danach
   erst wieder bei einer Ablehnung mindestens 60 Minuten nach der letzten
   Nachricht (59 Minuten nicht, 60 schon; `guthaben-wache.test.js`). Nach dem
-  Aufladen kommt nichts mehr.
+  Aufladen kommt nichts mehr. Eine Ablehnung, die länger als 24 Stunden her ist, meldet
+  sie nicht mehr; der Text nennt den Zeitpunkt der letzten Ablehnung (Wiener Zeit).
 - **Woher:** Der Arbeiter vermerkt Zeitpunkt und Code in `stats/guthaben-wache`,
   der Aufräumdienst (`reapJobs`, jede Minute) liest und sendet. Kein Inhalt,
   keine Kennung.

@@ -18,8 +18,14 @@
  * Fuer Tests austauschbar: `setDekoderLaderForTest`.
  */
 
+import { mitFrist } from "./netz-hilfen.js";
+
 const SKRIPT = "./lib/libheif/libheif.js";
 const WASM = "./lib/libheif/libheif.wasm";
+
+/* P1-K03: Bleibt das Laden im WLAN haengen, endet das Warten hier mit einer
+   Meldung. Rund ein Megabyte, daher grosszuegig. */
+const LADE_FRIST_MS = 120000;
 
 let dekoderVersprechen = null;
 let laderOverride = null;
@@ -68,7 +74,10 @@ async function ladeDekoder() {
 export async function heicZuCanvas(bytes) {
   let modul;
   try {
-    modul = await ladeDekoder();
+    modul = await mitFrist(ladeDekoder(), LADE_FRIST_MS, () => {
+      dekoderVersprechen = null; /* das naechste Foto bekommt einen neuen Anlauf */
+      return new Error("zeitgrenze");
+    });
   } catch (err) {
     throw fehler("heic:laden:" + ((err && err.message) || "?"));
   }

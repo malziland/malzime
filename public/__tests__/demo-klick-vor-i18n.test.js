@@ -23,7 +23,12 @@ vi.mock("../js/i18n.js", () => ({
 }));
 vi.mock("../js/api.js", () => ({ analyzeImage: vi.fn() }));
 vi.mock("../js/klang.js", () => ({ klangAktivieren: vi.fn() }));
-vi.mock("../js/ui.js", () => ({ setStatus: vi.fn(), stopScanAnim: vi.fn() }));
+vi.mock("../js/ui.js", () => ({
+  setStatus: vi.fn(),
+  startScanAnim: vi.fn(),
+  stopScanAnim: vi.fn(),
+  textSetzen: vi.fn(),
+}));
 vi.mock("../js/error-logger.js", () => ({ logClientError: vi.fn() }));
 
 function demoKnopf() {

@@ -43,9 +43,9 @@ export function fetchWithTimeout(url, options, timeoutMs, abbruch) {
   return fetch(url, { ...options, signal: controller.signal }).then(
     (resp) => {
       const roh = typeof resp.json === "function" ? resp.json.bind(resp) : null;
-      /* Bei Fehlerantworten ist der Rumpf klein und wird ueber clone() gelesen —
-         da braucht es keinen laufenden Timer mehr. Nur im Erfolgsfall bleibt er
-         scharf, bis der Rumpf tatsaechlich gelesen ist. */
+      /* Bei Fehlerantworten endet die Zeitgrenze hier: Wer ihren kleinen Rumpf
+         liest, setzt eine eigene, kurze (mitFrist, KURZER_RUMPF_MS). Nur im
+         Erfolgsfall bleibt sie scharf, bis der Rumpf gelesen ist. */
       if (!resp.ok || !roh) clearTimeout(timer);
       /* P1-K06: Hat der Server zugesagt, wird der Rumpf auch nach einem Abbruch
          zu Ende gelesen — nur damit laesst sich der Auftrag noch abmelden. */

@@ -21,7 +21,7 @@ import { logTelemetry } from "./telemetry-logger.js";
 import { PROFIL_FERTIG } from "./beast-lockruf.js";
 import { generateTraceId } from "./client-context.js";
 import { apiUrl } from "./api-basis.js";
-import { sleep, fetchWithTimeout } from "./netz-hilfen.js";
+import { sleep, fetchWithTimeout, mitFrist, KURZER_RUMPF_MS } from "./netz-hilfen.js";
 import { reiheEin } from "./einreichen.js";
 import { pollJob, JOB_STATUS_URL, MAX_POLL_DURATION_MS } from "./auftrag-abfrage.js";
 import { vorschauAusErgebnisFallsNoetig, showPhotoDeletedNotice } from "./foto-vorschau.js";
@@ -623,13 +623,11 @@ async function analyzeImageQueued() {
     }
 
     if (!enqueueResp.ok) {
+      /* P1-K03: Erst den Rumpf lesen, mit Frist, dann die Wartefigur stoppen —
+         sonst steht nichts da, solange er haengt. Kein JSON: null. */
+      const parsed = await mitFrist(enqueueResp.jsonMitTimeout(), KURZER_RUMPF_MS).catch(() => null);
+      if (state.requestId !== myId) return;
       stopScanAnim(true);
-      let parsed = null;
-      try {
-        parsed = await enqueueResp.clone().json();
-      } catch (_) {
-        /* kein JSON-Body */
-      }
       if (enqueueResp.status === 429 && parsed && parsed.blocked === "limit") {
         /* UX-2026-10-03-47: Nur der Limit-Hinweis, keine zweite Zeile. Er
            nennt Ursache und Wartezeit; „Zu viele Anfragen aus eurem Netzwerk.

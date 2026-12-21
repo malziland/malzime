@@ -5,7 +5,8 @@ import { merkeBeispielbild, BEISPIEL_SCHLUESSEL } from "./geocoding.js";
 import { kartenAufbauVerwerfen } from "./render.js";
 import { klangAktivieren } from "./klang.js";
 import { t } from "./i18n.js";
-import { setStatus, stopScanAnim } from "./ui.js";
+import { setStatus, startScanAnim, stopScanAnim, textSetzen } from "./ui.js";
+import { mitFrist } from "./netz-hilfen.js";
 import { logClientError } from "./error-logger.js";
 
 /* Cache-Buster der Demo-Bilder. Steht bewusst als eigene Konstante, damit
@@ -69,6 +70,9 @@ async function holeBild(url) {
   return blob;
 }
 
+/* P1-K03: Haengt das Laden, gibt es nach dieser Zeit die Verbindungsmeldung. */
+const LADE_FRIST_MS = 60000;
+
 async function loadDemoImage(url, name) {
   /* BUG-2026-10-03-45: Das Bild wird erst geladen, dann analysiert — im
      Schul-WLAN dauert das. Kommt in dieser Zeit eine neuere Auswahl (ein
@@ -98,8 +102,17 @@ async function loadDemoImage(url, name) {
   const prev = elements.imagePreview.querySelector("img");
   if (prev) URL.revokeObjectURL(prev.src);
 
+  /* P1-K03: Sofort zeigen, dass das Tippen ankam. Laeuft noch eine Analyse oder
+     wartet eine auf die Verbindung, bleibt deren Anzeige stehen, bis das
+     Beispielbild da ist (scheitert es, laeuft sie weiter). */
+  if (!state.isAnalyzing && !state.wartetAufVerbindung) {
+    setStatus("");
+    startScanAnim(false, true);
+    textSetzen(elements.scanText, t("scan.upload"));
+  }
+
   try {
-    const blob = await holeBild(url);
+    const blob = await mitFrist(holeBild(url), LADE_FRIST_MS);
     if (ueberholt()) return;
     const file = new File([blob], `demo-${name}.jpg`, { type: "image/jpeg" });
     /* PRIV-2026-10-03-38: Diese Datei ist ein Beispielbild. Für ihre erfundenen

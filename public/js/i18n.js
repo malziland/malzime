@@ -5,14 +5,14 @@ import { mitFrist } from "./netz-hilfen.js";
 /* P1-K03: Alles auf der Seite wartet auf die Sprachdatei, auch ein gewaehltes
    Foto. Kommt sie nicht, geht es mit den Texten im HTML weiter. */
 const SPRACHDATEI_FRIST_MS = 15000;
-const holeJson = (adresse) =>
-  mitFrist(
-    fetch(adresse).then((antwort) => {
-      if (antwort.ok === false) throw new Error(`HTTP ${antwort.status}`);
-      return antwort.json();
-    }),
-    SPRACHDATEI_FRIST_MS
-  );
+const hole = (adresse) =>
+  fetch(adresse).then((antwort) => {
+    if (antwort.ok === false) throw new Error(`HTTP ${antwort.status}`);
+    return antwort.json();
+  });
+const holeJson = (adresse) => mitFrist(hole(adresse), SPRACHDATEI_FRIST_MS);
+/* Dieses Ereignis meldet Texte, die erst nach der Frist kamen (initI18n). */
+export const SPRACHDATEI_SPAET = "malzime-sprachdatei-spaet";
 
 let strings = {};
 let lang = "de";
@@ -24,6 +24,7 @@ let wahlNr = 0; /* zaehlt jede Sprachwahl, siehe setLanguage */
  * Muss als erstes in app.js aufgerufen werden (await initI18n()).
  */
 export async function initI18n() {
+  let laden = null;
   try {
     const manifest = await holeJson("/locales/manifest.json");
 
@@ -42,15 +43,40 @@ export async function initI18n() {
     const requested = urlLang || gemerkt || browserLang;
     lang = manifest.languages.includes(requested) ? requested : manifest.default;
 
-    strings = await holeJson(`/locales/${lang}.json`);
-  } catch (_err) {
+    laden = hole(`/locales/${lang}.json`);
+    strings = await mitFrist(laden, SPRACHDATEI_FRIST_MS);
+  } catch (err) {
     /* Manifest oder Locale nicht ladbar — App läuft mit HTML-Fallback-Texten weiter */
     console.warn("[i18n] Failed to load locale, using HTML fallback");
-    lang = "de";
     strings = {};
+    document.documentElement.lang = "de";
+    if (err && err.message === "zeitgrenze") {
+      /* Nur zu langsam: Die Sprache bleibt gewaehlt, damit ein Foto schon in ihr
+         analysiert wird, und die Texte kommen nach. Fehlt sogar das Manifest,
+         ist die Sprache unbekannt; dann sind es die deutschen. */
+      if (!laden) lang = "de";
+      reicheTexteNach(laden || hole("/locales/de.json"), lang);
+      return;
+    }
+    lang = "de";
   }
 
   document.documentElement.lang = lang;
+}
+
+function reicheTexteNach(laden, fuer) {
+  laden.then(
+    (geladen) => {
+      if (lang !== fuer) return; /* inzwischen umgeschaltet */
+      strings = geladen;
+      document.documentElement.lang = lang;
+      applyTranslations();
+      document.dispatchEvent(new Event(SPRACHDATEI_SPAET));
+    },
+    () => {
+      if (lang === fuer) lang = "de"; /* kommt nicht mehr: Die Seite steht auf Deutsch */
+    }
+  );
 }
 
 /**

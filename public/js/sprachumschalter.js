@@ -17,7 +17,7 @@
  * Prüfung, Transaktion und Missbrauchsdeckel.
  */
 
-import { t, getLanguage, setLanguage } from "./i18n.js";
+import { t, getLanguage, setLanguage, SPRACHDATEI_SPAET } from "./i18n.js";
 import { state } from "./state.js";
 import { statusNeuSchreiben, setStatus } from "./ui.js";
 
@@ -440,6 +440,16 @@ async function bestaetigt() {
 
 /* ── Der Wechsel ────────────────────────────────────────────────────────── */
 
+/* Die Sprachdatei kam erst nach der Frist (i18n.js). Was bis dahin nur den
+   technischen Schluessel zeigen konnte, bekommt jetzt seinen Text. */
+function texteNachgereicht() {
+  beschriften();
+  if (typeof neuZeichnen === "function") neuZeichnen();
+  statusNeuSchreiben();
+  const warteText = document.getElementById("scanText");
+  if (warteText) warteText.textContent = t(warteText.textContent);
+}
+
 async function wechseln(ziel, neuStarten) {
   const gelang = await setLanguage(ziel);
   if (gelang === null) return; /* ueberholt: Eine neuere Wahl gilt (P1-K09) */
@@ -630,4 +640,5 @@ export function initSprachumschalter({ analysiere, zuruecksetze, zeichneNeu } = 
   zuruecksetzen = zuruecksetze || null;
   neuZeichnen = zeichneNeu || null;
   einhaengen();
+  document.addEventListener(SPRACHDATEI_SPAET, texteNachgereicht);
 }

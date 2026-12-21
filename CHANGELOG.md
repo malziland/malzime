@@ -44,21 +44,21 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 - Ein Wechsel auf ein anderes KI-Modell als Large 3 verlangt die bestätigte Zusage, dass
   der Anbieter nichts speichert. Fehlermeldungen der KI stehen nur noch mit Status und
   Code im Protokoll.
-- Schließt jemand die Seite in den ersten Sekunden, bleibt auch die Foto-Hilfsdatei nicht
-  im Browser zurück.
+- Die Foto-Hilfsdatei wird auch dann wieder abgemeldet, wenn jemand die Seite schon in den
+  ersten Sekunden schließt.
 - Die lokale Vorschau für die Entwicklung ist nur noch auf dem eigenen Rechner erreichbar
   und gibt nur Dateien der Website heraus.
 
 ### Betrieb
 
 - Ein Push, der nicht zugestellt wird, eine ausgefallene tägliche Wache und ein
-  Wartungsmodus, der länger als eine Stunde an ist, melden sich jetzt. Dauerstörungen
-  melden sich einmal am Tag statt jede Minute. Die Erinnerung an fällige Prüfungen läuft
+  Wartungsmodus, der länger als eine Stunde an ist, melden sich jetzt. Die meisten
+  Dauerstörungen melden sich einmal am Tag statt jede Minute. Die Erinnerung an fällige Prüfungen läuft
   täglich, und „Stundenlimit erreicht“ kommt zuverlässig, einmal je Stunde.
 - Der Nachtlauf prüft, ob die Website von außen erreichbar ist. Vor jeder Auslieferung wird
   geprüft, ob der Diagnose-Speicher in der EU liegt und nach 30 Tagen löscht und ob alle
   Zeitpläne laufen.
-- Die Prüfungen der Pipeline sehen mehr: Betriebswerte in jeder Schreibweise, stillgelegte
+- Die Prüfungen der Pipeline sehen mehr: Betriebswerte in weiteren Schreibweisen, stillgelegte
   Prüfeinstellungen, die Foto-Hilfsdatei, jede Sprache auf dem Server.
 
 ## [5.9.0] — 2026-12-19

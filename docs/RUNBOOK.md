@@ -1586,7 +1586,9 @@ Weiche zeigt auf `betrieb-eu`, Aufbewahrung wie oben (Sollwert
 `LOG_AUFBEWAHRUNG_TAGE` im Skript, gegen die Datenschutzerklärung gehalten von
 `log-aufbewahrung.test.js`), IP-Ausschluss aktiv, Diagnose-Weiche mit
 unverändertem Filter und Ziel, `client-diagnostics` in europe-west1 mit 30 Tagen,
-alle Zeitpläne eingeschaltet.
+alle Zeitpläne eingeschaltet. Kommt eine geplante Function neu dazu, gibt es ihren
+Zeitplan erst nach der Auslieferung: für dieses eine Mal
+`INFRA_NEUE_ZEITPLAENE="nameDerFunction"` voranstellen, danach ohne nachmessen.
 
 ### Aufbewahrung des Betriebs-Speichers umstellen
 

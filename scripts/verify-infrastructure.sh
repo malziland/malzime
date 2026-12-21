@@ -813,7 +813,13 @@ for ZP in $ZEITPLAENE; do
   fi
   case "$SCHED_STATE" in
     ENABLED) gruen "Zeitplan »firebase-schedule-$ZP-${REGION}«: ENABLED" ;;
-    "")      rot   "Zeitplan »${ZP}« NICHT ermittelbar — ungeprueft gilt als nicht bestanden" ;;
+    "")
+      # Ein Zeitplan entsteht erst mit der Auslieferung seiner Function. Fuer genau
+      # diese eine Auslieferung nennt man ihn: INFRA_NEUE_ZEITPLAENE="nameDerFunction".
+      case " ${INFRA_NEUE_ZEITPLAENE:-} " in
+        *" $ZP "*) echo "  ! Zeitplan »${ZP}«: neu, entsteht mit dieser Auslieferung — danach ohne INFRA_NEUE_ZEITPLAENE nachmessen" ;;
+        *)         rot "Zeitplan »${ZP}« NICHT ermittelbar — ungeprueft gilt als nicht bestanden" ;;
+      esac ;;
     *)       rot   "Zeitplan »${ZP}« ist »${SCHED_STATE}«, SOLL ENABLED — $ZP laeuft nicht" ;;
   esac
 done

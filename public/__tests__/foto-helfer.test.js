@@ -175,6 +175,23 @@ describe("starteFotoHelfer: kein dauerhafter Speicher", () => {
     vi.useRealTimers();
   });
 
+  it("Seite wird verlassen, waehrend die Anmeldung noch laeuft: abmelden, sobald sie steht", async () => {
+    const unregister = vi.fn(async () => true);
+    let angemeldet;
+    setzeSw({
+      register: vi.fn(() => new Promise((r) => (angemeldet = () => r({ unregister })))),
+      controller: null,
+      ready: new Promise(() => {}),
+      addEventListener: vi.fn(),
+    });
+    starteFotoHelfer();
+    window.dispatchEvent(new Event("pagehide"));
+    expect(unregister).not.toHaveBeenCalled();
+    angemeldet();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(unregister).toHaveBeenCalledTimes(1);
+  });
+
   it("ohne Service-Worker-Unterstuetzung passiert nichts", async () => {
     setzeSw(undefined);
     expect(await starteFotoHelfer()).toBe("kein-sw");

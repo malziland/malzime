@@ -148,8 +148,9 @@ async function loadDemoImage(url, name) {
        stehen, wenn der Abruf scheiterte (Schul-WLAN, Offline-Moment). Die
        Demo-Fotos sind ausgerechnet der Rückfallweg für Workshops. Jetzt Meldung,
        Animation stoppen, Fehler protokollieren. */
-    stopScanAnim(true);
-    setStatus(t("error.networkError"), undefined, "error.networkError");
+    /* Laeuft oder wartet noch eine Analyse, gehoeren Wartefigur und Zusage ihr. */
+    if (!state.isAnalyzing && !state.wartetAufVerbindung) stopScanAnim(true);
+    if (!state.wartetAufVerbindung) setStatus(t("error.networkError"), undefined, "error.networkError");
     /* BUG-2026-08-20-02 (Nachlauf): `demo` steht nicht auf der Feldliste des
        Loggers und waere stillschweigend verlorengegangen — welches Beispielbild
        es traf, gehoert aber genau zur Diagnose. Darum in `errorDetail`. */

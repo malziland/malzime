@@ -37,6 +37,23 @@ describe("„Wieder online“ bei einem gesunden Durchgang", () => {
     expect(getippt().startsWith(vorher)).toBe(true);
   });
 
+  it("auch wenn das Hochladen laenger dauerte, als eine Abfrage darf", async () => {
+    let fertig;
+    seite = await ladeSeite((u) => {
+      if (u.includes("/api/enqueue")) return new Promise((r) => (fertig = r));
+      return u.includes("/api/job-status") ? new Promise(() => {}) : undefined;
+    });
+    seite.waehle(foto("x"));
+    await vi.waitFor(() => expect(fertig).toBeTypeOf("function"), FRIST);
+    seite.state.lastPollOk = Date.now() - 40000; /* so lange lief das Hochladen */
+    fertig(antwort({ jobId: "AUFTRAG-1", resultToken: "ticket" }));
+    await vi.waitFor(() => expect(abfragen(seite)).toBe(1), FRIST);
+    const durchgang = seite.state.requestId;
+    window.dispatchEvent(new Event("online"));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(seite.state.requestId).toBe(durchgang);
+  });
+
   it("auch nach einigen gescheiterten Abfragen, solange der Durchgang noch nicht aufgegeben hat", async () => {
     let netzWeg = false;
     seite = await ladeSeite((u) => {

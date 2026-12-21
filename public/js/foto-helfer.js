@@ -40,17 +40,21 @@ const STEUERUNG_FRIST_MS = 5000;
 
 /* TAB VORHER ZU (P4-K04): Schliesst jemand den Tab, bevor die Hilfsdatei
    steuert, liefe das Abmelden unten nie, und sie bliebe im Browser. Darum
-   meldet auch das Verlassen der Seite ab. Bei einem Absturz hilft das nicht;
+   meldet auch das Verlassen der Seite ab, selbst wenn die Anmeldung gerade
+   noch laeuft (soweit der Browser das dann noch ausfuehrt). Bei einem Absturz hilft das nicht;
    Abwaegung in docs/SECURITY-MODEL.md, „Die Foto-Hilfsdatei im Browser“. */
 export async function starteFotoHelfer() {
   let anmeldung = null;
+  let laufend = null;
   const beimVerlassen = () => {
     if (anmeldung) anmeldung.unregister().catch(() => {});
+    else if (laufend) laufend.then((a) => a.unregister()).catch(() => {});
   };
   try {
     if (!swVorhanden()) return "kein-sw";
     window.addEventListener("pagehide", beimVerlassen);
-    anmeldung = await navigator.serviceWorker.register(SKRIPT, { scope: "/" });
+    laufend = navigator.serviceWorker.register(SKRIPT, { scope: "/" });
+    anmeldung = await laufend;
     if (!navigator.serviceWorker.controller) {
       const gesteuert = new Promise((fertig) => {
         navigator.serviceWorker.addEventListener("controllerchange", fertig, { once: true });

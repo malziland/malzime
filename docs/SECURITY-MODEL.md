@@ -1280,7 +1280,7 @@ ist gemessen und verworfen: Es träfe Alltagstext („Islam ist“, „Code in�
 Extremismus. Stufe 2, bei möglicherweise Minderjährigen (Schutzgrenze siehe
 Abschnitt vom 17.09.2026): Wetten und Glücksspiel, Kredit und Raten, Alkohol,
 Tabak, Schönheits-OP, Diät und Drogen. Beginnt die Spanne bei 13 oder
-darunter, seit 21.12.2026 dazu Dating, nur als Werbe-Eintrag (Abschnitt
+darunter oder ist das Alter nicht lesbar, seit 21.12.2026 dazu Dating, nur als Werbe-Eintrag (Abschnitt
 „Kinderschutz im Text“). Entscheidung vom 04.10.2026: Drogen
 werden bei möglicherweise Minderjährigen wie Alkohol behandelt — gestrichen
 werden Werbe-Einträge, bei Erwachsenen bleiben sie, im Fließtext wird gezählt.
@@ -2568,8 +2568,9 @@ stimmte trotzdem nicht ganz.
 (`js/foto-helfer.js`; Beweis `e2e/foto-hilfsdatei.test.js`).
 
 **Restrisiko, bewusst getragen.** Stürzt der Browser in diesen Sekunden ab oder
-beendet Android ihn ohne Ankündigung, läuft auch `pagehide` nicht. Dann bleibt
-der Programmcode bis zum nächsten Besuch liegen; der meldet ihn ab.
+beendet Android ihn ohne Ankündigung, läuft auch `pagehide` nicht. Und schließt
+jemand den Tab, während die Anmeldung selbst noch läuft, hängt es am Browser, ob er
+das Abmelden noch ausführt (nicht gemessen). In diesen Fällen bleibt der Programmcode bis zum nächsten Besuch liegen; der meldet ihn ab.
 
 **Verworfen (vorerst).** Die Hilfsdatei erst anmelden, wenn jemand die
 Fotoauswahl öffnet: Dann gäbe es das Fenster nur bei Menschen, die wirklich ein

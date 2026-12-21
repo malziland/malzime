@@ -40,8 +40,8 @@ beforeAll(() => {
 });
 afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
 
-function zeilen(muster, einspeisung) {
-  const umgebung = { ...process.env, PATH: `${dir}:${process.env.PATH}` };
+function zeilen(muster, einspeisung, zusatz = {}) {
+  const umgebung = { ...process.env, ...zusatz, PATH: `${dir}:${process.env.PATH}` };
   for (const [name, inhalt] of Object.entries(einspeisung)) {
     umgebung[name] = path.join(dir, name);
     fs.writeFileSync(umgebung[name], inhalt);
@@ -122,6 +122,17 @@ describe("jeder Zeitplan aus index.js (P5-K03)", () => {
       `✗ Zeitplan »${name}« NICHT ermittelbar — ungeprueft gilt als nicht bestanden`,
     ]);
   });
+});
+
+test("ein als neu genannter Zeitplan haelt seine erste Auslieferung nicht auf, ein anderer schon", () => {
+  const z = (neu) =>
+    zeilen(/Zeitplan »/, { INFRA_PROBE_SCHEDULER: "reapJobs=ENABLED\n" }, { INFRA_NEUE_ZEITPLAENE: neu }).filter((x) =>
+      x.startsWith("✗")
+    );
+  expect(z("erinnerung")).toEqual([
+    "✗ Zeitplan »laufzeitWache« NICHT ermittelbar — ungeprueft gilt als nicht bestanden",
+  ]);
+  expect(z("")).toHaveLength(2);
 });
 
 test("ohne Einspeisung wird gcloud mit den richtigen Namen gefragt", () => {

@@ -155,6 +155,37 @@ describe("Jede Wartestelle endet mit einer Aussage (P1-K03)", () => {
     expect(seite.uploads()).toHaveLength(1);
   });
 
+  it("Beispielbild scheitert neben einer laufenden Analyse: deren Wartefigur bleibt", async () => {
+    seite = await ladeSeite((u) => (u.includes("/img/demo/") ? antwort(new Blob(["x"]), 404) : undefined));
+    seite.waehle(foto("x"));
+    await vi.waitFor(() => expect(seite.$("scanText").textContent).not.toBe(TEXT["scan.upload"]), FRIST);
+    seite.beispielbild("selfie");
+    await vi.waitFor(() => expect(seite.$("status").textContent).toContain(TEXT["error.networkError"]), FRIST);
+    expect(wartefigur(seite)).toBe(true);
+  });
+
+  it("die Sprachdatei kommt erst nach der Frist: Die Texte ziehen nach, auch der Wartetext", async () => {
+    uhrStellen();
+    let liefere;
+    const laden = ladeSeite((u) =>
+      u.includes("/locales/en") ? new Promise((r) => (liefere = () => r(antwort(TEXT)))) : undefined
+    );
+    await vorspulen(16000);
+    seite = await laden;
+    expect(document.documentElement.lang).toBe("de"); /* bis dahin stehen die deutschen Texte im HTML */
+    seite.beispielbild("selfie");
+    await vorspulen(10);
+    liefere();
+    await vorspulen(10);
+    expect(document.documentElement.lang).toBe("en");
+    expect(seite.$("scanText").textContent).not.toMatch(/^[a-z]+\.[a-zA-Z]+$/);
+    expect(document.querySelector('[data-i18n="hero.badge"]')?.textContent ?? TEXT["hero.badge"]).toBe(
+      TEXT["hero.badge"]
+    );
+    await vorspulen(3000);
+    expect(JSON.parse(seite.uploads()[0].optionen.body)).toMatchObject({ lang: "en" });
+  });
+
   it("die zweite Sprachdatei haengt: Der Wechsel sagt, dass er nicht ging", async () => {
     seite = await ladeSeite((u) => (u.includes("/locales/de") ? nie() : undefined));
     uhrStellen();
@@ -225,6 +256,7 @@ describe("Kein Netzaufruf ohne Zeitgrenze", () => {
     "js/foto-helfer.js": 1 /* liegt innerhalb der Lese-Frist (exif.js, leseFoto) */,
     "js/echtheit-pruefen.js": 1 /* eigene Frist von 60 s, umfasst den Rumpf */,
     "js/geocoding.js": 1 /* eigene Frist von 15 s, umfasst den Rumpf */,
+    "js/i18n.js": 1 /* mitFrist um jedes Warten; eine spaete Datei wird nachgereicht */,
     "js/heic.js": 1 /* mitFrist um das ganze Laden (heicZuCanvas) */,
     "js/demo.js": 1 /* mitFrist um holeBild */,
     "js/netz-hilfen.js": 1 /* fetchWithTimeout selbst */,

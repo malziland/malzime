@@ -711,9 +711,9 @@ async function analyzeImageQueued() {
     /* PRIV-003: Abhol-Ticket vom Server merken + bei jedem Poll mitschicken. */
     const resultToken = daten.resultToken || null;
     storeJobId(jobId, resultToken);
-    /* Ab hier gibt es wieder eine Job-Nummer, die zum aktuellen Foto gehoert —
-       die Hintergrund-Wiederaufnahme darf also wieder uebernehmen. */
+    /* Ab hier darf die Hintergrund-Wiederaufnahme wieder: Die Nummer passt zum Foto. */
     state.uploadLaeuft = false;
+    state.lastPollOk = Date.now(); /* nicht „eingefroren“, nur lange hochgeladen (P1-K07) */
 
     /* ── Auf das Ergebnis pollen (jeder Poll = Liveness-Herzschlag) ──
        liveErlaubt: nur hier, beim frischen Upload, darf die Live-Anzeige

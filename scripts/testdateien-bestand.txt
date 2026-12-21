@@ -113,6 +113,7 @@ functions/src/__tests__/jobs-fristen-groesse.test.js
 functions/src/__tests__/jobs-livetext.test.js
 functions/src/__tests__/jobs-rc-ticket.test.js
 functions/src/__tests__/jobs.test.js
+functions/src/__tests__/json-repair-abbruch.test.js
 functions/src/__tests__/json-repair.test.js
 functions/src/__tests__/kapazitaets-wache-blind.test.js
 functions/src/__tests__/kapazitaets-wache-emulator-riegel.test.js

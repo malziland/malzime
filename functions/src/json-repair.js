@@ -6,7 +6,7 @@
  * LLMs liefern manchmal kaputtes JSON, obwohl der Inhalt vollständig ist:
  *   - Markdown-Fencing (```json ... ```)
  *   - Trailing Commas (`,}` oder `,]`)
- *   - Smart Quotes ("…" statt "...")
+ *   - Typografische Anführungszeichen als Begrenzer (“a”: “b”)
  *   - Unescapte Anführungszeichen in Strings
  *   - Truncation am max_tokens-Limit (mitten im Wort abgebrochen)
  *
@@ -144,16 +144,17 @@ function escapeControlCharsInStrings(text) {
 
 /* "Light"-Cleanup: behält alles Wesentliche, entfernt nur sicheren Müll.
    - Markdown-Fencing weg
-   - Smart Quotes durch ASCII
+   - Typografische Anführungszeichen durch gerade — NUR mit `tauschen` (siehe
+     parseSafely)
    - Trailing Commas vor `}` und `]` (auch mit Leerzeichen davor)
    - Control-Chars in Strings escapen (häufig bei Mistral)
    Bleibt KOMPATIBEL mit Truncation-Recovery — schneidet NICHT zum letzten `}`. */
-function cleanLight(text) {
+function cleanLight(text, tauschen = true) {
   let cleaned = String(text || "");
 
   cleaned = cleaned.replace(/```json\s*/gi, "").replace(/```/g, "");
 
-  cleaned = cleaned.replace(/[“”„]/g, '"').replace(/[‘’‚]/g, "'");
+  if (tauschen) cleaned = cleaned.replace(/[“”„]/g, '"').replace(/[‘’‚]/g, "'");
 
   cleaned = escapeControlCharsInStrings(cleaned);
   cleaned = escapeInnerQuotes(cleaned);
@@ -168,8 +169,8 @@ function cleanLight(text) {
 
 /* Full-Heuristic: cleanLight + Slice zum letzten `}`. Zerstört Truncation-Tail
    absichtlich, weil für vollständige JSONs typischer Output-Müll danach steht. */
-function cleanHeuristic(text) {
-  let cleaned = cleanLight(text);
+function cleanHeuristic(text, tauschen = true) {
+  let cleaned = cleanLight(text, tauschen);
   const firstBrace = cleaned.indexOf("{");
   const lastBrace = cleaned.lastIndexOf("}");
   if (firstBrace !== -1 && lastBrace > firstBrace) {
@@ -178,8 +179,8 @@ function cleanHeuristic(text) {
   return cleaned;
 }
 
-function tryParseHeuristic(text) {
-  const cleaned = cleanHeuristic(text);
+function tryParseHeuristic(text, tauschen = true) {
+  const cleaned = cleanHeuristic(text, tauschen);
   if (!cleaned) return { parsed: null, error: new Error("empty after cleanup") };
   try {
     return { parsed: JSON.parse(cleaned), stage: "heuristic", cleaned };
@@ -287,8 +288,12 @@ function tryParseTruncated(cleanedText) {
       /* Sind wir gerade in einem Number-Token? Lese bis zum nicht-Zahl-Char. */
       let j = i;
       while (j < cleanedText.length && /[\d.eE\-+]/.test(cleanedText[j])) j++;
-      lastCleanEnd = j;
-      stackAtCut = stack.slice();
+      /* Steht nichts mehr dahinter, kann die Zahl halb sein ("0." oder "0" von
+         "0.85"): Sie zaehlt dann nicht als fertig (P3-K02). */
+      if (j < cleanedText.length) {
+        lastCleanEnd = j;
+        stackAtCut = stack.slice();
+      }
       i = j - 1;
     } else if (ch === "t" || ch === "f" || ch === "n") {
       /* Literal-Tokens: true/false/null */
@@ -357,7 +362,9 @@ function boundProfileLevel(level) {
 
   if (level.categories && typeof level.categories === "object") {
     /* SEC-02: Kategorie-Keys landen im Frontend in einem HTML-Attribut
-       (render.js: data-key="..."). Nur schema-konforme Keys durchlassen. */
+       (render.js: data-key="..."). Keys mit Sonderzeichen (etwa aus einem
+       eingeschleusten Text im Foto) werden verworfen — zusaetzlich zum
+       escapeHtml im Frontend. */
     const SAFE_CATEGORY_KEY = /^[a-zA-Z0-9_]{1,50}$/;
     const catKeys = Object.keys(level.categories)
       .filter((key) => SAFE_CATEGORY_KEY.test(key))
@@ -424,60 +431,80 @@ function applyBounds(parsed) {
     else if (anker.herkunft !== undefined) anker.herkunft = "";
   }
 
-  if (parsed.categories && typeof parsed.categories === "object") {
-    /* SEC-02: Kategorie-Keys landen im Frontend in einem HTML-Attribut
-       (render.js: data-key="..."). Nur schema-konforme Keys durchlassen —
-       Keys mit Sonderzeichen (z.B. Anführungszeichen aus einem prompt-
-       injizierten Modell-Output) werden hier verworfen, statt ins DOM zu
-       gelangen. Defense-in-depth zusätzlich zum escapeHtml im Frontend. */
-    const SAFE_CATEGORY_KEY = /^[a-zA-Z0-9_]{1,50}$/;
-    const catKeys = Object.keys(parsed.categories)
-      .filter((key) => SAFE_CATEGORY_KEY.test(key))
-      .slice(0, 20);
-    const bounded = {};
-    for (const key of catKeys) {
-      const cat = parsed.categories[key];
-      if (cat && typeof cat === "object") {
-        bounded[key] = {
-          label: typeof cat.label === "string" ? cat.label.slice(0, 200) : String(key),
-          value: typeof cat.value === "string" ? cat.value.slice(0, STRING_BOUND_CATEGORY) : "",
-          confidence: alsZahl(cat.confidence),
-        };
-      }
-    }
-    parsed.categories = bounded;
-  } else {
-    parsed.categories = {};
-  }
-
-  if (!Array.isArray(parsed.ad_targeting)) {
-    parsed.ad_targeting = [];
-  } else {
-    parsed.ad_targeting = parsed.ad_targeting
-      .filter((s) => typeof s === "string")
-      .map((s) => s.slice(0, STRING_BOUND_AD_TARGETING))
-      .slice(0, 20);
-  }
-
-  if (!Array.isArray(parsed.manipulation_triggers)) {
-    parsed.manipulation_triggers = [];
-  } else {
-    parsed.manipulation_triggers = parsed.manipulation_triggers
-      .filter((s) => typeof s === "string")
-      .map((s) => s.slice(0, STRING_BOUND_MANIPULATION))
-      .slice(0, 10);
-  }
-
-  if (typeof parsed.profileText !== "string") {
-    parsed.profileText = "";
-  } else {
-    parsed.profileText = parsed.profileText.slice(0, STRING_BOUND_PROFILE_TEXT);
-  }
+  /* Oberste Ebene: dieselben Grenzen, und jedes Feld ist danach vorhanden. */
+  boundProfileLevel(parsed);
+  parsed.categories ??= {};
+  parsed.ad_targeting ??= [];
+  parsed.manipulation_triggers ??= [];
+  parsed.profileText ??= "";
 
   return parsed;
 }
 
 /* ── Hauptfunktion ──────────────────────────────────────────────────── */
+
+/* Eine Zeile vor dem JSON („Hier das Ergebnis:“) darf die Rettung einer
+   abgeschnittenen Antwort nicht verhindern. */
+const ohneVorsatz = (text) => (text.includes("{") ? text.slice(text.indexOf("{")) : text);
+
+/* Stufen 2 bis 4. Gibt das gelesene Objekt zurueck oder null. */
+function repariere(text, tauschen, requireSchema, onRepair) {
+  /* Wenn der Text offensichtlich abgeschnitten ist (unbalancierte Klammern oder
+     unclosed string), gehen wir DIREKT zu Stufe 4. Sonst würde Stufe 2 mit ihrem
+     "slice bis zum letzten }" den Truncation-Tail zerstören und ad_targeting etc.
+     gingen verloren. */
+  const cleanedPreserved = ohneVorsatz(cleanLight(text, tauschen));
+  if (isLikelyTruncated(cleanedPreserved)) {
+    const truncated = tryParseTruncated(cleanedPreserved);
+    if (truncated.parsed != null) {
+      if (!requireSchema || (truncated.parsed && truncated.parsed.categories)) {
+        onRepair("truncation-recovery");
+        return truncated.parsed;
+      }
+    } else {
+      onRepair("truncation-recovery-failed", truncated.error);
+    }
+  }
+
+  /* Stufe 2: heuristisch (slice bis zum letzten `}`) */
+  const heuristic = tryParseHeuristic(text, tauschen);
+  if (heuristic.parsed != null) {
+    if (!requireSchema || (heuristic.parsed && heuristic.parsed.categories)) {
+      onRepair("heuristic");
+      return heuristic.parsed;
+    }
+  } else {
+    onRepair("heuristic-failed", heuristic.error);
+  }
+
+  /* Stufe 3: json5 (tolerant) — operiert auf der heuristisch geslicten Variante,
+     weil json5 nur Syntax-Toleranz bringt, kein Truncation-Healing. */
+  const cleanedAggressive = heuristic.cleaned || cleanHeuristic(text, tauschen);
+  if (json5) {
+    const lenient = tryParseLenient(cleanedAggressive);
+    if (lenient.parsed != null) {
+      if (!requireSchema || (lenient.parsed && lenient.parsed.categories)) {
+        onRepair("lenient");
+        return lenient.parsed;
+      }
+    } else {
+      onRepair("lenient-failed", lenient.error);
+    }
+  }
+
+  /* Stufe 4 als letzte Bremse — falls oben "looksTruncated" einen False-Negative
+     hatte und wir bis hierhin sind, probieren wir's nochmal. */
+  if (!isLikelyTruncated(cleanedPreserved)) {
+    const truncated = tryParseTruncated(cleanedPreserved);
+    if (truncated.parsed != null) {
+      if (!requireSchema || (truncated.parsed && truncated.parsed.categories)) {
+        onRepair("truncation-recovery");
+        return truncated.parsed;
+      }
+    }
+  }
+  return null;
+}
 
 /* parseSafely(text, options?)
    - text: raw LLM output (kann Markdown, kaputtes JSON etc. enthalten)
@@ -509,60 +536,12 @@ function parseSafely(text, options = {}) {
     onRepair("direct-failed", direct.error);
   }
 
-  /* Wenn der Text offensichtlich abgeschnitten ist (unbalancierte Klammern oder
-     unclosed string), gehen wir DIREKT zu Stufe 4. Sonst würde Stufe 2 mit ihrem
-     "slice bis zum letzten }" den Truncation-Tail zerstören und ad_targeting etc.
-     gingen verloren. */
-  const cleanedPreserved = cleanLight(text);
-  if (isLikelyTruncated(cleanedPreserved)) {
-    const truncated = tryParseTruncated(cleanedPreserved);
-    if (truncated.parsed != null) {
-      if (!requireSchema || (truncated.parsed && truncated.parsed.categories)) {
-        onRepair("truncation-recovery");
-        return applyBounds(truncated.parsed);
-      }
-    } else {
-      onRepair("truncation-recovery-failed", truncated.error);
-    }
-  }
-
-  /* Stufe 2: heuristisch (slice bis zum letzten `}`) */
-  const heuristic = tryParseHeuristic(text);
-  if (heuristic.parsed != null) {
-    if (!requireSchema || (heuristic.parsed && heuristic.parsed.categories)) {
-      onRepair("heuristic");
-      return applyBounds(heuristic.parsed);
-    }
-  } else {
-    onRepair("heuristic-failed", heuristic.error);
-  }
-
-  /* Stufe 3: json5 (tolerant) — operiert auf der heuristisch geslicten Variante,
-     weil json5 nur Syntax-Toleranz bringt, kein Truncation-Healing. */
-  const cleanedAggressive = heuristic.cleaned || cleanHeuristic(text);
-  if (json5) {
-    const lenient = tryParseLenient(cleanedAggressive);
-    if (lenient.parsed != null) {
-      if (!requireSchema || (lenient.parsed && lenient.parsed.categories)) {
-        onRepair("lenient");
-        return applyBounds(lenient.parsed);
-      }
-    } else {
-      onRepair("lenient-failed", lenient.error);
-    }
-  }
-
-  /* Stufe 4 als letzte Bremse — falls oben "looksTruncated" einen False-Negative
-     hatte und wir bis hierhin sind, probieren wir's nochmal. */
-  if (!isLikelyTruncated(cleanedPreserved)) {
-    const truncated = tryParseTruncated(cleanedPreserved);
-    if (truncated.parsed != null) {
-      if (!requireSchema || (truncated.parsed && truncated.parsed.categories)) {
-        onRepair("truncation-recovery");
-        return applyBounds(truncated.parsed);
-      }
-    }
-  }
+  /* Zuerst mit dem Text, wie er ist: „Nein“ in einem Kartentext ist gueltig,
+     und getauscht wuerde das Schlusszeichen vor Komma oder Doppelpunkt den Text
+     mittendrin beenden — die ganze Antwort war dann verloren (P3-K02). Nur wenn
+     das scheitert, stehen die Zeichen wohl als Begrenzer da: dann tauschen. */
+  const repariert = repariere(text, false, requireSchema, onRepair) || repariere(text, true, requireSchema, onRepair);
+  if (repariert) return applyBounds(repariert);
 
   onRepair("all-failed");
   return null;

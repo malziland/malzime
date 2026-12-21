@@ -66,6 +66,50 @@ function liveAbbrechenWegenFehler() {
   if (elements.facts) elements.facts.innerHTML = "";
 }
 
+/* EINE NEUE AUSWAHL GILT AB SOFORT (P1-K08): Der Bildschirm gehoert ihr, noch
+   bevor die Seite auf /api/stats wartet. Bis dahin geschah das erst nach dem
+   Warten — in dieser Zeit holte die Wiederaufnahme nach einem Neuladen das
+   Profil des vorigen Fotos ab und zeigte es neben dem neuen. */
+function vorigenDurchgangAbloesen() {
+  state.requestId += 1; /* wer noch laeuft, ist ab hier ueberholt */
+  /* Ein Upload, der erst waehrend des Ladens eines Beispielbilds begann. */
+  if (state.currentAbortController) state.currentAbortController.abort();
+  state.currentAbortController = null;
+  /* v3.3.1: Ein neuer Anlauf loescht den Verbindungs-Anker. Scheitert er
+     erneut an der Verbindung, setzt ihn der Fehlerpfad wieder — so bleibt
+     der Anker immer die Lage von JETZT und nicht die von vorhin. */
+  state.wartetAufVerbindung = false;
+  /* Neues Foto, neuer Auftrag: Das Nachpruefen fuer den vorigen endet, und
+     seine Obergrenze beginnt fuer den neuen von vorn. */
+  verbindungsPruefungStoppen();
+  wartetAufVerbindungSeit = 0;
+  /* UX-001 (Audit 2026-08-10): Ab hier gehoert der Bildschirm dem NEUEN Foto.
+     Die Job-Nummer des vorigen Durchgangs bleibt nach einem Erfolg bewusst
+     stehen (damit ein Reload das Ergebnis wiederholen kann) — sie darf aber
+     nicht mehr abgeholt werden, sobald ein neues Foto unterwegs ist. Ohne diese
+     zwei Zeilen holte ein Tab-Wechsel waehrend des Uploads das ALTE Ergebnis
+     und zeigte es neben dem NEUEN Foto; das neue Foto wurde nie hochgeladen.
+     Was der Tab bis hierher gemerkt hatte, holt niemand mehr ab — also
+     abmelden, gleich welcher Durchgang den Auftrag zuletzt fuehrte. */
+  meldeOffenenAuftragAb();
+  clearStoredJobId();
+  state.uploadLaeuft = true;
+  setStatus("");
+  /* v3.0: Reste eines vorigen Live-Erlebnisses (Karte, Verdeckungen) räumen —
+     dieser Durchgang beginnt sauber, gelaufen ist für ihn noch nichts. */
+  liveAnzeige.zuruecksetzen();
+  /* v3.1: Neues Foto = der Realitäts-Check des vorigen Ergebnisses ist
+     hinfällig — Antworten, Sperre, Ergebnis und Karte vollständig zurück. */
+  realitaetsCheck.zuruecksetzen();
+  elements.facts.innerHTML = "";
+  elements.privacy.innerHTML = "";
+  elements.gpsMap.innerHTML = "";
+  elements.targeting.innerHTML = "";
+  elements.dataValue.innerHTML = "";
+  elements.simulation.innerHTML = "";
+  elements.exportPdf.classList.add("export-btn--hidden");
+}
+
 /* v3.0.0: Das frühere Hinweis-Pop-up vor der Analyse ist ersatzlos entfernt
    (bewusste Entscheidung: „dieses Pop-Up liest sowieso keiner durch") —
    die Analyse startet direkt bei der Foto-/Demo-Wahl. Die Einordnung „nichts
@@ -79,6 +123,7 @@ export async function analyzeImage() {
      (js/beast-lockruf.js), der nach einem Fehler nicht auf ein Ergebnis zeigen
      darf, das es nicht gibt. */
   document.documentElement.removeAttribute("data-has-result");
+  vorigenDurchgangAbloesen();
   /* Sofort sichtbares Feedback, bevor irgendetwas ueber die Leitung geht.
      FIX 1 (v3.0.1): mit Text — Auge+Balken standen sonst bis zur ersten
      Warteschlangen-Antwort mehrere Sekunden stumm da (der Upload dauert). */
@@ -464,25 +509,6 @@ function beendeAnalyse(myId) {
 
 async function analyzeImageQueued() {
   state.isAnalyzing = true;
-  /* v3.3.1: Ein neuer Anlauf loescht den Verbindungs-Anker. Scheitert er
-     erneut an der Verbindung, setzt ihn der Fehlerpfad wieder — so bleibt
-     der Anker immer die Lage von JETZT und nicht die von vorhin. */
-  state.wartetAufVerbindung = false;
-  /* Neues Foto, neuer Auftrag: Das Nachpruefen fuer den vorigen endet, und
-     seine Obergrenze beginnt fuer den neuen von vorn. */
-  verbindungsPruefungStoppen();
-  wartetAufVerbindungSeit = 0;
-  /* UX-001 (Audit 2026-08-10): Ab hier gehoert der Bildschirm dem NEUEN Foto.
-     Die Job-Nummer des vorigen Durchgangs bleibt nach einem Erfolg bewusst
-     stehen (damit ein Reload das Ergebnis wiederholen kann) — sie darf aber
-     nicht mehr abgeholt werden, sobald ein neues Foto unterwegs ist. Ohne diese
-     zwei Zeilen holte ein Tab-Wechsel waehrend des Uploads das ALTE Ergebnis
-     und zeigte es neben dem NEUEN Foto; das neue Foto wurde nie hochgeladen.
-     Was der Tab bis hierher gemerkt hatte, holt niemand mehr ab — also
-     abmelden, gleich welcher Durchgang den Auftrag zuletzt fuehrte. */
-  meldeOffenenAuftragAb();
-  clearStoredJobId();
-  state.uploadLaeuft = true;
   state.lastPollOk = Date.now();
 
   const myId = ++state.requestId;
@@ -494,21 +520,6 @@ async function analyzeImageQueued() {
      Upload laeuft, steht er in `state.currentAbortController`; die Wahl eines
      anderen Fotos (app.js, demo.js) loest ihn aus und beendet den Upload. */
   const abbruch = new AbortController();
-
-  setStatus("");
-  /* v3.0: Reste eines vorigen Live-Erlebnisses (Karte, Verdeckungen) räumen —
-     dieser Durchgang beginnt sauber, gelaufen ist für ihn noch nichts. */
-  liveAnzeige.zuruecksetzen();
-  /* v3.1: Neues Foto = der Realitäts-Check des vorigen Ergebnisses ist
-     hinfällig — Antworten, Sperre, Ergebnis und Karte vollständig zurück. */
-  realitaetsCheck.zuruecksetzen();
-  elements.facts.innerHTML = "";
-  elements.privacy.innerHTML = "";
-  elements.gpsMap.innerHTML = "";
-  elements.targeting.innerHTML = "";
-  elements.dataValue.innerHTML = "";
-  elements.simulation.innerHTML = "";
-  elements.exportPdf.classList.add("export-btn--hidden");
 
   /* Warte-Animation starten — Phase wird in showQueueWaiting weitergeschaltet:
      queued zeigt die Position, processing die gewohnten Analyse-Meldungen.

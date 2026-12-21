@@ -248,6 +248,7 @@ public/__tests__/lizenzen-vollstaendig.test.js
 public/__tests__/marke-vollstaendig.test.js
 public/__tests__/melde-vertrag.test.js
 public/__tests__/modus-speicher.test.js
+public/__tests__/neue-auswahl.test.js
 public/__tests__/queue-livetext.test.js
 public/__tests__/queue-verbindungsabbruch.test.js
 public/__tests__/queue.test.js

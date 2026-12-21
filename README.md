@@ -288,7 +288,7 @@ die **bewusst getroffenen Abwägungen mit Begründung** — steht in
 Die Betriebswerte (Zeitgrenzen, Limits, Kapazitaet, Fristen) liegen in Firestore
 und lassen sich im laufenden Betrieb umstellen. Das ist gewollt: Ein KI-Anbieter
 wird langsamer, ein Workshop ist groesser als geplant — dann muss eine Zahl
-nachziehen koennen, ohne eine Auslieferung von fuenfundzwanzig Minuten.
+nachziehen koennen, ohne auf eine Auslieferung zu warten.
 
 **Genau deshalb duerfen bestimmte Werte dort nicht stehen.** Ein Eintrag in der
 Datenbank laesst sich in Sekunden aendern: ohne Commit, ohne Review, ohne Spur im
@@ -310,17 +310,21 @@ Zwei Mechanismen halten die Trennung aufrecht:
    gelesen werden ausschliesslich die bekannten Zahlenfelder, alles andere im
    Dokument wird ignoriert.
 2. `scripts/pruefe-doppelte-werte.py` geht **vom Code aus** und verlangt fuer jede
-   Zahlenkonstante eine von zwei Antworten: Sie steht in der Datenbank (dann darf
+   benannte Zahl eine von zwei Antworten: Sie steht in der Datenbank (dann darf
    sie im Code nicht noch einmal stehen), oder sie traegt eine ausgeschriebene
    Begruendung `BLEIBT IM CODE — <Grund>`. Alles andere haelt die Auslieferung an.
-   Die Pruefung laeuft in der Pipeline und vor jedem Push.
+   Gemeint sind Konstanten in Grossbuchstaben sowie, ab dem Wert 1000, jede andere
+   Vereinbarung, jeder Objektwert und die Wartezeit in `setTimeout`. Eine nackte
+   Zahl mitten in einem Ausdruck sieht die Pruefung nicht; was sonst ausgenommen
+   ist, steht mit Grund in ihrer Ausgabe. Sie laeuft in der Pipeline und vor jedem Push.
 
-### Fuenf Waechter gegen teure Umbauten
+### Waechter gegen teure Umbauten
 
 Ein Umbau des Einstellungssatzes am 30.08.2026 erzeugte 39 Fundstellen. Nicht
 weil der Code schlecht waere, sondern weil eine Aenderung dieser Art weit
-ausstrahlt — und weil nirgends stand, was zusammengehoert. Fuenf Waechter halten
-das jetzt fest:
+ausstrahlt — und weil nirgends stand, was zusammengehoert. Das halten jetzt
+Waechter fest. Die zwei wichtigsten; alle uebrigen beschreibt
+[docs/WAECHTER.md](docs/WAECHTER.md):
 
 `scripts/pruefe-mitzieher.py` beantwortet die Frage **"wenn du X aenderst,
 gehoert Y mitgezogen"**. Ein neues Pflichtfeld im Einstellungssatz braucht vier
@@ -334,7 +338,7 @@ Die Grenzen sind der gemessene Stand, aufgerundet: eine Sperrklinke, von hier
 aus nur noch abwaerts. Sie verbieten nichts, sie verlangen eine Entscheidung —
 teilen oder die Grenze bewusst anheben und danebenschreiben, warum.
 
-Alle laufen in der Pipeline und vor jedem Push. Alle melden **"nicht
+Beide laufen in der Pipeline und vor jedem Push, und beide melden **"nicht
 messbar"** statt stillschweigend gruen, wenn ihre Grundlage fehlt.
 
 ## Tests

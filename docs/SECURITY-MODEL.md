@@ -1411,12 +1411,11 @@ Wörter eines Textes zurück, an dem die KI noch schreibt: Ein halb angekommenes
 Wort steht auf keiner Liste und war sonst kurz lesbar. Fertige Texte erscheinen
 ganz.
 
-**Dating bis 13 (21.12.2026).** Beginnt die Altersspanne bei 13 oder darunter oder
-ist das Alter nicht lesbar (dann gilt auch der Werbe-Auftrag für Kinder),
-fallen auch Dating-Angebote aus der Werbung („13–15“ ja, „14–16“ nein). Bis dahin
-stand das nur im Auftrag an die KI. Erklärsätze und Fließtext bleiben, und ab 14
+**Dating bis 13 (21.12.2026).** Beginnt die Altersspanne bei 13 oder darunter
+(„13–15“ ja, „14–16“ nein) oder ist das Alter nicht lesbar, fallen auch
+Dating-Angebote aus der Werbung; genau dann gilt auch der Werbe-Auftrag für
+Kinder. Bis dahin stand das nur im Auftrag an die KI. Erklärsätze und Fließtext bleiben, und ab 14
 bleibt alles wie bisher: Wie Dating-Apps Jugendliche ansprechen, ist Lerninhalt.
-Bei einem nicht lesbaren Alter greift Stufe 2, diese Regel nicht.
 
 **Betrachtete Alternativen.** Live nur ganze Sätze zeigen: verworfen, der Text
 stünde lange still. Halbsätze entfernen: verworfen, es bleibt ein unlesbarer Rest.

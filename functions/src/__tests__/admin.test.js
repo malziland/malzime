@@ -296,9 +296,12 @@ describe("admin handler", () => {
     expect(await druecke()).toBe("icon--ok");
   });
 
-  test("abgelehnter Boost ohne lesbare Grenze nennt genau das", async () => {
+  test.each([
+    ["Statistik auch nicht lesbar", null],
+    ["Statistik lesbar", { current: { limit: 500, count: 3 } }],
+  ])("abgelehnter Boost ohne lesbare Grenze nennt genau das (%s)", async (_fall, statistik) => {
     mockBoostLimit.mockResolvedValueOnce({ limit: null, abgelehnt: true });
-    mockGetStats.mockResolvedValueOnce(null);
+    mockGetStats.mockResolvedValueOnce(statistik);
     const res = mockRes();
     await admin(mockReq({ path: "/boost", method: "POST", body: { nonce: createNonce("boost", TEST_SECRET) } }), res);
     expect(res.htmlBody).toContain("Die aktuelle Grenze war nicht lesbar.");

@@ -167,8 +167,12 @@ async function handleAdmin(req, res, secrets) {
       const data = await statistikOderNull();
       const limit = boost?.limit ?? data?.current?.limit ?? null;
       if (boost && boost.abgelehnt) {
+        /* Der Grund kommt nur aus dem Boost: Ohne Limit ist er gescheitert, nicht
+           an der Obergrenze — auch wenn die Statistik gerade lesbar ist. */
         const grund =
-          limit == null ? "Die aktuelle Grenze war nicht lesbar." : `Die Obergrenze (${limit}) ist erreicht.`;
+          boost.limit == null
+            ? "Die aktuelle Grenze war nicht lesbar."
+            : `Die Obergrenze (${boost.limit}) ist erreicht.`;
         if (isNonceAuth) {
           res.type("html").send(adminResultPage("Boost abgelehnt", grund, { abgelehnt: true }));
         } else {

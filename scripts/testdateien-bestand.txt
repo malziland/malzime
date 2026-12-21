@@ -269,4 +269,5 @@ public/__tests__/texte.test.js
 public/__tests__/ui.test.js
 public/__tests__/wake-lock.test.js
 public/__tests__/warten-ohne-ende.test.js
+public/__tests__/wieder-online.test.js
 public/__tests__/zweites-foto-upload.test.js

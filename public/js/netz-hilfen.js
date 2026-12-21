@@ -83,9 +83,11 @@ export function waitForNextPoll(ms) {
       settled = true;
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("online", finish);
       resolve();
     }
     timer = setTimeout(finish, ms);
     document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("online", finish); /* wieder verbunden: gleich fragen (P1-K07) */
   });
 }

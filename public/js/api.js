@@ -83,14 +83,11 @@ function vorigenDurchgangAbloesen() {
      seine Obergrenze beginnt fuer den neuen von vorn. */
   verbindungsPruefungStoppen();
   wartetAufVerbindungSeit = 0;
-  /* UX-001 (Audit 2026-08-10): Ab hier gehoert der Bildschirm dem NEUEN Foto.
-     Die Job-Nummer des vorigen Durchgangs bleibt nach einem Erfolg bewusst
-     stehen (damit ein Reload das Ergebnis wiederholen kann) — sie darf aber
-     nicht mehr abgeholt werden, sobald ein neues Foto unterwegs ist. Ohne diese
-     zwei Zeilen holte ein Tab-Wechsel waehrend des Uploads das ALTE Ergebnis
-     und zeigte es neben dem NEUEN Foto; das neue Foto wurde nie hochgeladen.
-     Was der Tab bis hierher gemerkt hatte, holt niemand mehr ab — also
-     abmelden, gleich welcher Durchgang den Auftrag zuletzt fuehrte. */
+  /* UX-001 (Audit 2026-08-10): Die Job-Nummer des vorigen Durchgangs bleibt
+     nach einem Erfolg bewusst stehen (ein Neuladen wiederholt das Ergebnis).
+     Ab jetzt holt sie niemand mehr ab, sonst zeigte ein Tab-Wechsel waehrend
+     des Hochladens das ALTE Ergebnis neben dem NEUEN Foto. Also abmelden,
+     gleich welcher Durchgang den Auftrag zuletzt fuehrte, und vergessen. */
   meldeOffenenAuftragAb();
   clearStoredJobId();
   state.uploadLaeuft = true;
@@ -232,6 +229,8 @@ async function pruefeVerbindung() {
    genug, dass niemand lange vor einer toten Seite sitzt, lang genug, dass ein
    kurzer Tab-Wechsel keinen Neustart ausloest. */
 const STECKENGEBLIEBEN_MS = 8000;
+/* Zeitgrenze einer Abfrage (30 s, auftrag-abfrage.js) plus Puffer. */
+const EINGEFROREN_MS = 35000;
 
 /**
  * Holt das Ergebnis nach, wenn die Seite aus dem Hintergrund zurueckkommt.
@@ -308,7 +307,8 @@ export function initHintergrundWiederaufnahme() {
        niemals dazwischenfunken. Sonst verdraengt die Wiederaufnahme den
        laufenden Durchgang (ueber state.requestId) und rendert das VORIGE
        Ergebnis neben dem NEUEN Foto — waehrend das neue Foto nie hochgeladen
-       wird. Dieselbe Sperre schliesst das Fenster beim Warten auf /api/stats. */
+       wird. Die Sperre gilt ab der Auswahl, also auch waehrend des Wartens auf
+       /api/stats (vorigenDurchgangAbloesen). */
     if (state.uploadLaeuft) return;
 
     if (!getStoredJobId()) return;
@@ -344,11 +344,13 @@ export function initHintergrundWiederaufnahme() {
     holeAbmeldungenNach();
     if (state.uploadLaeuft) return;
     if (!getStoredJobId()) return;
-    /* `wartetAufVerbindung` ist hier der eigentliche Fall: Der Durchgang hat
-       aufgegeben, `isAnalyzing` steht deshalb schon auf false. Ohne dieses
-       Feld wuerde der Lauscher genau in der Lage nichts tun, fuer die er
-       gebaut ist (siehe state.js). */
-    if (!state.isAnalyzing && !state.wartetAufVerbindung) return;
+    /* Wiederaufgenommen wird, wer auf die Verbindung WARTET (state.js). Ein
+       laufender Durchgang fragt selbst weiter und wird vom selben Ereignis
+       geweckt (waitForNextPoll); ihn abzuloesen raeumte den Text weg, den die
+       Klasse gerade liest (P1-K07). Ausnahme: Er war eingefroren (Handy
+       gesperrt) und hat laenger nichts gehoert, als eine Abfrage dauern darf. */
+    const eingefroren = state.isAnalyzing && Date.now() - (state.lastPollOk || 0) > EINGEFROREN_MS;
+    if (!state.wartetAufVerbindung && !eingefroren) return;
     resumeQueueJob({ force: true });
   });
 }
@@ -647,9 +649,8 @@ async function analyzeImageQueued() {
       } else if (enqueueResp.status === 429 && parsed && parsed.blocked === "queueFull") {
         /* UX-2026-08-13-FE-02: Die volle Warteschlange ist im Workshop-Burst der
            ERWARTETE Fall, nicht ein Serverfehler. Vorher fiel er in den else-Zweig
-           mit "Wir haben es dreimal probiert" — auf dem enqueue-Weg wird aber
-           nichts wiederholt (ein einziger fetch). Eigener Text + die vom Server
-           mitgelieferte Wartezeit. */
+           ("KI ueberlastet"). Eigener Text; die Wartezeit, die der Server
+           mitschickt, wird nicht angezeigt. */
         setStatus(t("error.queueFull"), traceId, "error.queueFull");
       } else if (enqueueResp.status === 503 && parsed && parsed.maintenance) {
         showMaintenanceModal(parsed.message);

@@ -133,6 +133,7 @@ functions/src/__tests__/laufzeit-wache-zustand.test.js
 functions/src/__tests__/laufzeit-wache.test.js
 functions/src/__tests__/libheif-herkunft.test.js
 functions/src/__tests__/lighthouse-schwellen-script.test.js
+functions/src/__tests__/live-smoke-fremde-herkunft.test.js
 functions/src/__tests__/log-aufbewahrung.test.js
 functions/src/__tests__/lokale-schalter.test.js
 functions/src/__tests__/lokale-server-script.test.js

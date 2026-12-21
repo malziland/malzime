@@ -4,8 +4,9 @@ version: 2
 # je Bereich zu EINEM Pull Request zusammen, statt fuer jedes Paket einen
 # eigenen aufzumachen. Am 2026-07-01 waren es acht einzelne PRs — mit
 # Buendelung waeren es drei gewesen. Zusammen mit dem funktionierenden
-# Auto-Merge (.github/workflows/dependabot-automerge.yml) laufen die drei
-# ohne Zutun durch.
+# Auto-Merge (.github/workflows/dependabot-automerge.yml) laeuft der Bereich
+# des Wurzelprojekts ohne Zutun durch; alles unter functions/ und jede
+# Aenderung an einem Workflow wird von Hand geprueft.
 #
 # Major-Updates bleiben BEWUSST ungebuendelt und einzeln: die brauchen ohnehin
 # eine manuelle Freigabe, und in einem Sammel-PR wuerde man sie uebersehen.
@@ -41,9 +42,9 @@ updates:
     labels:
       - "dependencies"
     groups:
-      # Getrennt nach produktiv/Werkzeug, damit der Auto-Merge-Workflow beides
-      # unterschiedlich behandeln kann: Werkzeuge laufen durch, Produktivpakete
-      # brauchen eine Handprüfung (siehe dependabot-automerge.yml).
+      # Getrennt nach produktiv/Werkzeug, damit die Handprüfung zwei
+      # überschaubare Pull Requests hat. Automatisch läuft hier keiner von
+      # beiden durch (Grund: dependabot-automerge.yml, OPS-006).
       backend-werkzeuge:
         applies-to: version-updates
         dependency-type: development

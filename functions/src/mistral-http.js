@@ -19,7 +19,7 @@
  */
 
 const { extrahiereLiveText } = require("./mistral-antwort");
-const { pruefeFehlermeldung, zeitFehler } = require("./mistral-fehler");
+const { httpFehler, leseFehler, pruefeFehlermeldung, zeitFehler } = require("./mistral-fehler");
 const { liveOhneHarteWoerter, ohneAngefangeneWoerter } = require("./minor-safety");
 
 const { MISTRAL_ENDPOINT, MISTRAL_MODEL, modellEinstellungen } = require("./config");
@@ -347,14 +347,7 @@ async function callMistralRawUnthrottled({
         /* ignore */
       }
       clearTimeout(timeoutId);
-      const e = new Error(`Mistral HTTP ${res.status}: ${bodyText.slice(0, 200).replace(/\s+/g, " ")}`);
-      e.status = res.status;
-      e.wiederholungen = wiederholungen;
-      /* Grund einer Ablehnung wegen der Abrechnung (guthaben-wache.js): aus dem ganzen
-         Rumpf, die Meldung oben ist gekuerzt. Nur vier Ziffern. */
-      if (res.status === 402 || res.status === 403)
-        e.abrechnungsCode = /"code"\s*:\s*"?(\d{4})(?!\d)/.exec(bodyText)?.[1] || null;
-      throw e;
+      throw Object.assign(httpFehler(res.status, bodyText), { wiederholungen });
     }
 
     if (streamen) {
@@ -380,7 +373,7 @@ async function callMistralRawUnthrottled({
     try {
       json = await res.json();
     } catch (err) {
-      throw err && err.name === "AbortError" ? zeitFehler(effectiveTimeout) : markiereAbbruch(err, "");
+      throw err && err.name === "AbortError" ? zeitFehler(effectiveTimeout) : leseFehler(err);
     } finally {
       clearTimeout(timeoutId);
     }

@@ -123,6 +123,7 @@ functions/src/__tests__/kein-zwischenspeicher.test.js
 functions/src/__tests__/keine-ip-im-protokoll.test.js
 functions/src/__tests__/keine-personennamen-regel.test.js
 functions/src/__tests__/kennzahlen-im-auftrag.test.js
+functions/src/__tests__/ki-fehler-ohne-antworttext.test.js
 functions/src/__tests__/ki-kennzeichnung-ignorieren.test.js
 functions/src/__tests__/ki-strecke-wege.test.js
 functions/src/__tests__/ki-zeile-ohne-tokens.test.js

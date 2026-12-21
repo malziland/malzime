@@ -50,6 +50,7 @@ describe("Die Zusage kommt an, ihr Inhalt nicht (P1-K06)", () => {
     seite.waehle(foto("eins"));
     await vi.waitFor(() => expect(rumpfDa).toBeTypeOf("function"), FRIST);
     seite.waehle(foto("zwei"));
+    await new Promise((r) => setTimeout(r, 50)); /* der Abbruch ist durch, erst dann kommt der Rumpf */
     rumpfDa();
     const abmeldungen = () => seite.aufrufe.filter((a) => a.optionen.method === "DELETE").map((a) => a.u);
     await vi.waitFor(() => expect(abmeldungen().some((u) => u.includes("jobId=VERWAIST"))).toBe(true), FRIST);

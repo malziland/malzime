@@ -228,7 +228,7 @@ describe("Verbindungsabriss beim Single-Large-Aufruf", () => {
       aufrufe += 1;
       strom.push(gestreamt(init));
       return aufrufe === 1
-        ? stromDerAbreisst('{"subject":"HUMAN","standard":{"profileText":"Du bist alt')
+        ? stromDerAbreisst('{"subject":"HUMAN","standard":{"profileText":"Du bist alt und gerne dabei')
         : stromVollstaendig(VOLLSTAENDIG);
     });
     const wellen = [];
@@ -238,7 +238,8 @@ describe("Verbindungsabriss beim Single-Large-Aufruf", () => {
 
     expect(strom).toEqual([true, true]);
     const erste = wellen.findIndex((w) => w.versuch === 2);
-    /* Vorher Text des ersten Versuchs, ohne Versuchsnummer. */
+    /* Vorher Text des ersten Versuchs, ohne Versuchsnummer — ohne die drei
+       letzten Woerter, an denen die KI noch schreibt (P3-K10). */
     expect(wellen.slice(0, erste).map((w) => w.standard)).toContain("Du bist alt");
     expect(wellen.slice(0, erste).every((w) => w.versuch === undefined)).toBe(true);
     /* Dann sofort die leere Welle, danach nur noch Text des zweiten Versuchs. */

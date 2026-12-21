@@ -250,7 +250,9 @@ function alterskarteVerbergen(anker, karte, vorher = "") {
   return versuch && !karten.some((k) => hatLesbaresAlter(ersterSatz(k)));
 }
 
-function extrahiereLiveText(jsonPraefix) {
+/* `halbfertig` bekommt jeden Profiltext, an dem die KI noch schreibt; der
+   Aufrufer haelt damit das angefangene Ende zurueck (P3-K10, mistral-http.js). */
+function extrahiereLiveText(jsonPraefix, halbfertig = (text) => text) {
   /* Dieselbe Form wie im Normalfall — ein Aufrufer, der `kartenStandard.length`
      liest, darf hier nicht ueber `undefined` stolpern. */
   if (typeof jsonPraefix !== "string") return { standard: null, beast: null, kartenStandard: [], kartenBeast: [] };
@@ -292,7 +294,8 @@ function extrahiereLiveText(jsonPraefix) {
   const kartenBeast = extrahiereKarten(jsonPraefix, beastIdx, -1, (karte) =>
     alterskarteVerbergen(anker, karte, alterStandard)
   );
-  return { standard: erster ? erster.text : null, beast: zweiter ? zweiter.text : null, kartenStandard, kartenBeast };
+  const lesbar = (fund) => (fund ? (fund.abgeschlossen ? fund.text : halbfertig(fund.text)) : null);
+  return { standard: lesbar(erster), beast: lesbar(zweiter), kartenStandard, kartenBeast };
 }
 
 /* HERGEZOGEN 31.08.2026: Welche Karten in einer Antwort fehlen — das ist

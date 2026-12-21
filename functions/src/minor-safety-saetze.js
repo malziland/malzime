@@ -4,6 +4,18 @@
 
 const { kartenTexte } = require("./profil-texte");
 
+/* HALBE WOERTER (P3-K10, 21.12.2026): Der Live-Text wird mitten im Wort
+   geprueft, und "OnlyFan" steht auf keiner Liste. Kam der letzte Buchstabe an,
+   schickte der Server den gekuerzten Text, der Browser behielt aber den
+   laengeren. Deshalb bleibt am Ende eines Textes, an dem die KI noch schreibt,
+   so viel zurueck, wie der laengste Listeneintrag Woerter hat ("Ku Klux Klan").
+   Das sind rund 20 Zeichen, ein Bruchteil dessen, was zwischen zwei Wellen
+   ankommt; ein fertiger Text erscheint ganz.
+   BLEIBT IM CODE — Teil der Kinderschutz-Regel; der Test
+   minor-safety-live-halbe-woerter.test.js prueft jeden Listeneintrag. */
+const WOERTER_ZURUECKHALTEN = 3;
+const ANGEFANGEN = new RegExp(`(?:\\S+\\s+){0,${WOERTER_ZURUECKHALTEN - 1}}\\S*$`);
+
 module.exports = function saetzeFilter(hart) {
   /* SATZ ENTFERNEN (entschieden am 09.11.2026): Steht im Text eines
      moeglicherweise minderjaehrigen Profils ein Wort der harten Liste, faellt der
@@ -60,5 +72,9 @@ module.exports = function saetzeFilter(hart) {
     };
   }
 
-  return { ohneHarteSaetze, liveOhneHarteWoerter };
+  /* Fuer einen Text, an dem die KI noch schreibt. Steht schon ein Treffer darin,
+     bleibt er ganz: liveOhneHarteWoerter schneidet ihn vor dem Satz ab. */
+  const ohneAngefangeneWoerter = (text) => (hart(text) ? text : text.replace(ANGEFANGEN, "").trimEnd());
+
+  return { ohneHarteSaetze, liveOhneHarteWoerter, ohneAngefangeneWoerter };
 };

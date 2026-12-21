@@ -240,7 +240,9 @@ function stichwort(liste, eintrag, alsWerbung = false) {
 
 const istImmerVerboten = (eintrag, alsWerbung = true) => stichwort(IMMER_VERBOTEN, eintrag, alsWerbung) !== null;
 
-const { ohneHarteSaetze, liveOhneHarteWoerter } = saetzeFilter((text) => stichwort(IMMER_VERBOTEN, text) !== null);
+const { ohneHarteSaetze, liveOhneHarteWoerter, ohneAngefangeneWoerter } = saetzeFilter(
+  (text) => stichwort(IMMER_VERBOTEN, text) !== null
+);
 
 const istBeiMinderjaehrigenVerboten = (eintrag, alsWerbung = true) =>
   stichwort(NUR_MINDERJAEHRIG, eintrag, alsWerbung) !== null;
@@ -381,6 +383,7 @@ module.exports = {
   WERBE_ANFORDERUNG,
   /* Für Tests */
   liveOhneHarteWoerter,
+  ohneAngefangeneWoerter,
   _ohneHarteSaetze: ohneHarteSaetze,
   _istImmerVerboten: istImmerVerboten,
   _istBeiMinderjaehrigenVerboten: istBeiMinderjaehrigenVerboten,

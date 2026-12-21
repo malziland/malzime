@@ -19,7 +19,7 @@
  */
 
 const { extrahiereLiveText } = require("./mistral-antwort");
-const { liveOhneHarteWoerter } = require("./minor-safety");
+const { liveOhneHarteWoerter, ohneAngefangeneWoerter } = require("./minor-safety");
 
 const { MISTRAL_ENDPOINT, MISTRAL_MODEL, modellEinstellungen } = require("./config");
 const { geltendeWerte } = require("./betriebsprofil");
@@ -136,8 +136,8 @@ async function leseStreamAntwort(res, onLiveText, httpStart, spur) {
       letzteWelle = jetzt;
       try {
         /* Kinderschutz: Karten mit einem Wort der harten Liste erscheinen live
-           nicht, das Fazit nur bis vor den Treffer (minor-safety.js). */
-        const live = liveOhneHarteWoerter(extrahiereLiveText(volltext));
+           nicht, das Fazit nur bis vor den Treffer und ohne halbe Woerter. */
+        const live = liveOhneHarteWoerter(extrahiereLiveText(volltext, ohneAngefangeneWoerter));
         /* Callback nicht awaiten (nebenlaeufig) — aber eine Rejection MUSS
            abgefangen werden, sonst stuerzt der Prozess ab. */
         if (live.standard !== null) Promise.resolve(onLiveText(live)).catch(() => {});

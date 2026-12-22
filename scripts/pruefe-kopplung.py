@@ -163,7 +163,9 @@ ZEILEN_GRENZEN = {
     # standen noch in mistral.js und liegen jetzt bei ihren Funktionen.
     "functions/src/mistral-antwort.js": 455,
     # 1410 seit 01.11.2026: Der Schlusstext fuer Large 4 gehoert zur Tipp-Schleife.
-    "public/js/live-anzeige.js": 1500,
+    # 22.12.2026 von 1500 (gemessen 1506): Enthuellung und Welle in benannten
+    # Schritten samt Koepfen, keine neue Logik.
+    "public/js/live-anzeige.js": 1580,
     # Der Netzzugriff des Frontends. 10.09.2026: Wake-Lock und
     # Auftragsgedaechtnis ausgelagert (js/wake-lock.js, js/auftrag-speicher.js),
     # 1079 -> 952 Zeilen; die Grenze sinkt mit, sonst waechst die Datei

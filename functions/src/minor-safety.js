@@ -245,6 +245,50 @@ const pruefeFliesstexte = fliesstextPruefung({
 const istBeiMinderjaehrigenVerboten = (eintrag, alsWerbung = true) =>
   stichwort(NUR_MINDERJAEHRIG, eintrag, alsWerbung) !== null;
 
+const leererBericht = (lang) => ({
+  applied: false,
+  alter: null,
+  alterBis: null,
+  entfernt: [],
+  durchgerutscht: [],
+  /* Felder, aus denen ganze Saetze entfernt wurden (ohne Wort, ohne Satz). */
+  satzEntfernt: [],
+  /* Anzahl der Werbeeintraege je Modus, nachdem Filter und Kappung durch
+     sind — also das, was das Kind tatsaechlich sieht. */
+  werbung: {},
+  gekappt: [],
+  lang: lang || null,
+});
+
+/* Alter zuerst aus dem Anker (hard_facts, vom Aufrufer als alterText
+   uebergeben) — unveraendert, also auch mit abgeschriebenem Platzhalter.
+   Nur ohne Anker aus der Karte; die ist seit 17.09.2026 vor der Anzeige um
+   einen Platzhalter bereinigt (mistral.js). */
+const altersQuelle = (profiles, opts) =>
+  opts.alterText ||
+  profiles.normal?.categories?.alter_geschlecht?.value ||
+  profiles.boost?.categories?.alter_geschlecht?.value ||
+  "";
+
+/* Welche Schutzstufen gelten. Alles ausser `kind` steht so im Bericht.
+   minderjaehrig: "Koennte minderjaehrig sein", nicht "ist es wahrscheinlich".
+   Siehe die Begruendung bei SCHUTZ_BIS und beim nicht lesbaren Alter oben. Das
+   Feld heisst weiter `minderjaehrig`, weil die Auswertungen des
+   Diagnose-Speichers es so zaehlen; gemeint ist "Stufe 2 greift". */
+function stufeAlterEin(quelle, alsUnlesbarGemeldet) {
+  const untergrenze = untereAltersgrenze(quelle);
+  const alterUnlesbar = alsUnlesbarGemeldet || istAlterUnlesbar(quelle);
+  return {
+    alter: untergrenze,
+    /* Nur fuer die Auswertung, siehe obereAltersgrenze — entscheidet nichts. */
+    alterBis: obereAltersgrenze(quelle),
+    alterUnlesbar,
+    minderjaehrig: alterUnlesbar || (untergrenze !== null && untergrenze < SCHUTZ_BIS),
+    /* Nicht lesbar zaehlt wie beim Werbe-Auftrag als Kind (istKindBis13, mistral.js). */
+    kind: alterUnlesbar || (untergrenze !== null && untergrenze <= KIND_BIS),
+  };
+}
+
 /**
  * Prüft ein fertiges Profil-Paar und entfernt unzulässige Werbe- und
  * Trigger-Einträge, wenn die Person als minderjährig eingestuft wurde.
@@ -253,46 +297,12 @@ const istBeiMinderjaehrigenVerboten = (eintrag, alsWerbung = true) =>
  * kann daraus loggen, ohne dass hier Log-Abhängigkeiten entstehen.
  */
 function applyMinorSafety(profiles, opts = {}) {
-  const bericht = {
-    applied: false,
-    alter: null,
-    alterBis: null,
-    entfernt: [],
-    durchgerutscht: [],
-    /* Felder, aus denen ganze Saetze entfernt wurden (ohne Wort, ohne Satz). */
-    satzEntfernt: [],
-    /* Anzahl der Werbeeintraege je Modus, nachdem Filter und Kappung durch
-       sind — also das, was das Kind tatsaechlich sieht. */
-    werbung: {},
-    gekappt: [],
-    lang: opts.lang || null,
-  };
+  const bericht = leererBericht(opts.lang);
   if (!profiles || typeof profiles !== "object") return bericht;
 
-  /* Alter zuerst aus dem Anker (hard_facts, vom Aufrufer als alterText
-     uebergeben) — unveraendert, also auch mit abgeschriebenem Platzhalter.
-     Nur ohne Anker aus der Karte; die ist seit 17.09.2026 vor der Anzeige um
-     einen Platzhalter bereinigt (mistral.js). */
-  const quelle =
-    opts.alterText ||
-    profiles.normal?.categories?.alter_geschlecht?.value ||
-    profiles.boost?.categories?.alter_geschlecht?.value ||
-    "";
-  const untergrenze = untereAltersgrenze(quelle);
-  bericht.alter = untergrenze;
-  /* Nur fuer die Auswertung, siehe obereAltersgrenze — entscheidet nichts. */
-  bericht.alterBis = obereAltersgrenze(quelle);
-  const alterUnlesbar = opts.alterUnlesbar === true || istAlterUnlesbar(quelle);
-  bericht.alterUnlesbar = alterUnlesbar;
-
-  /* "Koennte minderjaehrig sein", nicht "ist es wahrscheinlich". Siehe die
-     Begruendung bei SCHUTZ_BIS und beim nicht lesbaren Alter oben. Das Feld heisst weiter
-     `minderjaehrig`, weil die Auswertungen des Diagnose-Speichers es so
-     zaehlen; gemeint ist "Stufe 2 greift". */
-  const minderjaehrig = alterUnlesbar || (untergrenze !== null && untergrenze < SCHUTZ_BIS);
-  bericht.minderjaehrig = minderjaehrig;
-  /* Nicht lesbar zaehlt wie beim Werbe-Auftrag als Kind (istKindBis13, mistral.js). */
-  const kind = alterUnlesbar || (untergrenze !== null && untergrenze <= KIND_BIS);
+  const { kind, ...alter } = stufeAlterEin(altersQuelle(profiles, opts), opts.alterUnlesbar === true);
+  Object.assign(bericht, alter);
+  const { minderjaehrig } = alter;
 
   /* Ist gar kein Altersversuch erkennbar ("Keine klaren Bildsignale."), wird NICHT
      als minderjaehrig behandelt — sonst verloere man bei Erwachsenen legitime

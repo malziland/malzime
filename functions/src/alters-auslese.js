@@ -142,9 +142,9 @@ const UNGEFAEHR =
 const NUR_OBERES_ENDE = new RegExp(
   "(?<!\\p{L})(?<!(?:nicht|keinesfalls|keineswegs|nie|not|never)\\s{1,3})" +
     "(?:unter|bis(?:\\s+zu)?|h\u00f6chstens|hoechstens|maximal|max\\.?|j(?:\u00fc|ue)nger\\s+als|" +
-    "(?:nicht|kaum)\\s+(?:\u00e4|ae)lter\\s+als|noch\\s+(?:nicht|keine)|under(?:\\s+the\\s+age\\s+of)?|below|up\\s+to|" +
+    "(?:nicht|kaum)\\s+(?:\u00e4|ae)lter\\s+als|noch\\s+(?:nicht|keine)|(?:under|below)(?:\\s+(?:the\\s+)?age(?:\\s+of)?)?|less\\s+than|up\\s+to|" +
     "at\\s+most|younger\\s+than|(?:not|no)\\s+older\\s+than|not\\s+yet|u\\s?-?|<\\s?=?|\u2264)" +
-    `\\s*(?:die\\s+)?${UNGEFAEHR}(\\d{1,2})(?!\\d)(?:\\s*(?:oder|or)\\s*(\\d{1,2})(?!\\d))?`,
+    `\\s*(?:(?:die|den|dem|der)\\s+)?${UNGEFAEHR}(\\d{1,2})(?!\\d)(?:\\s*(?:oder|or)\\s*(\\d{1,2})(?!\\d))?`,
   "iu"
 );
 const ODER_JUENGER =

@@ -4,6 +4,29 @@ Alle relevanten Aenderungen an malziME werden hier dokumentiert.
 
 Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [Unveröffentlicht]
+
+### Behoben
+
+- **Kommt die Sprachdatei im schwachen WLAN gar nicht an, holt die Seite sie weiter nach.** Das gilt
+  jetzt auch, wenn der erste Abruf ohne Antwort hängt oder das Netz erst viel später zurückkommt.
+- **Kann das fertige Profil nach einem App-Wechsel oder Verbindungsabbruch nicht gezeigt werden,
+  erscheint eine Meldung.** Bisher verschwand die Wartefigur ohne ein Wort.
+- **Kinderschutz: Weitere Schreibweisen einer Obergrenze werden erkannt,** etwa „less than 14“ oder
+  „unter dem 16. Lebensjahr“. Auch dann gibt es keine Dating-Werbung.
+- Wer während der Analyse eine fremde Datei auf die Seite zieht, bricht sie nicht mehr ab.
+- Wer einen Sprachwechsel abbricht, während das Foto schon wartet, wartet nicht mehr mit.
+- Wird die Analyse während eines App-Wechsels fertig, tippt der Text trotzdem zu Ende.
+- Anonyme Fehlermeldungen nennen Edge, Chrome und Firefox auf Handys mit dem richtigen Namen.
+
+### Intern
+
+- **Keine Funktion hat mehr als 15 Verzweigungen.** Die letzten 20 sind in benannte Schritte
+  zerlegt; Tests haben ihr Verhalten vorher festgehalten.
+- Die Hinweise der Code-Prüfung von GitHub sind abgearbeitet: Die lokalen Testserver schlagen
+  Dateien in einer Liste nach, und die nächtliche Kontrolle prüft das Zertifikat vollständig.
+- Scheitert der Versand einer Nachricht der Wachen sofort, bleibt der nächste Alarm möglich.
+
 ## [5.10.1] — 2026-12-22
 
 ### Behoben

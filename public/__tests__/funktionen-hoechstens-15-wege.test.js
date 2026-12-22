@@ -2,8 +2,8 @@
    Wege = zyklomatische Komplexitaet, gemessen mit der ESLint-Regel `complexity`.
    NIST nennt 10 als Richtwert und bis 15 als vertretbar.
 
-   Was beim Einfuehren darueber lag, steht in scripts/funktionen-ausnahmen.json.
-   Die Liste darf nur KUERZER und KLEINER werden: Der Test ist rot, wenn eine
+   Was beim Einfuehren darueber lag, stand in scripts/funktionen-ausnahmen.json;
+   seit 22.12.2026 ist die Liste leer. Sie darf nur KUERZER und KLEINER werden: Der Test ist rot, wenn eine
    Funktion neu darueber liegt, wenn eine Ausnahme waechst — und auch, wenn eine
    kleiner geworden ist, ohne dass die Zahl nachgezogen wurde. Sonst liesse die
    alte Zahl den gewonnenen Abstand unbemerkt wieder zu.

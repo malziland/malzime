@@ -469,8 +469,7 @@ function texteNachgereicht() {
   beschriften();
   if (typeof neuZeichnen === "function") neuZeichnen();
   statusNeuSchreiben();
-  /* Alles Uebrige, auch die Live-Karte und halb gefuellte Merkmal-Karten:
-     jeder Text, der nur aus einem Schluessel besteht. */
+  /* Alles Uebrige, etwa die Live-Karte: jeder Text, der nur aus einem Schluessel besteht. */
   const gang = document.createTreeWalker(document.body, window.NodeFilter.SHOW_TEXT);
   while (gang.nextNode()) {
     const knoten = /** @type {Text} */ (gang.currentNode);

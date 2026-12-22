@@ -938,6 +938,22 @@ describe("Das Ergebnis", () => {
     expect(h.spur.find((z) => z.startsWith("logTelemetry"))).toContain('"meta":{"lang":"de","queue":true}');
   });
 
+  it("ein Ausgang ohne Ergebnis und ohne Fehler: Meldung statt leerem Bildschirm", async () => {
+    h.plan.abfrage = nach(3000, {});
+    const lauf = analysiere();
+    elements.facts.innerHTML = "KARTE";
+    await lauf;
+    expect(nachSchritt("markiereErgebnisZustellung")).toEqual([
+      "abbrechen",
+      "setStatus | T(error.queueFailed) | spur-1 | error.queueFailed",
+      'logClientError | Fehler:error.queueFailed | {"phase":"ergebnis-leer","wakeLock":"wach","traceId":"spur-1","requestId":"2"}',
+      "state.isAnalyzing | false",
+      "state.uploadLaeuft | false",
+      "releaseWakeLock",
+    ]);
+    expect(elements.facts.innerHTML).toBe("");
+  });
+
   it("der Fokus geht nach 300 ms auf das Ergebnis — nur, wenn ihn niemand bewegt hat", async () => {
     await analysiere();
     await vi.advanceTimersByTimeAsync(290);

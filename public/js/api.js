@@ -12,13 +12,10 @@ import {
   showMaintenanceModal,
   resetQueueWaiting,
 } from "./ui.js";
-import { renderCurrentMode } from "./render.js";
 import * as liveAnzeige from "./live-anzeige.js";
 import * as realitaetsCheck from "./realitaets-check.js";
 import { t, getLanguage } from "./i18n.js";
 import { logClientError } from "./error-logger.js";
-import { logTelemetry } from "./telemetry-logger.js";
-import { PROFIL_FERTIG } from "./beast-lockruf.js";
 import { generateTraceId } from "./client-context.js";
 import { apiUrl } from "./api-basis.js";
 import { sleep, fetchWithTimeout, mitFrist, KURZER_RUMPF_MS } from "./netz-hilfen.js";
@@ -26,10 +23,11 @@ import { reiheEin } from "./einreichen.js";
 import { pollJob, JOB_STATUS_URL, MAX_POLL_DURATION_MS } from "./auftrag-abfrage.js";
 import { vorschauAusErgebnisFallsNoetig, showPhotoDeletedNotice } from "./foto-vorschau.js";
 import { meldeFotoFehler } from "./foto-fehler.js";
+import { meldeSichtbarenFehler, liveAbbrechenWegenFehler } from "./sichtbare-fehler.js";
+import { renderQueueResult } from "./ergebnis-zeigen.js";
 import { acquireWakeLock, releaseWakeLock, wakeLockStatus } from "./wake-lock.js";
 import {
   storeJobId,
-  markiereErgebnisZustellung,
   ergebnisFristAbgelaufen,
   clearStoredJobId,
   getStoredJobId,
@@ -47,24 +45,6 @@ export { acquireWakeLock, clearStoredJobId, getStoredJobId };
 
 const PAGE_LOADED_AT = Date.now();
 const MIN_INTERACTION_MS = 2000;
-
-/* SICHTBAR HEISST GEMELDET (16.09.2026): Sechs Fehlermeldungen, die ein Kind
-   auf dem Bildschirm sieht, gingen nie an die Fehlererfassung — die Auswertung
-   des Workshop-Tags konnte deshalb nur die Faelle zaehlen, die ohnehin gemeldet
-   wurden. Die Meldung traegt den Schluessel des angezeigten Textes als
-   Fehlerart; weitere Felder nur aus der festen Liste des Melders. */
-function meldeSichtbarenFehler(schluessel, phase, zusatz = {}) {
-  logClientError(new Error(schluessel), { phase, wakeLock: wakeLockStatus(), ...zusatz });
-}
-
-/* Fehlerweg: Live-Anzeige weg UND die waehrend des Laufs schon gezeigten
-   Kategorie-Karten — neben der Fehlermeldung saehen sie aus wie ein halbes
-   Profil (Fund der Pruefrunde 01.10.2026). Nicht in liveAnzeige.abbrechen():
-   Das laeuft auch nach dem Rendern eines fertigen Ergebnisses. */
-function liveAbbrechenWegenFehler() {
-  liveAnzeige.abbrechen();
-  if (elements.facts) elements.facts.innerHTML = "";
-}
 
 /* EINE NEUE AUSWAHL GILT AB SOFORT (P1-K08): Der Bildschirm gehoert ihr, noch
    bevor die Seite auf /api/stats wartet. Bis dahin geschah das erst nach dem
@@ -353,129 +333,6 @@ export function initHintergrundWiederaufnahme() {
     if (!state.wartetAufVerbindung && !eingefroren) return;
     resumeQueueJob({ force: true });
   });
-}
-
-/**
- * Rendert das fertige Queue-Ergebnis (renderCurrentMode → Success-Telemetrie).
- * v3.0.0: Lief Live-Text, wird VOR dem Rendern der Rest-Puffer im
- * Schnellvorlauf ausgetippt — deshalb async. Das Rendern samt Verdecken der
- * Enthüllung bleibt danach synchron im selben Frame.
- * @param {object|null} prepared Die Aufbereitung des Fotos, zu dem dieses
- *        Ergebnis gehört (Ort und Aufnahmedatum daraus bleiben im Browser).
- */
-async function renderQueueResult(data, myId, traceId, timings, prepared, liveErlaubt = false) {
-  /* PRIV-107: Ab der ersten Zustellung läuft die Wiederholungs-Frist. */
-  markiereErgebnisZustellung();
-  if (!data) {
-    /* Nie halben Live-Text stehen lassen — Karte weg, normale Fehlermeldung. */
-    liveAbbrechenWegenFehler();
-    setStatus(t("error.queueFailed"), traceId, "error.queueFailed");
-    meldeSichtbarenFehler("error.queueFailed", "ergebnis-leer", { traceId, requestId: String(myId) });
-    return;
-  }
-  /* Client-seitige Daten injizieren — GPS/dateTimeOriginal erreichen nie unsere
-     Server. Nach einem Reload fehlt die Aufbereitung; dann bleibt GPS leer.
-     BUG-2026-10-03-45: Eingesetzt wird die Aufbereitung DIESES Durchgangs,
-     die der Aufrufer mitgibt — nicht, was gerade im gemeinsamen Zustand
-     steht. */
-  if (!data.exif) data.exif = {};
-  if (prepared && prepared.gps) {
-    data.exif.gpsLatitude = prepared.gps.latitude;
-    data.exif.gpsLongitude = prepared.gps.longitude;
-  }
-  if (prepared && prepared.dateTimeOriginal) {
-    data.exif.dateTimeOriginal = prepared.dateTimeOriginal;
-  }
-
-  const renderStart = Date.now();
-  const finishRender = () => {
-    if (state.requestId !== myId) return;
-    state.lastData = data;
-    renderCurrentMode(data);
-    /* v3.1: Realitäts-Check VOR der Enthüllung aufbauen — bei einem echten
-       Menschen-Profil wird die Karte sichtbar und die Enthüllung staffelt
-       sie zwischen Manipulations- und Datenwert-Box mit ein; bei Tier-
-       Profil, blocked oder leerem Profil bleibt sie versteckt. */
-    realitaetsCheck.neuesErgebnis(data);
-    /* v3.0: Lief für diesen Job Live-Text, wird das eben Gerenderte im selben
-       Frame verdeckt und gestaffelt enthüllt (live-anzeige.js). Lief KEINER
-       (Tier-Profil, blocked, Wiederaufnahme nach einem Neuladen), räumt
-       abbrechen() höchstens eine verwaiste Live-Karte weg — der heutige Pfad
-       bleibt Pixel für Pixel unverändert. */
-    const liveEnthuellung = liveAnzeige.hatLiveGelaufen() && data.profiles && data.meta?.mode !== "animal";
-    if (liveEnthuellung) {
-      liveAnzeige.starteEnthuellung();
-    } else {
-      liveAnzeige.abbrechen();
-      /* OHNE Enthuellung steht das Profil hier schon vollstaendig da — dann
-         meldet es niemand sonst. Der Beast-Lockruf haengt sonst nur am Ende
-         der Enthuellung und bliebe in genau diesen Faellen stumm: beim
-         Tier-Profil und vor allem bei der Wiederaufnahme nach einem Neuladen.
-         Die Wache gegen Fehlerfaelle sitzt im Empfaenger, der auf
-         `data-has-result` prueft (js/beast-lockruf.js). */
-      document.dispatchEvent(new CustomEvent(PROFIL_FERTIG));
-    }
-    setStatus("");
-    /* Kein Sprung nach oben mitten in der Enthüllung — der Blick bleibt bei
-       der Live-Karte („das wirkt irgendwie unnatürlich", Live-Test 11.08.).
-       Ohne Live-Lauf bleibt das alte Verhalten unverändert. */
-    if (!liveEnthuellung) window.scrollTo({ top: 0, behavior: "smooth" });
-    /* Fokus auf das Ergebnis, damit Screenreader dort weiterlesen — aber nur,
-       wenn niemand ihn inzwischen selbst bewegt hat.
-       BUG-2026-09-10-01: Bis 4.8.1 zog dieser Zeitgeber den Fokus in JEDEM
-       Fall auf den Ergebnisbereich. Wer in den 300 ms schon den Beast-
-       Umschalter angesteuert hatte, verlor ihn mitten im Tastendruck: Die
-       Leertaste ging am Schalter runter und am Ergebnisbereich hoch, und der
-       Schalter blieb stehen. Nachgestellt mit angehaltener Uhr (e2e/a11y-
-       fokus-nach-ergebnis.test.js); in der Pipeline dreimal als roter
-       Tastatur-Test (30.08., 01.09., 10.09.). */
-    const fokusBeimRendern = document.activeElement;
-    setTimeout(() => {
-      const jetzt = document.activeElement;
-      if (jetzt !== fokusBeimRendern && jetzt !== document.body) return;
-      if (elements.resultsPanel) elements.resultsPanel.focus({ preventScroll: true });
-    }, 300);
-    const meta = data.meta || {};
-    /* BUG-2026-08-17-05: Ein `blocked`-Ergebnis IST ein Fehler — der Nutzer
-       sieht die Karte „technischer Fehler", nicht sein Profil. Der Grund steht
-       in `blockedReason` und wird mitgeschickt. */
-    if (meta.mode === "blocked") {
-      logClientError(new Error(data.blockedReason || "blocked.generic"), {
-        phase: "analyse-blockiert",
-        durationMs: timings.totalMs,
-        requestId: String(myId),
-        traceId,
-        wakeLock: wakeLockStatus(),
-      });
-    }
-    /* Ohne Vorgangskennung und ohne Geraeteangaben (26.09.2026, Begruendung
-       in telemetry-logger.js). */
-    const { versuche, ...messung } = timings; /* die Versuchszahl ist kein Messwert */
-    logTelemetry("analyze-success", {
-      durationMs: timings.totalMs,
-      versuche,
-      timings: { ...messung, renderMs: Date.now() - renderStart },
-      meta: {
-        subject: typeof meta.subject === "string" ? meta.subject : undefined,
-        mode: typeof meta.mode === "string" ? meta.mode : undefined,
-        lang: getLanguage(),
-        queue: true,
-      },
-    });
-  };
-
-  /* v3.0.0: Erst den ungetippten Rest im Schnellvorlauf zu Ende tippen (ohne
-     Live-Lauf löst das sofort auf), DANN rendern — sonst bricht das Tippen
-     mitten im Wort ab und das Ergebnis springt hart ins Bild. */
-  if (liveErlaubt && data.profiles && data.meta?.mode !== "animal" && data.meta?.mode !== "blocked") {
-    liveAnzeige.schlusstext({
-      standard: data.profiles.normal?.profileText,
-      beast: data.profiles.boost?.profileText,
-    });
-  }
-  await liveAnzeige.schnellVorlauf();
-  if (state.requestId !== myId) return;
-  finishRender();
 }
 
 /* STRUCT-2026-10-03-54: Der EINE Ort, an dem ein Durchgang seine Flaggen
@@ -781,7 +638,7 @@ async function analyzeImageQueued() {
     timings.totalMs = Date.now() - analyzeStartTime;
     /* Das Ergebnis rendert direkt in die Dramaturgie hinein — nach dem
        Schnellvorlauf des restlichen Live-Texts (v3.0.0, daher await). */
-    await renderQueueResult(outcome.result, myId, traceId, timings, prepared, true);
+    await renderQueueResult(outcome.result, { myId, traceId, timings }, prepared, true);
   } catch (err) {
     if (state.requestId !== myId) return;
     /* PRIV-2026-10-03-57: Der Upload wurde beendet, weil ein anderes Foto
@@ -983,7 +840,8 @@ export async function resumeQueueJob({ force = false } = {}) {
     if (!elements.imagePreview?.querySelector("img")) showPhotoDeletedNotice();
     /* Die Wiederaufnahme hat keine eigene Aufbereitung. Lief die Seite durch,
        steht die des Fotos noch im Zustand; nach einem Neuladen ist er leer. */
-    await renderQueueResult(outcome.result, myId, traceId, { totalMs: Date.now() - startTime }, state.lastPrepared);
+    const timings = { totalMs: Date.now() - startTime };
+    await renderQueueResult(outcome.result, { myId, traceId, timings }, state.lastPrepared);
   } catch (err) {
     if (state.requestId !== myId) return;
     clearStoredJobId();

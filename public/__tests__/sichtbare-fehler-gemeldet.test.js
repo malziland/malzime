@@ -10,8 +10,8 @@
  * gingen nie an den Server. Dazu kam die stille Rueckkehr bei leerer Auswahl.
  *
  * Geprueft wird zweimal:
- *   1. Die FLAECHE: Jede `setStatus(...)`-Stelle mit Text in api.js, app.js
- *      und demo.js hat vor dem naechsten `return` eine Meldung. Neue Stellen
+ *   1. Die FLAECHE: Jede `setStatus(...)`-Stelle mit Text in api.js,
+ *      ergebnis-zeigen.js, app.js und demo.js hat vor dem naechsten `return` eine Meldung. Neue Stellen
  *      fallen automatisch darunter.
  *   2. Das VERHALTEN an vier Wegen, die sich im Test ausloesen lassen: Die
  *      Meldung geht wirklich raus, mit der erwarteten Phase.
@@ -55,7 +55,7 @@ vi.mock("../js/render.js", () => ({
    sich die Pruefung mit einem Helfer, der nichts meldet, umgehen. */
 const MELDUNG = /\b(logClientError|meldeSichtbarenFehler|meldeFotoFehler)\s*\(/;
 const MELDE_HELFER = [
-  ["meldeSichtbarenFehler", "js/api.js"],
+  ["meldeSichtbarenFehler", "js/sichtbare-fehler.js"],
   ["meldeFotoFehler", "js/foto-fehler.js"],
   ["meldeLeereAuswahl", "js/foto-fehler.js"],
 ];
@@ -84,7 +84,7 @@ function stellen(datei) {
 }
 
 describe("Flaeche: jede sichtbare Fehlermeldung wird gemeldet", () => {
-  const alle = ["js/api.js", "app.js", "js/demo.js"].flatMap(stellen);
+  const alle = ["js/api.js", "js/ergebnis-zeigen.js", "app.js", "js/demo.js"].flatMap(stellen);
 
   /* Messmittel-Probe: Findet der Leser ueberhaupt Stellen? Ohne sie liefe die
      Pruefung unten ueber eine leere Liste und waere immer gruen. */

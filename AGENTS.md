@@ -130,6 +130,7 @@ functions/src/       Firebase Cloud Functions 2nd Gen (Node 24, europe-west1) â€
   job-pipelines.js   Der Analyseweg eines Auftrags (runPipeline): KI-Aufruf, Motiv und sichtbarer Text aus den Feldern der Antwort, Tier-Easter-Egg, Beast-Werbung, Kinderschutz
   job-helfer.js      Kleine Entscheidungen im Analyseablauf (Werbe-Schalter, Fehlerarten, Ersatzbeschreibung)
   handle-job-status.js   Queue-Polling (GET): Status, Warteschlangen-Position, ETA, Ergebnis; jeder Poll ist Liveness-Herzschlag. Abmelden (DELETE): verwirft einen noch wartenden Auftrag, nur mit Abhol-Ticket
+  ergebnis-abholung.js   Das fertige Ergebnis herausgeben, nur mit Abhol-Ticket (ticketPasst: dieselbe Pruefung fuer Live-Text und Abmelden); beim ersten Abholen Zeitpunkt und Einmal-Ticket des Realitaets-Checks festhalten, eine Messzeile schreiben (von handle-job-status.js gerufen)
   handle-reap.js     Queue-Reaper (geplant, Minutentakt): markiert verlassene Jobs als abandoned, gibt ihren Platz frei, zaehlt jeden Auftrag in die dauerhaften Zaehler (statistik.js) und loescht ihn dann nach den Fristen; ruft vor dem Loeschen die Werbe-Wache und am Ende die Wartezeit-Wache
   ruecknahme.js      Zurueckgeben, was ein nie analysierter Auftrag belegt: Foto loeschen und Platz im Stundenfenster freigeben, beides sofort begonnen â€” die eine Stelle dafuer, abgewartet (auf jedes hoechstens fuenf Sekunden)
   jobs.js            Queue-Job-Lebenszyklus in Firestore (createJob/claimJob/completeJob/failJob/getQueuePosition/touchJob/abandonJob)

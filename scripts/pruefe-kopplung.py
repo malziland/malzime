@@ -241,7 +241,9 @@ ZEILEN_GRENZEN = {
     "functions/src/ruecknahme.js": 95,
     "functions/src/index.js": 425,  # 21.12.2026: Einstiege fangen je Pruefung ab, lesen dreimal (P5-K03/K10)
     "functions/src/handle-reap.js": 357,
-    "functions/src/handle-job-status.js": 354,
+    # GESENKT 22.12.2026 von 354: Das fertige Ergebnis gibt ergebnis-abholung.js heraus.
+    "functions/src/handle-job-status.js": 284,
+    "functions/src/ergebnis-abholung.js": 102,
     "functions/src/handle-erinnerung.js": 300,  # 21.12.2026: taeglicher Lauf, ein Push je Woche (P5-K01)
     "public/js/auftrag-abfrage.js": 160,
     # 08.10.2026: aus api.js herausgeloest, als die Datei ueber ihre Grenze wuchs.

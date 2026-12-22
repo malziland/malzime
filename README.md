@@ -74,6 +74,7 @@ functions/src/              Firebase Cloud Functions (2nd Gen, Node 24, europe-w
   handle-enqueue.js         Queue: Upload pruefen, Stundenlimit zaehlen, Job anlegen
   handle-process-job.js     Queue: Worker — claimt Job, ruft Mistral, schreibt Ergebnis
   handle-job-status.js      Queue: Status-Polling + Liveness-Herzschlag; Abmelden eines wartenden Auftrags
+  ergebnis-abholung.js      Queue: fertiges Ergebnis nur mit Abhol-Ticket herausgeben, erstes Abholen festhalten
   handle-reap.js            Queue: Reaper fuer verlassene / haengende / abgelaufene Jobs
   ruecknahme.js             Queue: gibt zurueck, was ein nie analysierter Auftrag belegt (Platz im Stundenfenster, Foto)
   jobs.js                   Queue: Job-Lebenszyklus (Firestore-Collection `jobs`)

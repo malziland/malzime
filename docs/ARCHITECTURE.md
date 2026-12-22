@@ -235,6 +235,7 @@ Für Google Cloud Tasks gibt es keinen Emulator. Im Lokal-Modus (`QUEUE_LOCAL=1`
 | `handle-enqueue.js` | Queue-Annahme: prüfen, Stundenlimit zählen, Job anlegen, dann weiter in `einreichung.js` |
 | `handle-process-job.js` | Queue-Worker: claimt den Job, ruft die Mistral-Pipeline, schreibt das Ergebnis |
 | `handle-job-status.js` | Queue: Status-Polling für den Client + Liveness-Herzschlag (`GET`); Abmelden eines noch wartenden Auftrags, nur mit Abhol-Ticket (`DELETE`) |
+| `ergebnis-abholung.js` | Queue: fertiges Ergebnis nur mit Abhol-Ticket herausgeben, erstes Abholen samt Einmal-Ticket des Realitäts-Checks festhalten |
 | `handle-reap.js` | Queue: Reaper (Minutentakt) für verlassene / hängende / abgelaufene Jobs |
 | `handle-erinnerung.js` | Täglicher Lauf, höchstens ein ntfy-Push je Zusage und Woche: erinnert, bevor die halbjährliche ZDR-Nachprüfung (eine Woche vorher) oder die halbjährliche Prüfung der Barrierefreiheit (drei Wochen vorher) fällig wird — inkl. Handlungsanleitung im Text |
 | `zusagen.js` | Gemeinsame Fristlogik für datierte öffentliche Zusagen: ZDR-Prüfdatum und Prüfdatum der Barrierefreiheit (Erinnerung + CI-Wächter rechnen mit derselben Definition) |

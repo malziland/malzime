@@ -1452,7 +1452,7 @@ Vorgangskennung ins Log:
   Alarmzeilen (`functions/src/handle-process-job.js`, Kommentar „AB HIER KEINE
   KENNUNG IM LOG“); `loggeMinorSafety` nimmt keine Kennung entgegen;
 - keine Zeile der Abholung, auch nicht die Warnung bei gescheitertem
-  Abhol-Vermerk (`functions/src/handle-job-status.js`);
+  Abhol-Vermerk (`functions/src/ergebnis-abholung.js`);
 - keine Fehlerzeile des Aufräumdienstes (`functions/src/handle-reap.js`): Er
   fasst Aufträge nach festen Fristen an, eine jobId dort ließe sich darüber
   minutengenau der Abschlusszeile der Analyse zuordnen.

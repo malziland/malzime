@@ -5,7 +5,8 @@ import { merkeBeispielbild, BEISPIEL_SCHLUESSEL } from "./geocoding.js";
 import { kartenAufbauVerwerfen } from "./render.js";
 import { klangAktivieren } from "./klang.js";
 import { t } from "./i18n.js";
-import { setStatus, stopScanAnim } from "./ui.js";
+import { setStatus, startScanAnim, stopScanAnim, textSetzen } from "./ui.js";
+import { mitFrist } from "./netz-hilfen.js";
 import { logClientError } from "./error-logger.js";
 
 /* Cache-Buster der Demo-Bilder. Steht bewusst als eigene Konstante, damit
@@ -57,6 +58,21 @@ export function initDemo(bereit = Promise.resolve()) {
   });
 }
 
+/* P1-K05: Nur ein wirklich geliefertes Bild zaehlt. Eine Fehlerseite (404, 503)
+   oder die Anmeldeseite eines Schul-WLANs kommt ebenfalls als Antwort an —
+   sie wurde bis dahin als Foto weitergereicht, und das Kind las „Bild konnte
+   nicht geoeffnet werden“ statt „Verbindung pruefen“. */
+async function holeBild(url) {
+  const antwort = await fetch(url);
+  if (!antwort.ok) throw new Error(`HTTP ${antwort.status}`);
+  const blob = await antwort.blob();
+  if (!blob.type.startsWith("image/")) throw new Error("kein_bild");
+  return blob;
+}
+
+/* P1-K03: Haengt das Laden, gibt es nach dieser Zeit die Verbindungsmeldung. */
+const LADE_FRIST_MS = 60000;
+
 async function loadDemoImage(url, name) {
   /* BUG-2026-10-03-45: Das Bild wird erst geladen, dann analysiert — im
      Schul-WLAN dauert das. Kommt in dieser Zeit eine neuere Auswahl (ein
@@ -86,9 +102,17 @@ async function loadDemoImage(url, name) {
   const prev = elements.imagePreview.querySelector("img");
   if (prev) URL.revokeObjectURL(prev.src);
 
+  /* P1-K03: Sofort zeigen, dass das Tippen ankam. Laeuft noch eine Analyse oder
+     wartet eine auf die Verbindung, bleibt deren Anzeige stehen, bis das
+     Beispielbild da ist (scheitert es, laeuft sie weiter). */
+  if (!state.isAnalyzing && !state.wartetAufVerbindung) {
+    setStatus("");
+    startScanAnim(false, true);
+    textSetzen(elements.scanText, t("scan.upload"));
+  }
+
   try {
-    const response = await fetch(url);
-    const blob = await response.blob();
+    const blob = await mitFrist(holeBild(url), LADE_FRIST_MS);
     if (ueberholt()) return;
     const file = new File([blob], `demo-${name}.jpg`, { type: "image/jpeg" });
     /* PRIV-2026-10-03-38: Diese Datei ist ein Beispielbild. Für ihre erfundenen
@@ -106,6 +130,10 @@ async function loadDemoImage(url, name) {
     elements.imagePreview.appendChild(img);
 
     state.lastFile = file;
+    state.auswahlZeit = Date.now();
+    /* Die Bytes des Fotos davor gehoeren nicht zu diesem Bild (P1-K01) — und
+       bleiben nicht laenger als noetig im Speicher. */
+    state.fotoLesen = null;
     state.lastPrepared = null;
     state.lastData = null;
     /* Erst hier gilt eine noch laufende Analyse als abgeloest — unmittelbar
@@ -120,8 +148,9 @@ async function loadDemoImage(url, name) {
        stehen, wenn der Abruf scheiterte (Schul-WLAN, Offline-Moment). Die
        Demo-Fotos sind ausgerechnet der Rückfallweg für Workshops. Jetzt Meldung,
        Animation stoppen, Fehler protokollieren. */
-    stopScanAnim(true);
-    setStatus(t("error.networkError"), undefined, "error.networkError");
+    /* Laeuft oder wartet noch eine Analyse, gehoeren Wartefigur und Zusage ihr. */
+    if (!state.isAnalyzing && !state.wartetAufVerbindung) stopScanAnim(true);
+    if (!state.wartetAufVerbindung) setStatus(t("error.networkError"), undefined, "error.networkError");
     /* BUG-2026-08-20-02 (Nachlauf): `demo` steht nicht auf der Feldliste des
        Loggers und waere stillschweigend verlorengegangen — welches Beispielbild
        es traf, gehoert aber genau zur Diagnose. Darum in `errorDetail`. */

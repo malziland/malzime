@@ -430,6 +430,13 @@ Finde stattdessen andere, spezifischere Marken, die besser zu genau diesem Foto 
 
 EINZIGE AUSNAHME: Ist eine dieser Marken im Foto tatsächlich sichtbar (Logo, Aufdruck, Gerät), dann verwende sie trotzdem — sichtbare Belege schlagen die Sperre.`;
 
+/* Zweite Anfrage, wenn Karten fehlen: haengt hinter der Marken-Sperre, nie im
+   Analyse-Auftrag (P3-K06; bis 21.12.2026 stand der Satz fest in mistral.js). */
+module.exports.nachfrageHinweis = ({ standard, beast }) =>
+  `\n\nHINWEIS: Im letzten Versuch hast du folgende Karten ausgelassen — bitte liefere ALLE 13 Karten in BEIDEN modes (standard + beast).` +
+  (standard.length > 0 ? `\nStandard fehlt: ${standard.join(", ")}.` : "") +
+  (beast.length > 0 ? `\nBeast fehlt: ${beast.join(", ")}.` : "");
+
 /* v2.8: Zweiter, kleiner Aufruf NUR fuer die Beast-Werbung.
    Warum getrennt: Fuenf A/B-Messungen haben gezeigt, dass die Werbung im
    gemeinsamen Aufruf an der Produktwelt des Fotos klebt statt an der

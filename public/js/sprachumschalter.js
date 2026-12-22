@@ -11,13 +11,13 @@
  * Der Wechsel selbst ist bewusst einfach gehalten: Es gibt keinen Weg, einem
  * laufenden Auftrag nachträglich eine andere Sprache zu geben. Stattdessen
  * startet dieselbe Analyse noch einmal — das Bild liegt ohnehin noch im
- * Browser (state.lastFile). Der alte Auftrag läuft ins Leere und wird vom
- * Aufräumer eingesammelt wie jeder abgebrochene Auftrag. Das kostet eine
- * verworfene Analyse und spart dafür einen ganzen Endpunkt samt Ticket-
+ * Browser (state.lastFile). Der alte Auftrag wird beim Server abgemeldet
+ * (js/auftrag-abmelden.js): Wartet er noch, kostet er nichts; läuft er schon,
+ * ist eine Analyse verworfen. Das spart einen ganzen Endpunkt samt Ticket-
  * Prüfung, Transaktion und Missbrauchsdeckel.
  */
 
-import { t, getLanguage, setLanguage } from "./i18n.js";
+import { t, getLanguage, setLanguage, SPRACHDATEI_SPAET } from "./i18n.js";
 import { state } from "./state.js";
 import { statusNeuSchreiben, setStatus } from "./ui.js";
 
@@ -440,8 +440,19 @@ async function bestaetigt() {
 
 /* ── Der Wechsel ────────────────────────────────────────────────────────── */
 
+/* Die Sprachdatei kam erst nach der Frist (i18n.js). Was bis dahin nur den
+   technischen Schluessel zeigen konnte, bekommt jetzt seinen Text. */
+function texteNachgereicht() {
+  beschriften();
+  if (typeof neuZeichnen === "function") neuZeichnen();
+  statusNeuSchreiben();
+  const warteText = document.getElementById("scanText");
+  if (warteText) warteText.textContent = t(warteText.textContent);
+}
+
 async function wechseln(ziel, neuStarten) {
   const gelang = await setLanguage(ziel);
+  if (gelang === null) return; /* ueberholt: Eine neuere Wahl gilt (P1-K09) */
   if (!gelang) {
     /* UX-2026-10-03-48: Die zweite Sprachdatei liess sich nicht laden (Netz
        kurz weg). Die Seite bleibt in der bisherigen Sprache — sagt das aber
@@ -484,7 +495,10 @@ async function wechseln(ziel, neuStarten) {
 }
 
 function geklickt(ziel, knopfEl) {
-  if (ziel === getLanguage()) return;
+  if (ziel === getLanguage()) {
+    setLanguage(ziel); /* laedt nichts, beendet aber einen noch offenen Wechsel (P1-K09) */
+    return;
+  }
 
   /* Steht nichts auf dem Spiel, sofort umschalten. Das ist genau der leere
      Zustand: Solange nichts hochgeladen ist, geht durch den Wechsel nichts
@@ -626,4 +640,5 @@ export function initSprachumschalter({ analysiere, zuruecksetze, zeichneNeu } = 
   zuruecksetzen = zuruecksetze || null;
   neuZeichnen = zeichneNeu || null;
   einhaengen();
+  document.addEventListener(SPRACHDATEI_SPAET, texteNachgereicht);
 }

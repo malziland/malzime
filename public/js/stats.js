@@ -3,6 +3,10 @@
 import { initI18n, t, getLanguage, applyTranslations } from "./i18n.js";
 import { initSprachumschalter } from "./sprachumschalter.js";
 import { apiUrl } from "./api-basis.js";
+import { fetchWithTimeout } from "./netz-hilfen.js";
+
+/* Danach steht die Fehlerzeile da statt leerer Felder (P1-K03). */
+const STATS_FRIST_MS = 20000;
 
 /* Projekt-Start: 5. Februar 2026 */
 const PROJECT_START = new Date("2026-02-05");
@@ -118,9 +122,9 @@ function zeichne(data) {
  */
 async function loadStats() {
   try {
-    const res = await fetch(apiUrl("/api/stats"));
+    const res = await fetchWithTimeout(apiUrl("/api/stats"), {}, STATS_FRIST_MS);
     if (!res.ok) throw new Error(res.status);
-    const data = await res.json();
+    const data = await res.jsonMitTimeout();
     letzteDaten = data;
     /* Neue Antwort, neuer Endzeitpunkt (siehe limitEndetUm). */
     limitEndetUm = 0;

@@ -16,6 +16,7 @@ const betriebsprofil = require("../betriebsprofil");
 jest.mock("../counter", () => ({
   getMaintenanceStatus: jest.fn(),
   checkAndIncrement: jest.fn(),
+  limitGemeldet: jest.fn(() => Promise.resolve()),
   releaseHourlySlot: jest.fn(() => Promise.resolve()),
 }));
 jest.mock("../middleware", () => ({
@@ -954,6 +955,23 @@ describe("Nachricht „Stundenlimit erreicht“ wird abgewartet", () => {
     expect(res.body.jobId).toBe("job-abc");
   });
 
+  /* P5-K05: Erst der gelungene Versand gilt als gemeldet. */
+  test.each([
+    ["gelungen (kein Rueckgabewert)", async () => undefined, 1],
+    ["gelungen (true)", async () => true, 1],
+    ["nicht angekommen (false)", async () => false, 0],
+    ["Fehler", async () => Promise.reject(new Error("weg")), 0],
+  ])("Versand %s, auch bei einer Abweisung", async (_name, versand, vermerke) => {
+    counter.limitGemeldet.mockClear();
+    counter.checkAndIncrement.mockResolvedValueOnce({ ...erreicht, allowed: false, retryAfterSeconds: 60 });
+    notify.notifyLimitReached.mockImplementationOnce(versand);
+    const res = makeRes();
+    await handleEnqueue(jsonReq(), res, SECRETS);
+    expect(res.statusCode).toBe(429);
+    expect(notify.notifyLimitReached).toHaveBeenCalledTimes(1);
+    expect(counter.limitGemeldet.mock.calls).toEqual(Array(vermerke).fill([500]));
+  });
+
   test("ohne erreichtes Limit wartet der Einlass auf nichts (Erfolgsweg)", async () => {
     const res = makeRes();
     await handleEnqueue(jsonReq(), res, SECRETS);
@@ -1010,31 +1028,32 @@ describe("Wiederholung desselben Fotos", () => {
     expect(jobs.alsEingereihtMarkieren).not.toHaveBeenCalled();
   });
 
-  test("Wiederholung, Auftrag angelegt, aber ueber die Laufzeitgrenze nie eingereiht: beendet, kein Warten ins Leere", async () => {
-    const { EINLASS_HOECHSTENS_MS } = require("../einreichung");
+  /* Bis 21.12.2026 beendete die Wiederholung einen solchen Auftrag nach 60 s
+     (ohne Foto und Platz freizugeben, P2-K01) und gab davor ein Ticket fuer
+     einen Auftrag heraus, den niemand einreihte (P2-K04). Jetzt fuehrt sie ihn
+     zu Ende. Mit echten Modulen: einlass-wiederholung-echt.test.js. */
+  test.each([
+    ["eben erst angelegt", 0],
+    ["ueber die Laufzeitgrenze des ersten Versuchs hinaus", 61 * 1000],
+  ])("Wiederholung, Auftrag nie eingereiht, %s: sie reiht ihn selbst ein", async (_name, alterMs) => {
     jobs.getJob.mockImplementation(async (id) => ({
       id,
       status: "queued",
       resultToken: "ticket-1",
-      createdAt: Date.now() - EINLASS_HOECHSTENS_MS - 1000,
+      imagePath: "queue-uploads/des-ersten.jpg",
+      createdAt: Date.now() - alterMs,
     }));
     const res = makeRes();
     await handleEnqueue(jsonReq({ einreichung: EINREICHUNG }), res, SECRETS);
-    expect(res.statusCode).toBe(503);
-    expect(res.body.code).toBe("einreichung_beendet");
-    expect(res.body).not.toHaveProperty("resultToken");
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toEqual({ jobId: NUMMER, resultToken: "ticket-1" });
+    expect(storage.storeImage).toHaveBeenCalledWith(expect.any(Buffer), "image/jpeg", "queue-uploads/des-ersten.jpg");
+    expect(tasks.enqueueJob).toHaveBeenCalledWith(NUMMER);
+    expect(jobs.alsEingereihtMarkieren).toHaveBeenCalledWith(NUMMER);
+    expect(jobs.abandonJob).not.toHaveBeenCalled();
+    expect(jobs.createJob).not.toHaveBeenCalled();
     expect(counter.checkAndIncrement).not.toHaveBeenCalled();
     expect(statistik.zaehleAbweisung).not.toHaveBeenCalled();
-    /* Fund a: beendet, damit ein Nachzuegler des ersten Versuchs nichts mehr anstoesst */
-    expect(jobs.abandonJob).toHaveBeenCalledWith(NUMMER);
-  });
-
-  test("Wiederholung, Auftrag wartet noch im Einlass (juenger als die Grenze): nicht beendet", async () => {
-    jobs.getJob.mockImplementation(async (id) => ({ id, status: "queued", resultToken: "t", createdAt: Date.now() }));
-    const res = makeRes();
-    await handleEnqueue(jsonReq({ einreichung: EINREICHUNG }), res, SECRETS);
-    expect(res.statusCode).toBe(200);
-    expect(jobs.abandonJob).not.toHaveBeenCalled();
   });
 
   test("der Vermerk haelt den Einlass hoechstens VERMERK_HOECHSTENS_MS auf (Fund b)", async () => {
@@ -1084,8 +1103,9 @@ describe("Wiederholung desselben Fotos", () => {
   });
 
   test("Wiederholung, Auftrag wartet schon: derselbe Auftrag zurueck, nichts neu gezaehlt oder angelegt", async () => {
+    const jetzt = Date.now();
     jobs.getJob.mockImplementation(async (id) =>
-      id === NUMMER ? { id, status: "queued", resultToken: "ticket-1", createdAt: Date.now() } : null
+      id === NUMMER ? { id, status: "queued", resultToken: "ticket-1", createdAt: jetzt, eingereihtAm: jetzt } : null
     );
     const res = makeRes();
     await handleEnqueue(jsonReq({ einreichung: EINREICHUNG }), res, SECRETS);
@@ -1113,7 +1133,9 @@ describe("Wiederholung desselben Fotos", () => {
   test("zwei Versuche gleichzeitig: der zweite verliert beim Anlegen, gibt seinen Platz zurueck und bekommt den ersten", async () => {
     let angelegt = false;
     jobs.getJob.mockImplementation(async (id) =>
-      angelegt && id === NUMMER ? { id, status: "queued", resultToken: "ticket-erster", createdAt: Date.now() } : null
+      angelegt && id === NUMMER
+        ? { id, status: "queued", resultToken: "ticket-erster", createdAt: 1, eingereihtAm: 2 }
+        : null
     );
     jobs.createJob.mockImplementationOnce(async () => {
       angelegt = true; /* der erste Versuch war schneller */
@@ -1128,6 +1150,19 @@ describe("Wiederholung desselben Fotos", () => {
     expect(storage.storeImage).not.toHaveBeenCalled();
     expect(jobs.failJob).not.toHaveBeenCalled();
     expect(jobs.meldeGescheiterteAnalyse).not.toHaveBeenCalled();
+  });
+
+  /* Der Ausbau von `speichernBegonnen` blieb frueher gruen: Ein Fehler des
+     SPEICHERS mit demselben Code 6 ist keine Wiederholung. */
+  test("Speichern scheitert mit Code 6: gescheitertes Einreihen, kein Ticket", async () => {
+    storage.storeImage.mockRejectedValueOnce(Object.assign(new Error("already exists"), { code: 6 }));
+    counter.checkAndIncrement.mockResolvedValueOnce({ allowed: true, justReached: false, stempel: 4713 });
+    const res = makeRes();
+    await handleEnqueue(jsonReq({ einreichung: EINREICHUNG }), res, SECRETS);
+    expect(res.statusCode).toBe(503);
+    expect(res.body).toEqual({ error: "Queue unavailable", code: "store_failed" });
+    expect(jobs.failJob).toHaveBeenCalledWith("job-abc", "store_failed");
+    expect(counter.releaseHourlySlot.mock.calls).toEqual([[4713]]);
   });
 
   test("gleichzeitig, und danach ist der erste nicht lesbar: genau EINE Ruecknahme, eigene Antwort", async () => {
@@ -1171,5 +1206,35 @@ describe("Wiederholung desselben Fotos", () => {
     await handleEnqueue(jsonReq(), res, SECRETS);
     expect(res.statusCode).toBe(200);
     expect(jobs.createJob).toHaveBeenCalledWith(expect.objectContaining({ jobId: null }));
+  });
+});
+
+/* Zwei Pruefungen, deren Ausbau bis 21.12.2026 kein Test bemerkte (Tief-Audit). */
+describe("Einlass: Pruefungen genau an ihrer Kante", () => {
+  const { SATZ } = require("../test-satz");
+  test("erste Stufe der Einlassgrenze: genau die Grenze ist voll, eins darunter geht durch", async () => {
+    jobs.countQueuedJobs.mockResolvedValueOnce(SATZ.warteschlangeTiefe);
+    const voll = makeRes();
+    await handleEnqueue(jsonReq(), voll, SECRETS);
+    expect(voll.statusCode).toBe(429);
+    expect(voll.body.blocked).toBe("queueFull");
+    expect(jobs.createJob).not.toHaveBeenCalled();
+
+    jobs.countQueuedJobs.mockResolvedValueOnce(SATZ.warteschlangeTiefe - 1);
+    const frei = makeRes();
+    await handleEnqueue(jsonReq(), frei, SECRETS);
+    expect(frei.statusCode).toBe(200);
+  });
+
+  test("Fremdzeichen im Bildtext: 400, obwohl der Anfang ein echtes JPEG ist", async () => {
+    const res = makeRes();
+    await handleEnqueue(
+      jsonReq({ imageBase64: `${VALID_JPEG.toString("base64").replace(/=+$/, "")}<script>` }),
+      res,
+      SECRETS
+    );
+    expect(res.statusCode).toBe(400);
+    expect(res.body).toEqual({ error: "Invalid image data" });
+    expect(jobs.createJob).not.toHaveBeenCalled();
   });
 });

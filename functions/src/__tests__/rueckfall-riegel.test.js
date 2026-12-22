@@ -244,7 +244,10 @@ describe("Riegel 9: Die Wache holt die Grenze aus dem Satz, nicht aus dem Code",
     }));
     const gemeldet = [];
     const { pruefeLaufzeit } = require("../laufzeit-wache");
-    const e = await pruefeLaufzeit({ melder: async (t) => gemeldet.push(t), jetzt: Date.now() });
+    /* Feste Uhr am Tag nach den Messungen: Aelter als sieben Tage bewertet die
+       Wache nichts mehr (P5-K02). */
+    const jetzt = Date.parse("2026-08-31T05:20:00Z");
+    const e = await pruefeLaufzeit({ melder: async (t) => gemeldet.push(t), jetzt });
     return { ergebnis: e, gemeldet };
   }
 

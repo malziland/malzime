@@ -1,6 +1,7 @@
 import { elements } from "./dom.js";
 import { state } from "./state.js";
-import { prepareImage, leseFoto } from "./exif.js";
+import { prepareImage } from "./exif.js";
+import { gelesenesFoto } from "./foto-auswahl.js";
 import { startGeocoding } from "./geocoding.js";
 import {
   setStatus,
@@ -20,7 +21,7 @@ import { logTelemetry } from "./telemetry-logger.js";
 import { PROFIL_FERTIG } from "./beast-lockruf.js";
 import { generateTraceId } from "./client-context.js";
 import { apiUrl } from "./api-basis.js";
-import { sleep, fetchWithTimeout } from "./netz-hilfen.js";
+import { sleep, fetchWithTimeout, mitFrist, KURZER_RUMPF_MS } from "./netz-hilfen.js";
 import { reiheEin } from "./einreichen.js";
 import { pollJob, JOB_STATUS_URL, MAX_POLL_DURATION_MS } from "./auftrag-abfrage.js";
 import { vorschauAusErgebnisFallsNoetig, showPhotoDeletedNotice } from "./foto-vorschau.js";
@@ -65,6 +66,47 @@ function liveAbbrechenWegenFehler() {
   if (elements.facts) elements.facts.innerHTML = "";
 }
 
+/* EINE NEUE AUSWAHL GILT AB SOFORT (P1-K08): Der Bildschirm gehoert ihr, noch
+   bevor die Seite auf /api/stats wartet. Bis dahin geschah das erst nach dem
+   Warten — in dieser Zeit holte die Wiederaufnahme nach einem Neuladen das
+   Profil des vorigen Fotos ab und zeigte es neben dem neuen. */
+function vorigenDurchgangAbloesen() {
+  state.requestId += 1; /* wer noch laeuft, ist ab hier ueberholt */
+  /* Ein Upload, der erst waehrend des Ladens eines Beispielbilds begann. */
+  if (state.currentAbortController) state.currentAbortController.abort();
+  state.currentAbortController = null;
+  /* v3.3.1: Ein neuer Anlauf loescht den Verbindungs-Anker. Scheitert er
+     erneut an der Verbindung, setzt ihn der Fehlerpfad wieder — so bleibt
+     der Anker immer die Lage von JETZT und nicht die von vorhin. */
+  state.wartetAufVerbindung = false;
+  /* Neues Foto, neuer Auftrag: Das Nachpruefen fuer den vorigen endet, und
+     seine Obergrenze beginnt fuer den neuen von vorn. */
+  verbindungsPruefungStoppen();
+  wartetAufVerbindungSeit = 0;
+  /* UX-001 (Audit 2026-08-10): Die Job-Nummer des vorigen Durchgangs bleibt
+     nach einem Erfolg bewusst stehen (ein Neuladen wiederholt das Ergebnis).
+     Ab jetzt holt sie niemand mehr ab, sonst zeigte ein Tab-Wechsel waehrend
+     des Hochladens das ALTE Ergebnis neben dem NEUEN Foto. Also abmelden,
+     gleich welcher Durchgang den Auftrag zuletzt fuehrte, und vergessen. */
+  meldeOffenenAuftragAb();
+  clearStoredJobId();
+  state.uploadLaeuft = true;
+  setStatus("");
+  /* v3.0: Reste eines vorigen Live-Erlebnisses (Karte, Verdeckungen) räumen —
+     dieser Durchgang beginnt sauber, gelaufen ist für ihn noch nichts. */
+  liveAnzeige.zuruecksetzen();
+  /* v3.1: Neues Foto = der Realitäts-Check des vorigen Ergebnisses ist
+     hinfällig — Antworten, Sperre, Ergebnis und Karte vollständig zurück. */
+  realitaetsCheck.zuruecksetzen();
+  elements.facts.innerHTML = "";
+  elements.privacy.innerHTML = "";
+  elements.gpsMap.innerHTML = "";
+  elements.targeting.innerHTML = "";
+  elements.dataValue.innerHTML = "";
+  elements.simulation.innerHTML = "";
+  elements.exportPdf.classList.add("export-btn--hidden");
+}
+
 /* v3.0.0: Das frühere Hinweis-Pop-up vor der Analyse ist ersatzlos entfernt
    (bewusste Entscheidung: „dieses Pop-Up liest sowieso keiner durch") —
    die Analyse startet direkt bei der Foto-/Demo-Wahl. Die Einordnung „nichts
@@ -78,6 +120,7 @@ export async function analyzeImage() {
      (js/beast-lockruf.js), der nach einem Fehler nicht auf ein Ergebnis zeigen
      darf, das es nicht gibt. */
   document.documentElement.removeAttribute("data-has-result");
+  vorigenDurchgangAbloesen();
   /* Sofort sichtbares Feedback, bevor irgendetwas ueber die Leitung geht.
      FIX 1 (v3.0.1): mit Text — Auge+Balken standen sonst bis zur ersten
      Warteschlangen-Antwort mehrere Sekunden stumm da (der Upload dauert). */
@@ -186,6 +229,8 @@ async function pruefeVerbindung() {
    genug, dass niemand lange vor einer toten Seite sitzt, lang genug, dass ein
    kurzer Tab-Wechsel keinen Neustart ausloest. */
 const STECKENGEBLIEBEN_MS = 8000;
+/* Zeitgrenze einer Abfrage (30 s, auftrag-abfrage.js) plus Puffer. */
+const EINGEFROREN_MS = 35000;
 
 /**
  * Holt das Ergebnis nach, wenn die Seite aus dem Hintergrund zurueckkommt.
@@ -262,7 +307,8 @@ export function initHintergrundWiederaufnahme() {
        niemals dazwischenfunken. Sonst verdraengt die Wiederaufnahme den
        laufenden Durchgang (ueber state.requestId) und rendert das VORIGE
        Ergebnis neben dem NEUEN Foto — waehrend das neue Foto nie hochgeladen
-       wird. Dieselbe Sperre schliesst das Fenster beim Warten auf /api/stats. */
+       wird. Die Sperre gilt ab der Auswahl, also auch waehrend des Wartens auf
+       /api/stats (vorigenDurchgangAbloesen). */
     if (state.uploadLaeuft) return;
 
     if (!getStoredJobId()) return;
@@ -298,11 +344,13 @@ export function initHintergrundWiederaufnahme() {
     holeAbmeldungenNach();
     if (state.uploadLaeuft) return;
     if (!getStoredJobId()) return;
-    /* `wartetAufVerbindung` ist hier der eigentliche Fall: Der Durchgang hat
-       aufgegeben, `isAnalyzing` steht deshalb schon auf false. Ohne dieses
-       Feld wuerde der Lauscher genau in der Lage nichts tun, fuer die er
-       gebaut ist (siehe state.js). */
-    if (!state.isAnalyzing && !state.wartetAufVerbindung) return;
+    /* Wiederaufgenommen wird, wer auf die Verbindung WARTET (state.js). Ein
+       laufender Durchgang fragt selbst weiter und wird vom selben Ereignis
+       geweckt (waitForNextPoll); ihn abzuloesen raeumte den Text weg, den die
+       Klasse gerade liest (P1-K07). Ausnahme: Er war eingefroren (Handy
+       gesperrt) und hat laenger nichts gehoert, als eine Abfrage dauern darf. */
+    const eingefroren = state.isAnalyzing && Date.now() - (state.lastPollOk || 0) > EINGEFROREN_MS;
+    if (!state.wartetAufVerbindung && !eingefroren) return;
     resumeQueueJob({ force: true });
   });
 }
@@ -389,12 +437,8 @@ async function renderQueueResult(data, myId, traceId, timings, prepared, liveErl
     }, 300);
     const meta = data.meta || {};
     /* BUG-2026-08-17-05: Ein `blocked`-Ergebnis IST ein Fehler — der Nutzer
-       sieht die Karte „technischer Fehler", nicht sein Profil. Bis v3.3.0 lief
-       genau dieser Fall ausschliesslich als `analyze-success` durch die
-       Telemetrie und loeste keine einzige Fehlermeldung aus. Die
-       Fehlererfassung sah dadurch sauberer aus, als die Anwendung war: Der
-       sichtbarste Fehler war der einzige, der nirgends als Fehler gezaehlt
-       wurde. Der Grund steht in `blockedReason` und wird mitgeschickt. */
+       sieht die Karte „technischer Fehler", nicht sein Profil. Der Grund steht
+       in `blockedReason` und wird mitgeschickt. */
     if (meta.mode === "blocked") {
       logClientError(new Error(data.blockedReason || "blocked.generic"), {
         phase: "analyse-blockiert",
@@ -461,33 +505,8 @@ function beendeAnalyse(myId) {
   releaseWakeLock();
 }
 
-/* Die Bytes des Fotos: das Lesen, das app.js gleich bei der Auswahl
-   begonnen hat (state.fotoLesen), sonst ein eigenes. */
-function gelesenesFoto(file) {
-  return state.fotoLesen && state.lastFile === file ? state.fotoLesen : leseFoto(file, state.auswahlZeit);
-}
-
 async function analyzeImageQueued() {
   state.isAnalyzing = true;
-  /* v3.3.1: Ein neuer Anlauf loescht den Verbindungs-Anker. Scheitert er
-     erneut an der Verbindung, setzt ihn der Fehlerpfad wieder — so bleibt
-     der Anker immer die Lage von JETZT und nicht die von vorhin. */
-  state.wartetAufVerbindung = false;
-  /* Neues Foto, neuer Auftrag: Das Nachpruefen fuer den vorigen endet, und
-     seine Obergrenze beginnt fuer den neuen von vorn. */
-  verbindungsPruefungStoppen();
-  wartetAufVerbindungSeit = 0;
-  /* UX-001 (Audit 2026-08-10): Ab hier gehoert der Bildschirm dem NEUEN Foto.
-     Die Job-Nummer des vorigen Durchgangs bleibt nach einem Erfolg bewusst
-     stehen (damit ein Reload das Ergebnis wiederholen kann) — sie darf aber
-     nicht mehr abgeholt werden, sobald ein neues Foto unterwegs ist. Ohne diese
-     zwei Zeilen holte ein Tab-Wechsel waehrend des Uploads das ALTE Ergebnis
-     und zeigte es neben dem NEUEN Foto; das neue Foto wurde nie hochgeladen.
-     Was der Tab bis hierher gemerkt hatte, holt niemand mehr ab — also
-     abmelden, gleich welcher Durchgang den Auftrag zuletzt fuehrte. */
-  meldeOffenenAuftragAb();
-  clearStoredJobId();
-  state.uploadLaeuft = true;
   state.lastPollOk = Date.now();
 
   const myId = ++state.requestId;
@@ -499,21 +518,6 @@ async function analyzeImageQueued() {
      Upload laeuft, steht er in `state.currentAbortController`; die Wahl eines
      anderen Fotos (app.js, demo.js) loest ihn aus und beendet den Upload. */
   const abbruch = new AbortController();
-
-  setStatus("");
-  /* v3.0: Reste eines vorigen Live-Erlebnisses (Karte, Verdeckungen) räumen —
-     dieser Durchgang beginnt sauber, gelaufen ist für ihn noch nichts. */
-  liveAnzeige.zuruecksetzen();
-  /* v3.1: Neues Foto = der Realitäts-Check des vorigen Ergebnisses ist
-     hinfällig — Antworten, Sperre, Ergebnis und Karte vollständig zurück. */
-  realitaetsCheck.zuruecksetzen();
-  elements.facts.innerHTML = "";
-  elements.privacy.innerHTML = "";
-  elements.gpsMap.innerHTML = "";
-  elements.targeting.innerHTML = "";
-  elements.dataValue.innerHTML = "";
-  elements.simulation.innerHTML = "";
-  elements.exportPdf.classList.add("export-btn--hidden");
 
   /* Warte-Animation starten — Phase wird in showQueueWaiting weitergeschaltet:
      queued zeigt die Position, processing die gewohnten Analyse-Meldungen.
@@ -540,10 +544,14 @@ async function analyzeImageQueued() {
     beendeAnalyse(myId);
     return;
   }
-  /* Honeypot — Bots füllen unsichtbare Felder aus */
+  /* Honeypot — Bots füllen unsichtbare Felder aus, Autofill-Werkzeuge auch
+     (P1-K12): Meldung statt Stille, und der nächste Versuch geht durch. */
   const hp = document.getElementById("website");
   if (hp && hp.value) {
+    hp.value = "";
     stopScanAnim(true);
+    setStatus(t("error.queueFailed"), traceId, "error.queueFailed");
+    meldeSichtbarenFehler("error.queueFailed", "analyse-blockiert", { traceId, errorDetail: "honigtopf" });
     beendeAnalyse(myId);
     return;
   }
@@ -567,9 +575,10 @@ async function analyzeImageQueued() {
     if (!prepared) {
       /* Die Bytes liest app.js gleich bei der Auswahl (state.fotoLesen) — erst
          danach darf die Seite Groesse oder Zeit der Datei anfassen (Begruendung
-         dort). Ohne gemerktes Lesen (anderes Foto als zuletzt gewaehlt) wird
-         hier gelesen. */
+         dort). Ohne gemerktes Lesen zu dieser Datei (Beispielbild) wird hier
+         gelesen. */
       const bytes = await gelesenesFoto(file);
+      if (state.requestId !== myId) return; /* P1-K04: ueberholt, also auch keine Meldung */
       if (bytes.byteLength > 25 * 1024 * 1024) {
         stopScanAnim(true);
         setStatus(t("error.fileTooLarge"), undefined, "error.fileTooLarge");
@@ -595,7 +604,11 @@ async function analyzeImageQueued() {
     /* ── Job einreihen ── (Abriss: still neu versuchen, nie doppelt — js/einreichen.js) */
     const enqueueStart = Date.now();
     state.currentAbortController = abbruch;
-    const { antwort: enqueueResp, versuche } = await reiheEin({
+    const {
+      antwort: enqueueResp,
+      daten,
+      versuche,
+    } = await reiheEin({
       url: ENQUEUE_URL,
       zeitgrenzeMs: ENQUEUE_TIMEOUT_MS,
       abbruch,
@@ -618,25 +631,16 @@ async function analyzeImageQueued() {
     if (state.requestId !== myId) {
       /* Abgeloest, aber der Server hat das Foto schon angenommen: Den Auftrag
          holt niemand mehr ab — abmelden statt ihn analysieren zu lassen. */
-      if (enqueueResp.ok) {
-        try {
-          const verwaist = await enqueueResp.jsonMitTimeout();
-          meldeAuftragAb(verwaist && verwaist.jobId, verwaist && verwaist.resultToken);
-        } catch (_) {
-          /* Antwort nicht lesbar — der Server raeumt nach seiner Karenz. */
-        }
-      }
+      if (daten) meldeAuftragAb(daten.jobId, daten.resultToken);
       return;
     }
 
     if (!enqueueResp.ok) {
+      /* P1-K03: Erst den Rumpf lesen, mit Frist, dann die Wartefigur stoppen —
+         sonst steht nichts da, solange er haengt. Kein JSON: null. */
+      const parsed = await mitFrist(enqueueResp.jsonMitTimeout(), KURZER_RUMPF_MS).catch(() => null);
+      if (state.requestId !== myId) return;
       stopScanAnim(true);
-      let parsed = null;
-      try {
-        parsed = await enqueueResp.clone().json();
-      } catch (_) {
-        /* kein JSON-Body */
-      }
       if (enqueueResp.status === 429 && parsed && parsed.blocked === "limit") {
         /* UX-2026-10-03-47: Nur der Limit-Hinweis, keine zweite Zeile. Er
            nennt Ursache und Wartezeit; „Zu viele Anfragen aus eurem Netzwerk.
@@ -645,9 +649,8 @@ async function analyzeImageQueued() {
       } else if (enqueueResp.status === 429 && parsed && parsed.blocked === "queueFull") {
         /* UX-2026-08-13-FE-02: Die volle Warteschlange ist im Workshop-Burst der
            ERWARTETE Fall, nicht ein Serverfehler. Vorher fiel er in den else-Zweig
-           mit "Wir haben es dreimal probiert" — auf dem enqueue-Weg wird aber
-           nichts wiederholt (ein einziger fetch). Eigener Text + die vom Server
-           mitgelieferte Wartezeit. */
+           ("KI ueberlastet"). Eigener Text; die Wartezeit, die der Server
+           mitschickt, wird nicht angezeigt. */
         setStatus(t("error.queueFull"), traceId, "error.queueFull");
       } else if (enqueueResp.status === 503 && parsed && parsed.maintenance) {
         showMaintenanceModal(parsed.message);
@@ -692,8 +695,7 @@ async function analyzeImageQueued() {
       return;
     }
 
-    const enqueueData = await enqueueResp.jsonMitTimeout();
-    const jobId = enqueueData && enqueueData.jobId;
+    const jobId = daten && daten.jobId;
     if (!jobId) {
       stopScanAnim(true);
       setStatus(t("error.queueFailed"), traceId, "error.queueFailed");
@@ -707,13 +709,11 @@ async function analyzeImageQueued() {
       return;
     }
     /* PRIV-003: Abhol-Ticket vom Server merken + bei jedem Poll mitschicken. */
-    const resultToken = enqueueData.resultToken || null;
-    /* Kam inzwischen ein anderes Foto, gehoert dieser Auftrag keinem mehr. */
-    if (state.requestId !== myId) return void meldeAuftragAb(jobId, resultToken);
+    const resultToken = daten.resultToken || null;
     storeJobId(jobId, resultToken);
-    /* Ab hier gibt es wieder eine Job-Nummer, die zum aktuellen Foto gehoert —
-       die Hintergrund-Wiederaufnahme darf also wieder uebernehmen. */
+    /* Ab hier darf die Hintergrund-Wiederaufnahme wieder: Die Nummer passt zum Foto. */
     state.uploadLaeuft = false;
+    state.lastPollOk = Date.now(); /* nicht „eingefroren“, nur lange hochgeladen (P1-K07) */
 
     /* ── Auf das Ergebnis pollen (jeder Poll = Liveness-Herzschlag) ──
        liveErlaubt: nur hier, beim frischen Upload, darf die Live-Anzeige
@@ -849,6 +849,7 @@ export async function resumeQueueJob({ force = false } = {}) {
   const resultToken = getStoredResultToken();
 
   state.isAnalyzing = true;
+  acquireWakeLock(); /* auch beim Abholen nach einem Neuladen wach bleiben (P1-K10) */
   /* Stand bis eben die Zusage „erscheint automatisch" auf dem Bildschirm? */
   const nachAbriss = state.wartetAufVerbindung;
   /* Mitten im Lauf (Zusage stand da, oder die Seite kommt aus dem Hintergrund

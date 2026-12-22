@@ -44,11 +44,11 @@ module.exports = [
       ],
       "no-console": "off",
       /* SPERRKLINKE JE FUNKTION (TEST-2026-10-03-44). Die Zahlen sind der Stand
-         vom 07.10.2026: die verzweigteste und die laengste Funktion des Servers
-         (beide handleEnqueue). Keine Zielwerte — sie verhindern nur, dass es
+         vom 21.12.2026: die verzweigteste (handleAdmin) und die laengste Funktion
+         des Servers (handleEnqueue). Keine Zielwerte — sie verhindern nur, dass es
          mehr wird. Wer eine der beiden kleiner macht, zieht die Zahl nach. */
-      complexity: ["error", 63],
-      "max-lines-per-function": ["error", { max: 369, skipBlankLines: false, skipComments: false }],
+      complexity: ["error", 55],
+      "max-lines-per-function": ["error", { max: 316, skipBlankLines: false, skipComments: false }],
     },
   },
   {

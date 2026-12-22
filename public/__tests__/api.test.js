@@ -131,14 +131,17 @@ describe("analyzeImage", () => {
     expect(elements.status.textContent).toBe("error.fileTooLarge");
   });
 
-  it("silently returns on honeypot trigger", async () => {
+  /* P1-K12: bis 21.12.2026 stumm — ein Mensch mit Autofill sah dann nichts. */
+  it("honeypot trigger: nothing is uploaded, a message is shown", async () => {
+    const netz = vi.spyOn(globalThis, "fetch");
     /* Honeypot-Feld erstellen und befüllen */
     const hp = document.createElement("input");
     hp.id = "website";
     hp.value = "spam";
     document.body.appendChild(hp);
     await analyzeImage();
-    expect(elements.status.textContent).toBe("");
+    expect(elements.status.textContent).toContain("error.queueFailed");
+    expect(netz.mock.calls.some(([u]) => String(u).includes("/api/enqueue"))).toBe(false);
     expect(state.isAnalyzing).toBe(false);
   });
 

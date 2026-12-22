@@ -4,6 +4,63 @@ Alle relevanten Aenderungen an malziME werden hier dokumentiert.
 
 Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [Unveröffentlicht]
+
+### Behoben
+
+- **Wer nach einem hochgeladenen Foto ein Beispielbild antippt, bekommt das Profil des
+  Beispielbilds.** Bisher ging dabei das Foto davor noch einmal an den Server, und sein
+  Profil stand neben dem Beispielbild.
+- **Dasselbe Foto lässt sich nach einer Fehlermeldung sofort noch einmal wählen.**
+- Hängt ein Foto, ein Beispielbild oder eine Antwort des Servers, endet das Warten immer
+  mit einer Meldung. Kommt ein Beispielbild nicht an, steht dort „Verbindung prüfen“.
+- Direkt nach dem Neuladen steht kein altes Profil mehr neben dem neuen Foto, und die
+  Meldung „zu groß“ eines schon ersetzten Fotos erscheint nicht mehr beim neuen.
+- Wechselt das Gerät kurz das WLAN, bleibt der schon getippte Text stehen. Reißt die
+  Verbindung genau bei der Zusage des Servers ab, versucht die Seite es still noch einmal,
+  ohne doppelten Auftrag.
+- Der Bildschirm bleibt während der Analyse auch nach einem App-Wechsel und nach dem
+  Neuladen wach. Bei zwei schnellen Klicks auf DE und EN gilt die zuletzt gewählte Sprache.
+- Ein Sprachwechsel während der Analyse verwendet das schon gelesene Foto; auf manchen
+  Android-Geräten scheiterte das zweite Lesen.
+- Füllt ein Autofill-Werkzeug ein verstecktes Feld aus, erscheint eine Meldung statt
+  nichts, und der nächste Versuch geht.
+- Bricht das Hochladen mittendrin ab, führt der stille zweite Versuch dieselbe Analyse zu
+  Ende, statt lange zu warten. Bei voller Warteschlange kommt immer sofort die Absage.
+- Ein kurzer Aussetzer der Datenbank führt nicht mehr dazu, dass eine Analyse liegen bleibt
+  oder doppelt gezählt wird.
+- Antwortet die KI leer oder unlesbar, folgt ein zweiter Versuch. „Zu sensibel“ steht nur
+  noch da, wenn die KI wirklich abgelehnt hat. Fehlende Karten werden auch auf Englisch in
+  der richtigen Sprache nachgefragt, leere Karten ebenso.
+- Ein gesenktes Stundenlimit gilt sofort, und nach einem abgelaufenen Boost lässt es sich
+  gleich wieder anheben. Ein gelungener Boost meldet immer Erfolg.
+
+### Sicherheit
+
+- **Kinderschutz:** Die Prüfung umfasst jetzt auch die Überschrift jeder Karte. Kinder bis
+  13 und Personen, deren Alter nicht lesbar ist, bekommen keine Dating-Werbung. Die
+  Live-Anzeige zeigt keine halb geschriebenen Wörter mehr, die sich zu einem gesperrten
+  Wort ergänzen könnten.
+- Ein Wechsel auf ein anderes KI-Modell als Large 3 verlangt die bestätigte Zusage, dass
+  der Anbieter nichts speichert. Fehlermeldungen der KI stehen nur noch mit Status und
+  Code im Protokoll.
+- Die Foto-Hilfsdatei wird auch dann wieder abgemeldet, wenn jemand die Seite schon in den
+  ersten Sekunden schließt.
+- Die lokale Vorschau für die Entwicklung ist nur noch auf dem eigenen Rechner erreichbar
+  und gibt nur Dateien der Website heraus.
+
+### Betrieb
+
+- Ein Push, der nicht zugestellt wird, eine ausgefallene tägliche Wache und ein
+  Wartungsmodus, der länger als eine Stunde an ist, melden sich jetzt. Die meisten
+  Dauerstörungen melden sich einmal am Tag statt jede Minute. Die Erinnerung an fällige Prüfungen läuft
+  täglich, und „Stundenlimit erreicht“ kommt zuverlässig, einmal je Stunde.
+- Der Nachtlauf prüft, ob die Website von außen erreichbar ist. Vor jeder Auslieferung wird
+  geprüft, ob der Diagnose-Speicher in der EU liegt und nach 30 Tagen löscht und ob alle
+  Zeitpläne laufen.
+- Die Prüfungen der Pipeline sehen mehr: Betriebswerte in weiteren Schreibweisen, stillgelegte
+  Prüfeinstellungen, die Foto-Hilfsdatei, jede Sprache auf dem Server.
+
 ## [5.9.0] — 2026-12-19
 
 ### Hinzugefügt

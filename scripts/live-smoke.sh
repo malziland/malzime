@@ -91,15 +91,20 @@ else
   CORS_EIGEN=$(curl -s -D - -o /dev/null --max-time 20 -X OPTIONS "$DIREKT_ENQUEUE/api/enqueue" \
     -H "Origin: https://malzi.me" -H "Access-Control-Request-Method: POST" \
     -H "Access-Control-Request-Headers: content-type" | tr -d '\r' | grep -i '^access-control-allow-origin:' | awk '{print $2}' || true)
-  CORS_FREMD=$(curl -s -D - -o /dev/null --max-time 20 -X OPTIONS "$DIREKT_ENQUEUE/api/enqueue" \
-    -H "Origin: https://boese.example" -H "Access-Control-Request-Method: POST" | tr -d '\r' | grep -ci '^access-control-allow-origin:' || true)
+  # Die Kopfzeilen zuerst festhalten: Scheitert curl, gibt es auch keine
+  # Zustimmungszeile — das darf nicht als bestandene Negativprobe gelten.
+  KOPF_FREMD=$(curl -s -D - -o /dev/null --max-time 20 -X OPTIONS "$DIREKT_ENQUEUE/api/enqueue" \
+    -H "Origin: https://boese.example" -H "Access-Control-Request-Method: POST" | tr -d '\r' || true)
   if [ "$CORS_EIGEN" = "https://malzi.me" ]; then
     printf "  \033[32m✓\033[0m Direktweg: %s stimmt Aufrufen von https://malzi.me zu\n" "$DIREKT_ENQUEUE"
   else
     printf "  \033[31m✗\033[0m Direktweg: %s antwortet ohne CORS-Zustimmung für https://malzi.me (IST: '%s')\n" "$DIREKT_ENQUEUE" "$CORS_EIGEN"
     FEHLER=1
   fi
-  if [ "${CORS_FREMD:-0}" = "0" ]; then
+  if ! grep -q '^HTTP/' <<<"$KOPF_FREMD"; then
+    printf "  \033[31m✗\033[0m Direktweg-Negativprobe: NICHT MESSBAR — keine Antwort auf die Anfrage mit fremdem Ursprung\n"
+    FEHLER=1
+  elif ! grep -qi '^access-control-allow-origin:' <<<"$KOPF_FREMD"; then
     printf "  \033[32m✓\033[0m Direktweg-Negativprobe: fremder Ursprung bekommt keine Zustimmung\n"
   else
     printf "  \033[31m✗\033[0m Direktweg-Negativprobe: fremder Ursprung bekommt CORS-Zustimmung — Server-CORS zu weit\n"

@@ -49,7 +49,11 @@ const DOKUMENT = "stats/durchsatz";
 const TAGE_DOKUMENT = "stats/laufzeit-tage";
 const TAGE_HISTORIE = 21;
 /* Pro Tag genuegt eine Stichprobe — an einem Workshop-Vormittag laufen
-   1000 Analysen, fuer einen Median braucht es keine 1000 Zahlen. */
+   1000 Analysen, fuer einen Median braucht es keine 1000 Zahlen.
+   BEWUSST die ersten 50 (entschieden 21.12.2026): Wird es erst spaeter am Tag
+   langsam, sieht die Laufzeit-Wache es am naechsten Messtag — sie meldet
+   ohnehin erst, was an zwei Messtagen anhaelt. Den laufenden Tag decken der
+   Ring oben, die Wartezeit-Wache und der Alarm je gescheiterter Analyse ab. */
 const WERTE_JE_TAG = 50;
 const RING_GROESSE = 20;
 /* Unter dieser Zahl ist jede Aussage Zufall — dann lieber der Code-Wert. */
@@ -143,15 +147,13 @@ async function merkeTag(sekunden) {
   }
 }
 
-/** Liefert die Tageshistorie (aelteste zuerst) oder eine leere Liste. */
+/** Liefert die Tageshistorie (aelteste zuerst), leer, wenn es noch keine gibt.
+ *  Wirft, wenn sie nicht lesbar ist (P5-K03): Eine leere Liste saehe fuer die
+ *  Laufzeit-Wache aus wie Ferien. */
 async function tagesHistorie() {
-  try {
-    const snap = await datenbank().doc(TAGE_DOKUMENT).get();
-    const tage = snap.exists && Array.isArray(snap.data().tage) ? snap.data().tage : [];
-    return tage.filter((x) => x && typeof x.d === "string" && Array.isArray(x.w));
-  } catch (_) {
-    return [];
-  }
+  const snap = await datenbank().doc(TAGE_DOKUMENT).get();
+  const tage = snap.exists && Array.isArray(snap.data().tage) ? snap.data().tage : [];
+  return tage.filter((x) => x && typeof x.d === "string" && Array.isArray(x.w));
 }
 
 /** 80-Perzentil einer Zahlenliste (aufgerundet, mindestens ein Element). */

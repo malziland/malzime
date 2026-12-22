@@ -263,3 +263,19 @@ describe("Lebenszeichen: Erfolg nur, wenn BEIDE Fristen bewertet wurden", () => 
     expect(speicher.lies(LEBENSZEICHEN_DOC)).toHaveProperty("letzterErfolg");
   });
 });
+
+/* P5-K14: Ohne eigene Attrappe liest die Erinnerung mit dem echten fetch. Aus
+   einem Testlauf darf dabei trotzdem kein Push hinausgehen. */
+test("ohne hinterlegte Attrappe geht aus einem Testlauf kein Push hinaus", async () => {
+  const protokoll = [];
+  const netz = abrufAttrappe({ erklaerung: ERKLAERUNG(vorTagen(400)), protokoll });
+  const adressen = [];
+  const spion = jest.spyOn(global, "fetch").mockImplementation((url, optionen) => {
+    adressen.push(String(url));
+    return netz(url, optionen);
+  });
+  await pruefeAlleZusagen({ ntfyUrl: "https://ntfy.invalid", ntfyTopic: "test", jetzt: JETZT });
+  spion.mockRestore();
+  expect(adressen.some((a) => a.endsWith("/barrierefreiheit.html"))).toBe(true); /* gelesen wurde */
+  expect(adressen.filter((a) => a.startsWith("https://ntfy.invalid"))).toEqual([]);
+});

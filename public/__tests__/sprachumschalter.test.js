@@ -17,6 +17,7 @@ vi.mock("../js/ui.js", () => ({
 }));
 
 vi.mock("../js/i18n.js", () => ({
+  SPRACHDATEI_SPAET: "malzime-sprachdatei-spaet",
   t: (key) => key,
   getLanguage: () => aktuelleSprache,
   initI18n: () => Promise.resolve(),

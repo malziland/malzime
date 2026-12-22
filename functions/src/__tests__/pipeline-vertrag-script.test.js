@@ -49,6 +49,8 @@ const PLAYWRIGHT = "playwright.config.js";
 const ESLINT = "eslint.config.mjs";
 const ESLINT_SERVER = "functions/eslint.config.js";
 const PRETTIER_AUSNAHMEN = ".prettierignore";
+const PRETTIER = ".prettierrc";
+const PRETTIER_SERVER = "functions/.prettierrc";
 const JEST_VORBEREITUNG = "functions/jest.setup.js";
 /* Was der Waechter ausserhalb von scripts/, .github und docs/ liest. */
 const EINZELDATEIEN = [
@@ -59,6 +61,8 @@ const EINZELDATEIEN = [
   ESLINT,
   ESLINT_SERVER,
   PRETTIER_AUSNAHMEN,
+  PRETTIER,
+  PRETTIER_SERVER,
   JEST_VORBEREITUNG,
 ];
 
@@ -163,6 +167,13 @@ function alsGitRepository() {
   git("add", "-A");
 }
 
+/** Veraendert den Inhalt einer JSON-Datei. */
+const json = (umbau) => (t) => {
+  const daten = JSON.parse(t);
+  umbau(daten);
+  return `${JSON.stringify(daten, null, 2)}\n`;
+};
+
 const zeileWeg = (zeile) => (t) => einmal(t, `${zeile}\n`, "");
 const ABWEICHUNG = /weicht vom festgeschriebenen Stand ab/;
 
@@ -177,7 +188,7 @@ describe("Vertrag der Pipeline-Dateien — der Erfolgsweg", () => {
       /jeder der 6 Pflicht-Jobs, 1 Datums-Job\(s\) und 1 Teil-Job\(s\) fuehrt seine Pruefbefehle aus/
     );
     expect(r.ausgabe).toMatch(/11 npm-Skripte hinter den Pflicht-Schritten, die Jest-Einstellung/);
-    expect(r.ausgabe).toMatch(/und 6 Einstellungsdateien der Pruefwerkzeuge lauten wie festgelegt/);
+    expect(r.ausgabe).toMatch(/und 8 Einstellungsdateien der Pruefwerkzeuge lauten wie festgelegt/);
     expect(r.ausgabe).toMatch(/keine eingecheckte Datei ist von \.gitignore erfasst/);
   });
 
@@ -219,10 +230,10 @@ describe("Vertrag der Pipeline-Dateien — der Erfolgsweg", () => {
   test("`--vertrag-summen` nennt genau die eingetragenen Werte", () => {
     const ausgabe = waechter(nachbau, "--vertrag-summen").ausgabe.split("\n").filter(Boolean);
     const skript = fs.readFileSync(path.join(nachbau, WAECHTER), "utf8");
-    /* Sechs Pipeline-Dateien und sechs Einstellungsdateien, jede Tabelle mit Kopf- und Schlusszeile. */
+    /* Sechs Pipeline-Dateien und acht Einstellungsdateien, jede Tabelle mit Kopf- und Schlusszeile. */
     const summen = ausgabe.filter((zeile) => !RAHMEN_DER_SUMMEN.includes(zeile));
-    expect(summen).toHaveLength(12);
-    expect(ausgabe).toHaveLength(16);
+    expect(summen).toHaveLength(14);
+    expect(ausgabe).toHaveLength(18);
     for (const zeile of summen) {
       expect(zeile).toMatch(/^ {4}"[^"]+": "[0-9a-f]{16}",$/);
       expect(skript).toContain(zeile);
@@ -1268,12 +1279,6 @@ describe("Vertrag der npm-Skripte — was hinter einem Pflicht-Schritt steht", (
   /* Der Schritt in ci.yml bleibt in jedem dieser Faelle wortgleich; an ci.yml
      aendert sich nichts, keine Pruefsumme schlaegt an. Gemessen am 04.10.2026:
      Vor dieser Festlegung blieb jeder Waechter und jeder Test gruen. */
-  const json = (umbau) => (t) => {
-    const daten = JSON.parse(t);
-    umbau(daten);
-    return `${JSON.stringify(daten, null, 2)}\n`;
-  };
-
   const FAELLE = [
     [
       "minimatch steht nicht mehr als eigene Abhaengigkeit da (OSS-2026-10-04-13) — der Paket-Waechter laedt es",
@@ -1483,13 +1488,42 @@ describe("Vertrag der Einstellungsdateien — nichts stellt ein Pruefwerkzeug ne
     ["functions/jest.config.js", "eine zweite Jest-Einstellung"],
     ["functions/eslint.config.mjs", "eine zweite Lint-Einstellung fuer den Server"],
     ["functions/.prettierignore", "die Formatpruefung des Servers liesse Ordner aus"],
+    /* P6-K03 (21.12.2026) */
+    [".prettierrc.json", "eine zweite Einstellung der Formatpruefung"],
+    ["prettier.config.mjs", "dasselbe als Programm"],
+    ["functions/.prettierrc.yaml", "dasselbe fuer den Server"],
+    ["public/js/.prettierrc", "im Unterordner geht sie der festgeschriebenen vor"],
+    ["functions/src/prettier.config.js", "dasselbe fuer den Server"],
+    [".gitleaks.toml", "sie nimmt Ordner aus der Geheimnis-Suche"],
+    [".gitleaksignore", "sie nimmt einzelne Funde aus der Geheimnis-Suche"],
   ];
 
   test.each(FREMD)("%s (%s): der Waechter haelt an", (datei) => {
+    fs.mkdirSync(path.dirname(path.join(nachbau, datei)), { recursive: true });
     fs.writeFileSync(path.join(nachbau, datei), "");
     const r = waechter();
     expect(r.code).toBe(1);
     expect(r.ausgabe).toContain(`Vertrag ${datei} ist nicht vorgesehen`);
+  });
+
+  test.each([PRETTIER, PRETTIER_SERVER])("%s mit requirePragma prueft nichts mehr: der Waechter haelt an", (datei) => {
+    aendern(
+      datei,
+      json((d) => (d.requirePragma = true))
+    );
+    const r = waechter();
+    expect(r.code).toBe(1);
+    expect(r.ausgabe).toContain(`Vertrag ${datei} weicht vom festgeschriebenen Stand ab`);
+  });
+
+  test.each([PAKET, PAKET_SERVER])("%s mit eigener Prettier-Einstellung (sie hat Vorrang) faellt auf", (datei) => {
+    aendern(
+      datei,
+      json((d) => (d.prettier = { requirePragma: true }))
+    );
+    const r = waechter();
+    expect(r.code).toBe(1);
+    expect(r.ausgabe).toContain(`Vertrag ${datei}: der Schluessel 'prettier'`);
   });
 
   test("Messmittel-Probe: eine Datei mit anderem Namen stoert nicht", () => {
@@ -1498,15 +1532,21 @@ describe("Vertrag der Einstellungsdateien — nichts stellt ein Pruefwerkzeug ne
     expect(waechter().code).toBe(0);
   });
 
-  test.each([VITEST, PLAYWRIGHT, ESLINT, ESLINT_SERVER, PRETTIER_AUSNAHMEN, JEST_VORBEREITUNG])(
-    "eine geloeschte Einstellungsdatei faellt auf: %s",
-    (datei) => {
-      fs.rmSync(path.join(nachbau, datei));
-      const r = waechter();
-      expect(r.code).toBe(1);
-      expect(r.ausgabe).toContain(`Vertrag ${datei} fehlt`);
-    }
-  );
+  test.each([
+    VITEST,
+    PLAYWRIGHT,
+    ESLINT,
+    ESLINT_SERVER,
+    PRETTIER_AUSNAHMEN,
+    PRETTIER,
+    PRETTIER_SERVER,
+    JEST_VORBEREITUNG,
+  ])("eine geloeschte Einstellungsdatei faellt auf: %s", (datei) => {
+    fs.rmSync(path.join(nachbau, datei));
+    const r = waechter();
+    expect(r.code).toBe(1);
+    expect(r.ausgabe).toContain(`Vertrag ${datei} fehlt`);
+  });
 
   test("selbst ein geaenderter Kommentar zaehlt: bei diesen Dateien ist keine Zeile frei", () => {
     aendern(VITEST, (t) => `// Ein neuer Kommentar.\n${t}`);

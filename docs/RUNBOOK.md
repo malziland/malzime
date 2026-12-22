@@ -279,7 +279,7 @@ nachprüfen und den Screenshot-Stand erneuern.
 rechnen mit derselben Frist aus `functions/src/zusagen.js`:
 
 1. **Freundliche Vorwarnung:** Die geplante Function `erinnerung`
-   (`handle-erinnerung.js`, montags 9 Uhr Wien) liest das Prüfdatum von der
+   (`handle-erinnerung.js`, täglich 9 Uhr Wien, höchstens ein Push je Woche) liest das Prüfdatum von der
    **Live-Seite** und schickt eine Woche vor Fristablauf einen ntfy-Push aufs
    Handy — mit der Handlungsanleitung im Text und einem Knopf direkt ins
    Mistral-Dashboard. Überfällig meldet sie mit höherer Priorität. Sie ist
@@ -396,12 +396,13 @@ Rückweg, falls sie je stört:
 Eingerichtet am 2026-08-12, als die Sammlung `jobs` nachweislich 0 Dokumente hatte
 (ARCH-2026-08-12-27). Eine Migration bestehender Dokumente war deshalb nicht nötig.
 
-## Laufzeit-Wache (seit 2026-08-29, v4.2.0)
+## Laufzeit-Wache (seit 2026-08-29)
 
-**Was sie tut.** Die geplante Function `laufzeitWache` (`laufzeit-wache.js`,
-täglich 7:20 Wien) vergleicht die Dauer der letzten drei Tage mit den vierzehn
-davor und meldet per ntfy, wenn Analysen spürbar langsamer werden oder ein
-relevanter Anteil der Zeitgrenze nahekommt.
+**Was sie tut.** Die geplante Function `laufzeitWache` (täglich 7:20 Wien)
+vergleicht die Dauer der letzten drei Messtage mit den vierzehn davor und
+meldet per ntfy, wenn Analysen spürbar langsamer werden oder ein relevanter
+Anteil der Zeitgrenze nahekommt. Ein Messtag ist ein Tag, an dem analysiert
+wurde; bewertet wird nur, was höchstens sieben Kalendertage alt ist.
 
 **Warum es sie gibt.** Der Einbruch vom 26.08.2026 fiel erst am 28.08. durch
 Rückmeldungen auf — zwei Tage später, mitten in einer laufenden Aussendung.
@@ -410,51 +411,82 @@ nicht: Er rechnet zwei Konstanten gegeneinander und bleibt grün, wenn der
 Anbieter langsamer wird.
 
 **Wann sie schweigt — und warum das kein Ausfall ist.** Unter zehn Analysen im
-Zeitraum trifft sie keine Aussage (malziME hat Tage mit zwei Läufen), und eine
-Auffälligkeit muss zwei Tage anhalten. Am 28.08. lagen zwischen 19 und 66 Token
-pro Sekunde nur drei Stunden — eine Wache, die auf einzelne Ausschläge
-anspringt, wird nach zwei Wochen ignoriert.
+Zeitraum trifft sie keine Aussage, und mindestens zwei der letzten drei Messtage
+müssen für sich langsam sein (ein Tag mit weniger als drei Analysen zählt dabei
+nicht). Ein einzelner langsamer Workshop meldet deshalb nichts, auch nicht in den
+Ferien danach. Je Einbruch kommt eine Nachricht, solange er anhält nach sieben
+Tagen die nächste.
 
-**Nachsehen, ob sie läuft.** Sie protokolliert JEDEN Lauf, auch den
-unauffälligen — sonst wäre nicht zu unterscheiden, ob sie „in Ordnung" meldet
-oder gar nicht lief:
+**Im selben Lauf** prüft sie, ob der Einstellungssatz gültig ist und ob die
+Warteschlange bei Google noch dazu passt.
+
+**Nachsehen, ob sie läuft.** Sie protokolliert jeden Lauf, auch den
+unauffälligen, und schreibt am Ende ein Lebenszeichen (Abschnitt unten):
 
     gcloud logging read 'jsonPayload.step="laufzeit-wache"' \
       --project=malzime --bucket=betrieb-eu --location=europe-west1 --view=_AllLogs --limit=5 --format=json
 
-**Beim nächsten Deploy zu beachten.** `laufzeitWache` ist eine NEUE Function.
-Sie braucht die ntfy-Secrets (sind in `index.js` deklariert) und sollte in den
-Filter der Alarm-Policy „malziME Function Errors" aufgenommen werden — sonst
-stirbt sie still.
+### Nachricht „Analysen dauern derzeit … s“ oder „… % der Analysen brauchen mehr als … s“
 
-## Lebenszeichen der Wochen-Erinnerung (seit 2026-08-12)
+Mistral antwortet langsamer als in den Wochen davor. Am Programm ist meist
+nichts kaputt, und die Wartezeit-Ansage passt sich von selbst an.
 
-Die Erinnerung schreibt bei jedem Lauf `config/erinnerung.letzterLauf`. Der Reaper liest
-das jede Minute und meldet mit `severity: ERROR`, wenn es älter als neun Tage ist —
-Marker `erinnerung-lebenszeichen-veraltet`. Damit fällt ein Ausfall der Erinnerung auf,
-obwohl sie selbst bewusst leise bleibt (OPS-2026-08-12-11).
+1. Statusseite von Mistral ansehen (`status.mistral.ai`). Eine Störung dort: abwarten.
+2. Seit wann es so ist, steht je Tag in Firestore: `stats/laufzeit-tage` (`d` Tag, `w` Sekunden).
+3. Kommt „nah an der Zeitgrenze“ und brechen Analysen ab: ein anderes erlaubtes
+   Modell prüfen (Rollback-Hebel 3c). Vorher steht dort, was dafür gelten muss.
+4. Hält es an und ist nur langsam: nichts umstellen. Die Zeitgrenze anzuheben,
+   verlängert nur das Warten.
 
-Seit 07.10.2026 prüft derselbe Lauf zwei datierte Zusagen: das ZDR-Prüfdatum der
-Datenschutzerklärung (Push eine Woche vor Ablauf) und das Prüfdatum der Erklärung zur
-Barrierefreiheit (Push drei Wochen vor Ablauf, weil die Handprüfung einen Termin
-braucht). `letzterErfolg` schreibt er nur, wenn BEIDE Fristen gelesen und bewertet
-wurden — ist eine der zwei Seiten nicht lesbar oder ihr Datum nicht mehr zu finden,
-meldet der Wächter das wie einen ausgebliebenen Lauf. Für die Barrierefreiheit gibt es
-bewusst keine Bremse in der Pipeline (Begründung in `functions/src/zusagen.js`).
+### Nachricht „PARALLELITAET: …“ oder „RATE: …“
 
-Kann der Reaper das Lebenszeichen nicht LESEN, ist das in einem einzelnen Lauf nur
-eine Warnung (`lebenszeichen-nicht-lesbar`). Bleibt es fünf Läufe in Folge dabei,
-meldet er mit `severity: ERROR` den Marker `lebenszeichen-wiederholt-nicht-lesbar`,
-jede Minute erneut: Der Wächter ist dann blind und würde einen Ausfall der Erinnerung
-nicht bemerken — Firestore und die Rechte des Reapers auf `config/erinnerung` prüfen.
+Die Warteschlange bei Google läuft mit anderen Werten, als im Einstellungssatz
+stehen.
+
+1. Ansehen: `./scripts/warteschlange-pruefen.sh` (liest nur).
+2. Nachziehen: `./scripts/warteschlange-pruefen.sh --setzen`.
+3. Den unveränderten Satz in Firestore neu zu speichern, hilft nicht: Ohne
+   Änderung löst Firestore die satzWache nicht aus.
+
+## Lebenszeichen und Wartungsmodus (seit 2026-08-12, erweitert 2026-12-21)
+
+Manche Ausfälle melden sich nicht selbst: ein gelöschter Zeitplan, eine Prüfung,
+die nichts lesen kann, ein vergessener Wartungsmodus. Der Aufräumdienst sieht
+jede Minute nach (`erinnerungs-waechter.js`) und schreibt mit `severity: ERROR`:
+
+| Fehlerzeile (`error`) | Bedeutung | Handgriff |
+|---|---|---|
+| `erinnerung-lebenszeichen-veraltet` | Die Erinnerung (täglich 9 Uhr) konnte seit über neun Tagen nicht BEIDE Fristen prüfen: Sie lief nicht, oder eine der Seiten `datenschutz.html` und `barrierefreiheit.html` war nicht lesbar oder nennt ihr Prüfdatum nicht mehr. | Beide Seiten öffnen; Protokoll des Dienstes `erinnerung` lesen; dann Lauf 1 von Hand |
+| `erinnerung-nie-gelaufen` | Es gibt kein einziges Lebenszeichen. | Zeitplan prüfen, Lauf 1 von Hand |
+| `erinnerung-push-nicht-zugestellt` | Eine Frist ist fällig, der Push ging nicht hinaus. Der nächste Morgen versucht es wieder. | ntfy prüfen; welche Frist, steht im Protokoll des Dienstes `erinnerung` |
+| `tageswache-lebenszeichen-veraltet` | `laufzeitWache` ist seit über zwei Tagen nicht zu Ende gelaufen. | Zeitplan prüfen, Lauf 2 von Hand |
+| `wartungsmodus-laenger-an` | Der Wartungsmodus ist länger als 60 Minuten an (60 nein, 61 ja). | `sh scripts/wartungsmodus.sh aus` |
+| `lebenszeichen-wiederholt-nicht-lesbar` | Der Wächter kann das genannte Dokument seit fünf Läufen nicht lesen oder beschreiben und ist dafür blind. | Firestore und die Rechte des Aufräumdienstes prüfen |
+
+Die ersten fünf kommen je Störung einmal und, solange sie anhält, nach 24
+Stunden wieder (Merker: `stats/waechter`). Die letzte kommt jede Minute.
+
+Zeitpläne ansehen und einen Lauf von Hand auslösen:
+
+    gcloud scheduler jobs list --location=europe-west1 --project=malzime
+    # Lauf 1, die Erinnerung:
+    gcloud scheduler jobs run firebase-schedule-erinnerung-europe-west1 --location=europe-west1 --project=malzime
+    # Lauf 2, die tägliche Wache:
+    gcloud scheduler jobs run firebase-schedule-laufzeitWache-europe-west1 --location=europe-west1 --project=malzime
+
+Die Erinnerung selbst bleibt leise (nur Warnungen), ihr Dienst steht in keiner
+Alarmregel. Sie prüft das ZDR-Prüfdatum der Datenschutzerklärung (Push eine Woche
+vor Ablauf) und das Prüfdatum der Erklärung zur Barrierefreiheit (drei Wochen
+vorher, weil die Handprüfung einen Termin braucht), je Zusage höchstens einmal in
+der Kalenderwoche. `config/erinnerung.letzterLauf` heißt „sie lief“,
+`letzterErfolg` „beide Fristen gelesen und bewertet“ — auf dieses Feld schaut der
+Wächter. Für die Barrierefreiheit gibt es bewusst keine Bremse in der Pipeline
+(Begründung in `functions/src/zusagen.js`).
 
 Prüfen von Hand:
 
-    gcloud logging read 'jsonPayload.error=("erinnerung-lebenszeichen-veraltet" OR "lebenszeichen-wiederholt-nicht-lesbar")' \
-      --project=malzime --bucket=betrieb-eu --location=europe-west1 --view=_AllLogs --freshness=1d
-
-(Der Aufräumer meldet den Zustand jede Minute erneut — ein Tag Rückblick
-reicht, auch wenn der Betriebs-Speicher länger hält.)
+    gcloud logging read 'jsonPayload.step="reap" AND severity=ERROR' \
+      --project=malzime --bucket=betrieb-eu --location=europe-west1 --view=_AllLogs --freshness=2d
 
 Erwartet: keine Zeile.
 
@@ -484,6 +516,18 @@ Darunter liegt ein POST auf `/api/admin/maintenance` mit **Bearer-Auth**
 Firestore-Dokument `config/maintenance` und braucht bis zu 30 Sekunden, bis ihn
 alle Instanzen sehen. Besucher sehen dann einen Wartungs-Dialog statt der
 Analyse.
+
+**Ist die Datenbank gestört, wirkt dieser Hebel nicht:** Der Zustand lässt sich
+dann weder schreiben noch lesen, und nicht lesbar gilt als „aus“. Dann die
+Warteschlange anhalten — das braucht keine Datenbank:
+
+    gcloud tasks queues pause analyze-queue --location=europe-west1 --project=malzime
+    # zurück:
+    gcloud tasks queues resume analyze-queue --location=europe-west1 --project=malzime
+
+Neue Fotos werden dann noch angenommen, aber keine Analyse startet, und es
+entstehen keine KI-Kosten. Den Wartungsmodus nachziehen, sobald die Datenbank
+wieder schreibt.
 
 **Nicht HMAC.** Bis zum 01.09.2026 stand hier der zweistufige HMAC-Weg mit
 Bestätigungsseite und Nonce. Den gibt es für den Wartungsmodus nicht:
@@ -623,14 +667,21 @@ Modell oder ein Satz, der nicht zum Modell passt, legt den Satz still — dann
 läuft keine Analyse, und die satzWache meldet sich. Das Umschalt-Skript
 verhindert beides vor dem Schreiben.
 
+**Vorher, außer bei Large 3:** Ohne Weiteres rechnet nur Large 3; jedes andere
+Modell ist gesperrt, bis die Datenschutz-Zusage dafür bestätigt ist. Prüfen, dass
+Mistral das Modell offiziell führt (keine Vorschau) und dafür Ein- und Ausgaben
+nicht speichert (Liste der Ausnahmen in der Doku, Stand im Dashboard); den Beleg
+mit Datum ablegen. Ohne `--zusage-bestaetigt` weigert sich das Skript, und der
+Server lehnt das Modell ab.
+
 **Schritte (rund 5 Minuten):**
 1. Anzeigen, was sich ändern würde (schreibt nichts):
 
-       node scripts/modell-umschalten.js mistral-large-4
+       node scripts/modell-umschalten.js mistral-large-4 --zusage-bestaetigt
 
-2. Umschalten (schreibt nur das Feld `modell` und liest es zurück):
+2. Umschalten (schreibt die Felder `modell` und `modellFreigabe` und liest sie zurück):
 
-       node scripts/modell-umschalten.js mistral-large-4 --ausfuehren
+       node scripts/modell-umschalten.js mistral-large-4 --zusage-bestaetigt --ausfuehren
 
 3. Rund eine Minute warten (Zwischenspeicher je Instanz 30 s). Eine laufende
    Analyse bleibt bei ihrem Modell, auch bei Nachfrage und Werbe-Aufruf.
@@ -663,8 +714,9 @@ entfernen oder auf denselben Wert setzen.
 
 **Nicht anfassen:** Die Rechtstexte und die Kurzvorstellung nennen Mistral AI als
 Anbieter und die EU, aber kein Modell; sie gelten für jedes erlaubte Modell. Die
-Zusage, dass Mistral nichts speichert, gilt für die ganze Organisation, aber
-nicht für Modelle, die Mistral als Vorschau führt. Ein weiteres Modell braucht
+Zusage, dass Mistral nichts speichert, ist für Large 3 belegt. Modelle, die
+Mistral als Vorschau führt, nimmt es davon aus; für jedes andere Modell braucht
+es einen eigenen Beleg. Ein weiteres Modell braucht
 eine eigene Messung, einen Eintrag in `MODELL_EINSTELLUNGEN` (mit Auslieferung)
 und diese Prüfung.
 
@@ -1047,7 +1099,9 @@ Chromium 157 aus Googles Snapshot-Ablage (Paket `org.chromium.chrome`).
 **Seit 16.09.2026 werden auch diese sichtbaren Meldungen erfasst** (Phase in
 Klammern): Datei fehlt (`datei-fehlt`), Datei zu groß (`datei-zu-gross`, mit
 Größe), fertig ohne Ergebnis (`ergebnis-leer`), Einreihen ohne Auftragsnummer
-(`einreihen-ohne-auftrag`), Auftrag verworfen (`auftrag-verworfen`),
+(`einreihen-ohne-auftrag`), Auftrag verworfen (`auftrag-verworfen`), das
+versteckte Bot-Feld war ausgefüllt (`analyse-blockiert` mit `errorDetail`
+`honigtopf`, seit 21.12.2026: fast immer ein Autofill-Werkzeug),
 Wiederaufnahme ohne Verbindung (`resume-verbindung`) sowie eine Dateiauswahl,
 die ohne Datei zurückkam (`auswahl-leer`; `auswahl-leer-nach-foto`, wenn im Tab
 vorher schon ein Foto gewählt war).
@@ -1057,7 +1111,11 @@ wie lange die Auswahl offen war, gemessen ab dem Tippen auf die Auswahl (0 =
 nicht gemessen). Sofort leer zurück oder erst nach einer Weile — was das am
 Gerät bedeutet, zeigt erst der Versuch dort. Nicht mit „Abbrechen“
 gleichsetzen: In Chromium löst ein echtes Abbrechen ohne vorheriges Foto gar
-keine Meldung aus (Abnahme 14.10.2026; am Samsung-Gerät nicht geprüft).
+keine Meldung aus (Abnahme 14.10.2026; am Samsung-Gerät nicht geprüft). Seit
+21.12.2026 gilt das auch nach einem Foto: Das Antippen leert die vorige Wahl,
+damit dieselbe Datei noch einmal gewählt werden kann; ein Abbrechen danach
+ändert für den Browser nichts mehr. Die Phase `auswahl-leer-nach-foto` sollte
+dadurch seltener werden und steht dann nicht mehr für ein bloßes Abbrechen.
 
 **Seit 09.11.2026 gibt es einen Ausweichweg** (Ursache am Prüfgerät nachgestellt:
 Chrome merkt sich bei der Auswahl die Zeitangabe des Fotos; legt Android die
@@ -1129,7 +1187,9 @@ vorgeschaltete Netz von Cloudflare) hat die Verbindung beendet):
 Fehlermeldung sah, sagt nur die Zeile `analyse-gescheitert` oben.)
 
 **Verbindungsabriss (seit 01.10.2026).** Reißt die Verbindung zu Mistral ab
-(`error` = „terminated“ oder „fetch failed“), rettet das Programm zuerst einen
+(`error` = „terminated“, „fetch failed“ oder „Mistral meldet einen Fehler in der
+Antwort (Code …)“; seit 21.12.2026 stehen dort nur Status und Fehlercode, nie der
+Text der Antwort), rettet das Programm zuerst einen
 schon fast fertigen Text; sonst fragt es EINMAL neu (Warnung
 `abbruch-neuversuch`). Auf dem Bildschirm verschwindet dabei der halbe Text des
 ersten Versuchs, und der neue tippt von vorn. Erst wenn das Kind am Ende eine
@@ -1159,8 +1219,13 @@ Der Filter (`functions/src/minor-safety.js`) ist eine Wortliste
 wenn darin ein Wort der Liste steht: bei allen zu Pornografie, Waffen und
 Extremismus, bei möglicherweise Minderjährigen zusätzlich zu Alkohol, Tabak,
 Wetten, Kredit, Diät, Schönheits-OP und Drogen (Entscheidung vom 04.10.2026:
-Drogen werden bei möglicherweise Minderjährigen wie Alkohol behandelt). Treffer
-im Fließtext meldet er, ohne dort etwas zu streichen. Ein Werbeeintrag ohne
+Drogen werden bei möglicherweise Minderjährigen wie Alkohol behandelt). Beginnt die Altersspanne bei 13 oder darunter
+oder ist das Alter nicht lesbar, fallen auch Dating-Angebote weg. Steht im
+Fazit oder in einer Karte ein Wort zu Pornografie, Waffen oder Extremismus,
+meldet er es und entfernt bei möglicherweise Minderjährigen den ganzen Satz,
+bevor das Ergebnis erscheint; in der Überschrift einer Karte ersetzt er es bei
+jedem Alter. Ein Alarm heißt also: Die KI hat das Wort geschrieben, nicht: ein
+Kind hat es gelesen. Wörter der übrigen Themen zählt er im Text nur. Ein Werbeeintrag ohne
 Listenwort geht durch und hinterlässt keine Spur im Log; was die Liste fängt
 und was nicht, zeigt die Prüfreihe
 `functions/src/__tests__/minor-safety-woerter.test.js`.
@@ -1313,9 +1378,14 @@ Zugriffszahlen.
 **Das ist der ernste Fall.** Beide Wege zur Kostenbremse sind gescheitert, der
 Einlass läuft ungebremst weiter. Ursache ist fast immer ein Firestore-Ausfall.
 
-**Sofort:** Wartungsmodus einschalten (`sh scripts/wartungsmodus.sh ein`, siehe
-Hebel 1), damit keine weiteren Analysen starten. Danach den Datenbankzustand
-prüfen.
+**Sofort die Warteschlange anhalten**, damit keine weiteren Analysen starten:
+
+    gcloud tasks queues pause analyze-queue --location=europe-west1 --project=malzime
+
+Der Wartungsmodus hilft hier zuerst nicht: Er steht selbst in Firestore. Danach
+den Datenbankzustand prüfen. Schreibt Firestore wieder, den Wartungsmodus
+einschalten (Hebel 1), die Warteschlange freigeben (`resume` statt `pause`),
+prüfen und den Wartungsmodus ausschalten.
 
 ### Stundenlimit erreicht (rollendes Fenster, Wert im Einstellungssatz)
 
@@ -1379,13 +1449,14 @@ Der Workflow `.github/workflows/sicherheit-nachts.yml` läuft täglich, geplant 
 03:43 UTC; GitHub startet ihn oft Stunden später (Messung im Kommentar der Datei).
 Ist auf `main` einer seiner Prüf-Jobs rot, kommt ein ntfy-Push mit Stufe „urgent"
 (Titel „malziME: Sicherheit nachts ROT", Link zum Lauf; Einrichtung in
-`docs/ERROR-ALERTING.md`). Die drei Prüf-Jobs; der Name des roten Jobs sagt, was zu
+`docs/ERROR-ALERTING.md`). Die vier Prüf-Jobs; der Name des roten Jobs sagt, was zu
 tun ist:
 
 | Roter Job | Bedeutung | Was tun |
 |---|---|---|
 | `npm-luecken` | Neue High/Critical-Lücke in einem npm-Paket (beide Bäume, auch Werkzeuge) | Wie „Audit-Gate rot" oben. Oft kommt Dependabot binnen eines Tages mit einem PR; sonst selbst anheben |
 | `mitgelieferte-bibliotheken` | Veröffentlichte Herstellermeldung zu einer Bibliothek unter `public/lib` oder zum selbst betriebenen ntfy-Server; ein neuer Ordner unter `public/lib` ohne Beobachtung; oder **VERALTET**: für den ntfy-Server gibt es seit mehr als 30 Tagen eine neuere Fassung (sein Hersteller führt keine Sicherheitsmeldungen, Korrekturen stehen nur in den Versionshinweisen) | Betroffen: Bibliothek neu bauen (libheif, siehe unten) oder neu kopieren. **Unklar**: am Quelltext des Herstellers klären; ist unser Stand nachweislich nicht betroffen, begründeter Eintrag mit Ablaufdatum in `.github/fremd-meldungen-ausnahmen.json`. **VERALTET**: Versionshinweise lesen, den Dienst über seinen eigenen Bauweg auf die neue Fassung heben und im selben Zug die erste Zeile von `.github/fremd-dienste/ntfy/VERSION` nachziehen (`scripts/verify-infrastructure.sh` hält sie gegen den laufenden Dienst); zurückstellen nur mit begründetem Eintrag `FASSUNG-<neue Fassung>` und Ablaufdatum in derselben Ausnahmeliste. **Vorwarnung (seit 07.11.2026):** Liegt die neuere Fassung mehr als 20 Tage, bleibt der Job grün, meldet `BALD FAELLIG … rot in N Tag(en)` und schickt an Tag 21, 24, 27 und 30 eine ruhige Push-Nachricht „malziME: Update bald faellig“ (Stufe 3) — dann gleich heben, nicht bis Tag 31 warten |
+| `erreichbarkeit` | malzi.me antwortet nicht oder nicht mit unserer Seite, das Zertifikat gilt weniger als 14 Tage, oder der Wartungsmodus ist an | Lauf öffnen, die Zeile „FEHLT“ lesen. Startseite: DNS und Hosting prüfen („Vorfall 2026-08-10“). Zertifikat: Firebase-Konsole, Hosting, Domain. Wartungsmodus gewollt? Sonst `sh scripts/wartungsmodus.sh aus` |
 | `abkuendigungen` | GitHub meldet an einem Lauf auf main einen abgekündigten Baustein oder eine Frist | Betroffene Action anheben (mit SHA-Pin, Release-Notes lesen). Ist bewusst nichts zu tun, begründeter Eintrag mit Ablaufdatum in `.github/abkuendigungen-ausnahmen.json` |
 
 „MESSUNG NICHT DURCHFÜHRBAR" (Rückgabewert 2) ist kein Fund, aber auch kein
@@ -1406,7 +1477,7 @@ Schutz still ausfällt, und was sie auffängt:
   `NACHT_GRENZE_MINUTEN` in `scripts/deploy.sh`; die Kriterien stehen in
   `docs/SECURITY-MODEL.md`. Geprüft wird nicht die Farbe: Ein roter Nachtlauf hat
   Alarm gegeben. Fehlt ein solcher Lauf, bricht das Skript ab; dann: `gh workflow run
-  sicherheit-nachts.yml`, abwarten (rund eine Minute), erneut deployen.
+  sicherheit-nachts.yml`, abwarten (rund eine Minute, bei einem Mangel an der Website gut 16), erneut deployen.
 
   **Dieser Auffang hält einen stehenden Zeitplan nicht an.** Dem Riegel genügt auch
   ein von Hand gestarteter Lauf, und die Auslieferkette startet einen fehlenden Lauf
@@ -1513,7 +1584,11 @@ leeres Ergebnis ohne diese Angaben ist ein Messfehler, kein Befund.
 Der Deploy-Riegel (`scripts/verify-infrastructure.sh`) prüft bei jedem Deploy:
 Weiche zeigt auf `betrieb-eu`, Aufbewahrung wie oben (Sollwert
 `LOG_AUFBEWAHRUNG_TAGE` im Skript, gegen die Datenschutzerklärung gehalten von
-`log-aufbewahrung.test.js`), IP-Ausschluss aktiv, Diagnose-Filter unverändert.
+`log-aufbewahrung.test.js`), IP-Ausschluss aktiv, Diagnose-Weiche mit
+unverändertem Filter und Ziel, `client-diagnostics` in europe-west1 mit 30 Tagen,
+alle Zeitpläne eingeschaltet. Kommt eine geplante Function neu dazu, gibt es ihren
+Zeitplan erst nach der Auslieferung: für dieses eine Mal
+`INFRA_NEUE_ZEITPLAENE="nameDerFunction"` voranstellen, danach ohne nachmessen.
 
 ### Aufbewahrung des Betriebs-Speichers umstellen
 

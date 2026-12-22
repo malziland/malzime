@@ -22,6 +22,10 @@ nach spätestens ~30 s. Das ist das zentrale Betriebssicherheits-Element (siehe
 > `feature-flags.js`, catch-Zweig; Test: `feature-flags.test.js`). Bis 10.09.2026 stand
 > hier "fail-safe `true`" — das galt nur fuer das fehlende Feld.
 >
+> **Entfernungs-Kriterium fuer `useGemesseneDauer`:** Der Schalter faellt samt dem Rechenweg
+> ohne Messung weg, sobald die gemessene Dauer drei Monate mit Workshops ohne Zurueckschalten
+> gelaufen ist. `durchschnittsdauerSekunden` bleibt als Startwert, solange Messwerte fehlen.
+>
 > **Veraltete Messwerte zaehlen nicht (seit 07.10.2026).** Ist der juengste Messwert
 > aelter als eine Woche, zeigt die Wartezeit-Ansage keine Sekundenzahl, und die
 > Einlassgrenze nimmt `warteschlangeTiefe` aus dem Einstellungssatz — beide nach derselben
@@ -83,7 +87,7 @@ im Dokument wirkt nicht mehr.
 Mistral cacht einen multimodalen `content`-Array nur als Ganzes. Da das Bild pro
 Anfrage wechselt, fällt ohne den Rollenwechsel der komplette Präfix aus dem Cache.
 
-**Erfolgskontrolle:** `cachedTokens` in der `mistral-single-large-details`-Zeile jedes Versuchs, der eine Antwort der KI erhalten hat (`status` „ok“ oder „parse-failed“; seit 26.09.2026 nur im Betriebsprotokoll, 1 Tag). Nachfrage- und Fehlerzeilen derselben Art tragen den Wert nicht.
+**Erfolgskontrolle:** `cachedTokens` in der `mistral-single-large-details`-Zeile jedes Versuchs, der eine Antwort der KI erhalten hat (`status` „ok“ oder „parse-failed“; seit 26.09.2026 nur im Betriebsprotokoll `betrieb-eu`; Aufbewahrung: `docs/RUNBOOK.md`, Speichertabelle). Nachfrage- und Fehlerzeilen derselben Art tragen den Wert nicht.
 
 ### `useLiveText` — FEST EINGEBAUT (10.09.2026)
 
@@ -157,7 +161,8 @@ war davon nie abhängig (`?lang=en`, Gerätesprache). Die frühere Erprobungs-T�
 oder liegt ein Profil vor, kommt erst eine Rückfrage — in der aktuellen
 Sprache, damit „Abbrechen" wirklich nichts hinterlässt. Bestätigt jemand,
 startet dieselbe Datei eine neue Analyse (`state.lastFile` liegt noch im
-Browser); der alte Auftrag läuft ins Leere und wird vom Aufräumer eingesammelt.
+Browser); der alte Auftrag wird beim Server abgemeldet (`js/auftrag-abmelden.js`).
 Es gibt bewusst **keinen** Weg, einem laufenden Auftrag nachträglich eine
 andere Sprache zu geben — das spart einen Endpunkt samt Ticket-Prüfung,
-Transaktion und Missbrauchsdeckel und kostet dafür eine verworfene Analyse.
+Transaktion und Missbrauchsdeckel. Eine verworfene Analyse kostet es nur, wenn
+der alte Auftrag schon lief; einen noch wartenden rechnet die KI nie.

@@ -21,6 +21,15 @@
 
 const ZIEL = "/build-info.json";
 const GLEICHZEITIG = 6;
+/* Haengt eine Datei, ist das ein Messproblem und kein Grund, ewig „Prüfe …“ zu
+   zeigen (P1-K03). Je Datei, einschliesslich des Lesens. Bewusst hier statt
+   aus netz-hilfen.js: Die Datenschutzseite laedt nur dieses eine Skript. */
+const FRIST_MS = 60000;
+function hole(adresse) {
+  const schalter = new AbortController();
+  setTimeout(() => schalter.abort(), FRIST_MS);
+  return fetch(adresse, { cache: "no-store", signal: schalter.signal });
+}
 
 /* Zweisprachig ohne Sprachdatei: Diese Seiten laden bewusst keine
    Uebersetzungs-Maschine (geprueft in e2e/sprachumschalter-unterseiten.test.js).
@@ -135,7 +144,7 @@ export function initEchtheitspruefung() {
     schreibe(T.holen);
     let info;
     try {
-      const antwort = await fetch(ZIEL, { cache: "no-store" });
+      const antwort = await hole(ZIEL);
       if (!antwort.ok) throw new Error("HTTP " + antwort.status);
       info = await antwort.json();
     } catch (err) {
@@ -169,7 +178,7 @@ export function initEchtheitspruefung() {
 
     async function eine([pfad, soll]) {
       try {
-        const a = await fetch("/" + pfad, { cache: "no-store" });
+        const a = await hole("/" + pfad);
         if (!a.ok) throw new Error("HTTP " + a.status);
         const ist = await summeVon(await a.arrayBuffer());
         if (ist === soll) {

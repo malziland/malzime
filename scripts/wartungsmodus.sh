@@ -33,7 +33,8 @@ esac
 echo "── Wartungsmodus $AKTION ($BASIS) ──"
 
 # Seit 09.09.2026 liegt das Secret EU-gebunden unter ADMIN_SECRET_EU.
-SECRET="$(gcloud secrets versions access latest --secret=ADMIN_SECRET_EU --project=malzime 2>/dev/null)"
+# `|| true`: sonst beendet `set -e` das Skript hier stumm, ohne die Meldung unten.
+SECRET="$(gcloud secrets versions access latest --secret=ADMIN_SECRET_EU --project=malzime 2>/dev/null || true)"
 if [ -z "$SECRET" ]; then
   echo "ABBRUCH: ADMIN_SECRET_EU nicht lesbar. Angemeldet? (gcloud auth login) Rechte fuer Secret Manager?" >&2
   exit 2
@@ -46,24 +47,39 @@ fi
 # `reset` stimmt der HMAC-Weg weiterhin; falsch beschrieben war ausgerechnet
 # der Hebel, der am schnellsten greifen muss. Das Handbuch ist im selben
 # Schritt berichtigt.
+# P5-K13: Den Text verpackt python3 — ein Anfuehrungszeichen darin zerstoerte
+# vorher die Anfrage.
+RUMPF="$(python3 -c 'import json, sys; print(json.dumps({"enabled": sys.argv[1] == "true", "message": sys.argv[2]}))' "$ENABLED" "$TEXT")"
+
+# P5-K13: Ein Netzaussetzer beendete das Skript wegen `set -e` stumm. Jetzt drei
+# Versuche (zweimal dasselbe zu schalten schadet nicht), und gemessen wird immer.
 echo "— Schalten (Bearer-Auth)"
-ANTWORT="$(curl -s --max-time 20 -X POST "$BASIS/api/admin/maintenance" \
-  -H "Authorization: Bearer $SECRET" \
-  -H "Content-Type: application/json" \
-  -d "{\"enabled\":$ENABLED,\"message\":\"$TEXT\"}")"
-printf '  %s\n' "$(printf '%s' "$ANTWORT" | head -c 200)"
+for i in 1 2 3; do
+  ANTWORT="$(curl -s --max-time 20 -X POST "$BASIS/api/admin/maintenance" \
+    -H "Authorization: Bearer $SECRET" \
+    -H "Content-Type: application/json" \
+    -d "$RUMPF" || true)"
+  if [ -n "$ANTWORT" ]; then break; fi
+  echo "  keine Antwort (Versuch $i von 3)"
+  sleep 5
+done
+printf '  %s\n' "${ANTWORT:0:200}"
 
 echo "— Nachmessen (Zwischenspeicher, bis zu 35 s)"
 for i in 1 2 3 4 5 6 7; do
   sleep 5
-  IST="$(curl -s --max-time 10 "$BASIS/api/stats" | grep -oE '"enabled":(true|false)' | head -1 | cut -d: -f2)"
+  IST="$(curl -s --max-time 10 "$BASIS/api/stats" | grep -oE '"enabled":(true|false)' | head -1 | cut -d: -f2 || true)"
   if [ "$IST" = "$ENABLED" ]; then
     echo "  BESTAETIGT: maintenance.enabled = $IST"
     exit 0
   fi
-  echo "  noch $IST, warte…"
+  echo "  noch ${IST:-nicht lesbar}, warte…"
 done
 
 echo "ABBRUCH: Der Zustand hat sich nach 35 s nicht geaendert (ist: ${IST:-unbekannt})." >&2
 echo "         NICHT weitermachen — erst pruefen, was los ist." >&2
+if [ "$ENABLED" = "true" ]; then
+  echo "         Der Wartungsmodus steht in der Datenbank. Ist sie gestoert, haelt nur das" >&2
+  echo "         Anhalten der Warteschlange die Analysen auf: docs/RUNBOOK.md, Hebel 1." >&2
+fi
 exit 1

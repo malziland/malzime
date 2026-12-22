@@ -1,0 +1,37 @@
+"use strict";
+
+/**
+ * wachen-hilfen.js — was mehrere Wachen brauchen (P5-K09, P5-K12).
+ *
+ * Vorher hatte nur die Guthaben-Wache eine Zeitgrenze um ihre Datenbank-
+ * Zugriffe: Hing eine der Wachen davor, kam sie im selben Lauf des
+ * Aufraeumdienstes nicht mehr dran.
+ */
+
+/* BLEIBT IM CODE — Schutzgrenze, keine Betriebseinstellung: So lange wartet
+   eine Wache hoechstens auf einen Datenbank-Zugriff. */
+const WARTEN_MS = 5000;
+
+/** Wartet hoechstens `ms` auf das Versprechen, sonst Fehler mit code "zeitgrenze".
+ *  Der haengende Zugriff selbst wird dabei nicht abgebrochen. */
+function mitZeitgrenze(versprechen, ms = WARTEN_MS) {
+  let uhr;
+  const grenze = new Promise((_, ablehnen) => {
+    uhr = setTimeout(() => ablehnen(Object.assign(new Error("Zeitgrenze"), { code: "zeitgrenze" })), ms);
+  });
+  return Promise.race([versprechen, grenze]).finally(() => clearTimeout(uhr));
+}
+
+const WIENER_ZEIT = new Intl.DateTimeFormat("de-AT", {
+  timeZone: "Europe/Vienna",
+  day: "2-digit",
+  month: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+
+/** "21.10. 10:25" — Zeitpunkt in Wiener Zeit, fuer die Nachrichten. */
+const wienerZeit = (ms) => WIENER_ZEIT.format(new Date(ms)).replace(",", "");
+
+module.exports = { mitZeitgrenze, wienerZeit };

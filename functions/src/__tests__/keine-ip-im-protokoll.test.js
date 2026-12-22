@@ -48,6 +48,7 @@ jest.mock("../betriebsprofil", () => {
 jest.mock("../counter", () => ({
   getMaintenanceStatus: jest.fn(),
   checkAndIncrement: jest.fn(),
+  limitGemeldet: jest.fn(async () => {}),
   releaseHourlySlot: jest.fn(),
   zaehleRealitaetsCheck: jest.fn(),
 }));

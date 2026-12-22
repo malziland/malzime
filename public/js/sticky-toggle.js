@@ -1,7 +1,7 @@
 /* Sticky-Umschalter (Seriöse Analyse ↔ Beast Mode).
  *
- * Sobald ein Ergebnis vorliegt, bleibt der Umschalter beim Scrollen oben
- * stehen (Positionswechsel per CSS, siehe styles.css: html[data-has-result]).
+ * Der Umschalter bleibt beim Scrollen immer oben stehen, auch ohne Ergebnis
+ * (per CSS, siehe styles.css, Abschnitt „Sticky-Umschalter“).
  * Hier liegt nur das, was CSS nicht kann: den geklebten Zustand erkennen und
  * beim Moduswechsel die Leseposition halten.
  *

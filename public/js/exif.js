@@ -2,6 +2,7 @@ import { leseUeberHelfer } from "./foto-helfer.js";
 import { logTelemetry } from "./telemetry-logger.js";
 import exifr from "../lib/exifr/lite.esm.mjs";
 import { heicZuCanvas } from "./heic.js";
+import { mitFrist } from "./netz-hilfen.js";
 
 /* Erkennt die Formatklasse eines Bildes an den ersten Bytes ("Magic Bytes").
    Dient der Diagnose, WAS hochgeladen wurde, wenn der Browser ein Bild nicht
@@ -46,7 +47,7 @@ export const READ_RETRY_DELAY_MS = 400;
    der Lesefehler frueh, eindeutig und mit Diagnose-Daten auf (read_failed),
    und alle weiteren Schritte arbeiten auf der In-Memory-Kopie, die nicht mehr
    kaputtgehen kann. */
-async function readFileBytes(file, auswahlZeit) {
+async function readFileBytes(file, auswahlZeit, stand = {}) {
   try {
     return await file.arrayBuffer();
   } catch (_) {
@@ -70,7 +71,8 @@ async function readFileBytes(file, auswahlZeit) {
          (../foto-helfer-sw.js). Am Pruefgeraet: Chromium 156 6/6, 157 3/3. */
       const ausweich = await leseUeberHelfer(file);
       if (ausweich.bytes) {
-        logTelemetry("foto-ausweichweg-ok", { durationMs: msSeit(auswahlZeit) || 0 });
+        /* Nach der Frist (leseFoto) hat das Kind schon „nicht lesbar“ gelesen. */
+        if (!stand.aufgegeben) logTelemetry("foto-ausweichweg-ok", { durationMs: msSeit(auswahlZeit) || 0 });
         return ausweich.bytes;
       }
       /* KOPF-LESETEST (16.09.2026): Im Workshop scheiterte der zweite Leseweg in
@@ -79,20 +81,25 @@ async function readFileBytes(file, auswahlZeit) {
          Die ersten 16 Bytes zu lesen trennt beides. Gemeldet wird nur das
          Stichwort, die Bytes werden verworfen. */
       const kopf = await kopfLesetest(file);
-      const wrapped = new Error("read_failed");
-      wrapped.errorDetail = (err && err.name) || "ReadError";
-      /* Browser-deklarierter MIME-Typ statt Magic Bytes — mehr haben wir bei
-         einer unlesbaren Datei nicht. */
-      wrapped.fileFormat = "decl:" + (file.type || "ohne-mime");
-      wrapped.fileSizeKb = Math.round((file.size || 0) / 1024);
+      const wrapped = lesefehler(file, auswahlZeit, (err && err.name) || "ReadError");
       wrapped.zweiterLeseweg = zweiter.ergebnis;
       wrapped.ausweichweg = ausweich.ergebnis;
       wrapped.kopfLesetest = kopf;
-      wrapped.dateizeit = dateizeitArt(file, auswahlZeit);
-      wrapped.msSeitAuswahl = msSeit(auswahlZeit);
       throw wrapped;
     }
   }
+}
+
+function lesefehler(file, auswahlZeit, detail) {
+  const err = new Error("read_failed");
+  err.errorDetail = detail;
+  /* Browser-deklarierter MIME-Typ statt Magic Bytes — mehr haben wir bei
+     einer unlesbaren Datei nicht. */
+  err.fileFormat = "decl:" + (file.type || "ohne-mime");
+  err.fileSizeKb = Math.round((file.size || 0) / 1024);
+  err.dateizeit = dateizeitArt(file, auswahlZeit);
+  err.msSeitAuswahl = msSeit(auswahlZeit);
+  return err;
 }
 
 /* Zeit zwischen Dateiauswahl und Leseversuch — eine der Vermutungen zum
@@ -303,9 +310,17 @@ function verkleinernUndKodieren(quelle) {
    readFileBytes). Eigene Ausfuhr, damit app.js gleich bei der Auswahl lesen
    kann — VOR jedem anderen Zugriff auf die Datei (Groesse, Zeit, Vorschau):
    Am Pruefgeraet scheiterte der Ausweichweg 3 von 3, wenn die Seite Groesse
-   und Zeit schon vorher abgefragt hatte. */
+   und Zeit schon vorher abgefragt hatte.
+   P1-K03: Ein Foto, das nur in der Cloud liegt, liefert manches Geraet nie, und
+   das ohne Fehler. Nach der Frist gilt es als nicht lesbar. Zwei Minuten, weil
+   das Laden im Schul-WLAN dauern darf (25 MB bei 2 Mbit/s: gut 100 s). */
+const LESE_FRIST_MS = 120000;
 export function leseFoto(file, auswahlZeit) {
-  return readFileBytes(file, auswahlZeit);
+  const stand = { aufgegeben: false };
+  return mitFrist(readFileBytes(file, auswahlZeit, stand), LESE_FRIST_MS, () => {
+    stand.aufgegeben = true;
+    return lesefehler(file, auswahlZeit, "Zeitgrenze");
+  });
 }
 
 export async function prepareImage(file, optionen = {}) {

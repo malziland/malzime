@@ -27,9 +27,9 @@
  * damit niemand hier eine Analyse zu starten versucht und sich wundert. Wer
  * Schnittstellen braucht, nimmt den Emulator.
  */
-import { createServer } from "node:http";
 import { readFileSync, existsSync, statSync } from "node:fs";
-import { join, extname, resolve } from "node:path";
+import { join, extname, resolve, sep } from "node:path";
+import { lokalLauschen } from "./lokal-lauschen.mjs";
 
 const WURZEL = resolve(process.cwd(), "public");
 const PORT = Number(process.argv[2]) || 8099;
@@ -86,8 +86,18 @@ const STATS_VORSCHAU = {
   vorschau: true,
 };
 
-createServer((req, res) => {
-  const pfad = decodeURIComponent(req.url.split("?")[0]);
+function nichtGefunden(res, text) {
+  res.writeHead(404, { "content-type": "text/plain; charset=utf-8" });
+  res.end(`404 — ${text}`);
+}
+
+function antworte(req, res) {
+  let pfad;
+  try {
+    pfad = decodeURIComponent(req.url.split("?")[0]);
+  } catch {
+    return nichtGefunden(res, "Adresse nicht lesbar");
+  }
 
   if (pfad === "/api/stats") {
     res.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
@@ -104,21 +114,23 @@ createServer((req, res) => {
   let datei = join(WURZEL, pfad);
   if (pfad === "/") datei = join(WURZEL, "index.html");
 
+  /* Nie etwas ausserhalb von public/ (K-K01, 21.12.2026): "..%2f" kam vorher
+     bis zu den Dateien des Projekts, auch zu functions/.env.local. */
+  if (pfad.includes("\0") || !datei.startsWith(WURZEL + sep)) {
+    return nichtGefunden(res, "ausserhalb von public/");
+  }
+
   if (!existsSync(datei) || statSync(datei).isDirectory()) {
     /* 2. Sonst die Rewrite-Regeln, in der Reihenfolge von firebase.json. */
     const ziel = zielFuer(pfad);
     if (!ziel) {
-      res.writeHead(404, { "content-type": "text/plain; charset=utf-8" });
-      res.end(`404 — weder Datei noch Rewrite fuer ${pfad}`);
-      return;
+      return nichtGefunden(res, `weder Datei noch Rewrite fuer ${pfad}`);
     }
     datei = join(WURZEL, ziel);
   }
 
   if (!existsSync(datei)) {
-    res.writeHead(404, { "content-type": "text/plain; charset=utf-8" });
-    res.end(`404 — Ziel fehlt: ${datei}`);
-    return;
+    return nichtGefunden(res, `Ziel fehlt: ${datei}`);
   }
 
   res.writeHead(200, {
@@ -126,8 +138,10 @@ createServer((req, res) => {
     "cache-control": "no-store",
   });
   res.end(readFileSync(datei));
-}).listen(PORT, () => {
-  console.log(`Vorschau auf http://localhost:${PORT}/  (Wurzel: ${WURZEL})`);
-  console.log(`${REGELN.length} Regeln aus firebase.json uebernommen:`);
-  for (const r of REGELN) console.log(`  ${r.source}  →  ${r.destination}`);
-});
+}
+
+/* Nur auf diesem Rechner, nicht im ganzen WLAN (K-K01, 21.12.2026). */
+await lokalLauschen(antworte, PORT);
+console.log(`Vorschau auf http://localhost:${PORT}/  (Wurzel: ${WURZEL})`);
+console.log(`${REGELN.length} Regeln aus firebase.json uebernommen:`);
+for (const r of REGELN) console.log(`  ${r.source}  →  ${r.destination}`);

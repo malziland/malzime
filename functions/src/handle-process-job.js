@@ -12,7 +12,8 @@
  * Ablauf:
  *  1. Job aus Firestore lesen, claimen (idempotent: queued → processing).
  *  2. Bild aus Storage laden.
- *  3. Mistral-Pipeline (Beschreibung → Klassifikation → Privacy → Profile).
+ *  3. Analyse (job-pipelines.js): ein KI-Aufruf mit Foto, ein kleiner fuer die
+ *     Beast-Werbung, Kinderschutz.
  *  4. Ergebnis ins Job-Dokument schreiben (completeJob).
  *  5. Bild aus Storage löschen (immer — Erfolg ODER Fehler).
  *
@@ -184,6 +185,9 @@ async function handleProcessJob(req, res) {
   /* Idempotenter Claim — verhindert Doppelverarbeitung bei Task-Wiederholung. */
   const claimed = await claimJob(jobId);
   if (!claimed) {
+    /* Schon beendet: Hier raeumt niemand mehr auf. Ein Nachzuegler des Einlasses
+       kann das Foto erst nach dem Beenden gespeichert haben (P2-K01). */
+    if (job.status !== "queued" && job.status !== "processing") await deleteImage(job.imagePath);
     console.log(JSON.stringify({ step: "process-job", jobId, status: "already-claimed", jobStatus: job.status }));
     res.status(200).json({ ok: false, reason: "already_claimed" });
     return;

@@ -279,14 +279,9 @@ async function reapJobs({ melder = null, werbeMelder = null, guthabenMelder = nu
     }
   }
 
-  /* AUDIT-BEFUND OPS-2026-08-12-11: Waechter ueber die Wochen-Erinnerung.
-     Die Erinnerung laeuft montags und schweigt in jedem Fehlerfall — bis zum
-     ersten faelligen Push (2027-02) waere ihr Ausfall 180 Tage lang nicht von
-     korrektem Verhalten zu unterscheiden. Sie hinterlaesst deshalb bei jedem
-     Lauf ein Lebenszeichen; hier wird es gelesen. Der Reaper eignet sich dafuer,
-     weil er jede Minute laeuft und in der Alarmrichtlinie steht — anders als die
-     Erinnerung selbst, die bewusst leise bleibt.
-     Schwelle 9 Tage: ein ausgefallener Montag allein loest noch nichts aus. */
+  /* AUDIT-BEFUND OPS-2026-08-12-11, P5-K03, P5-K06: Waechter ueber die
+     Erinnerung, die taegliche Wache und einen vergessenen Wartungsmodus. Hier,
+     weil dieser Lauf jede Minute kommt und in der Alarmrichtlinie steht. */
   await pruefeErinnerungsLebenszeichen(LAEUFE_BIS_ALARM);
 
   /* Beide Wachen hier, weil dieser Lauf jede Minute kommt. Werfen nie. */

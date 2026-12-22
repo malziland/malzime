@@ -26,11 +26,16 @@ jest.mock("../cloud-tasks", () => ({
   warteschlangeNachziehen: jest.fn(async () => ({ ok: true, geaendert: false, parallel: 7, rate: 0.5 })),
 }));
 
+jest.mock("../db", () => ({ datenbank: () => require("./hilfen/speicher-datenbank").datenbank }));
 jest.mock("../handle-reap", () => ({ reapJobs: jest.fn(async () => {}) }));
 
 const { SATZ } = require("../test-satz");
 const betriebsprofil = require("../betriebsprofil");
 const { sendeNtfy } = require("../notify");
+const speicher = require("./hilfen/speicher-datenbank");
+const { pruefeLaufzeit } = require("../laufzeit-wache");
+const { pruefeKapazitaet } = require("../kapazitaets-wache");
+const { warteschlangeNachziehen } = require("../cloud-tasks");
 const index = require("../index");
 
 const HINWEIS = "geloescht wird weiter nach den festen Fristen (2 Stunden, 15 Minuten nach der Abholung)";
@@ -111,4 +116,90 @@ test("der Aufraeumdienst bekommt je Wache einen Versandweg mit Titel", async () 
     ["Text werbeMelder", "malziME: Beast-Werbung faellt aus"],
     ["Text guthabenMelder", "malziME: Mistral-Guthaben pruefen"],
   ]);
+  /* Sie versuchen es selbst wieder: Fehlerzeile erst nach mehreren (P5-K04). */
+  expect(sendeNtfy.mock.calls.every(([a]) => a.beiFehlschlag === "wiederholt")).toBe(true);
+});
+
+const fehlerZeilen = () => console.error.mock.calls.map(([z]) => JSON.parse(z));
+const GUELTIG = { werte: { ...SATZ }, quelle: "firestore", profil: "test", grund: null };
+const UNLESBAR = { werte: null, quelle: "fehlt", profil: null, grund: "nicht lesbar (UNAVAILABLE)" };
+
+/* P5-K08: Ob die Wachen ihre Meldung wirklich verschicken, prueft vorher
+   niemand — vier Ausbauten in index.js blieben gruen. */
+describe("die Meldungen gehen wirklich hinaus (P5-K08)", () => {
+  beforeEach(() => {
+    speicher.leeren();
+    betriebsprofil.geltendeWerte.mockReset().mockResolvedValue(GUELTIG);
+  });
+
+  test("Kapazitaet auffaellig: ein Push mit der Meldung", async () => {
+    pruefeKapazitaet.mockResolvedValueOnce({ auffaellig: true, meldung: "PARALLELITAET: laeuft auseinander" });
+    await index.laufzeitWache();
+    expect(texte()).toEqual(["PARALLELITAET: laeuft auseinander"]);
+  });
+
+  test("der Melder der Laufzeit-Wache landet beim Versand und gibt dessen Ergebnis zurueck", async () => {
+    sendeNtfy.mockResolvedValueOnce(false);
+    let ergebnis;
+    pruefeLaufzeit.mockImplementationOnce(async ({ melder }) => {
+      ergebnis = await melder("Analysen dauern derzeit laenger");
+      return {};
+    });
+    await index.laufzeitWache();
+    expect(texte()).toEqual(["Analysen dauern derzeit laenger"]);
+    expect(ergebnis).toBe(false);
+  });
+
+  test("Warteschlange laesst sich nicht nachziehen: Nachricht und Fehlerzeile sagen es", async () => {
+    warteschlangeNachziehen.mockResolvedValueOnce({ ok: false, grund: "PERMISSION_DENIED" });
+    await index.satzWache();
+    expect(texte()[0]).toContain("NICHT nachgezogen");
+    expect(fehlerZeilen().length).toBeGreaterThan(0);
+  });
+});
+
+describe("Lebenszeichen der taeglichen Wache (P5-K03)", () => {
+  beforeEach(() => {
+    speicher.leeren();
+    betriebsprofil.geltendeWerte.mockReset().mockResolvedValue(GUELTIG);
+  });
+
+  test("am Ende jedes Laufs, auch wenn eine Pruefung wirft — die anderen laufen weiter", async () => {
+    pruefeLaufzeit.mockRejectedValueOnce(new Error("kaputt"));
+    pruefeKapazitaet.mockResolvedValueOnce({ auffaellig: true, meldung: "RATE: x" });
+    await index.laufzeitWache();
+    expect(texte()).toEqual(["RATE: x"]);
+    expect(speicher.lies("stats/tages-wache").letzterLauf).toEqual(expect.any(Number));
+    expect(fehlerZeilen()).toMatchObject([{ step: "laufzeit-wache", status: "fehler" }]);
+  });
+});
+
+describe("nicht lesbar ist nicht ungueltig (P5-K10)", () => {
+  beforeEach(() => {
+    speicher.leeren();
+    betriebsprofil.geltendeWerte.mockReset();
+  });
+
+  test("ein einzelner Lesefehler: noch einmal gelesen, normale Nachricht", async () => {
+    betriebsprofil.geltendeWerte.mockResolvedValueOnce(UNLESBAR).mockResolvedValue(GUELTIG);
+    await index.satzWache();
+    expect(texte()[0]).toContain("uebernommen");
+  });
+
+  test("dreimal nicht lesbar: eigener Text ohne UNGUELTIG und ohne KEINE Analyse, dazu die Fehlerzeile", async () => {
+    betriebsprofil.geltendeWerte.mockResolvedValue(UNLESBAR);
+    await index.satzWache();
+    expect(betriebsprofil.geltendeWerte).toHaveBeenCalledTimes(3);
+    expect(texte()).toHaveLength(1);
+    expect(texte()[0]).toContain("nicht lesen");
+    expect(texte()[0]).not.toMatch(/UNGUELTIG|KEINE Analyse/);
+    expect(fehlerZeilen()).toMatchObject([{ step: "satz-wache", status: "nicht-lesbar" }]);
+  });
+
+  test("taegliche Pruefung: Fehlerzeile statt 'es laeuft KEINE Analyse'", async () => {
+    betriebsprofil.geltendeWerte.mockResolvedValue(UNLESBAR);
+    await index.laufzeitWache();
+    expect(texte()).toEqual([]);
+    expect(fehlerZeilen()).toMatchObject([{ step: "betriebsprofil-wache", status: "nicht-lesbar" }]);
+  });
 });

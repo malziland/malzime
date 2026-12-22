@@ -12,15 +12,15 @@ public/              Firebase Hosting SPA (Vanilla JS, kein Build-Schritt)
     auftrag-abfrage.js  Statusabfrage eines eingereihten Auftrags im 2-Sekunden-Takt (pollJob), zugleich Lebenszeichen an den Server
     auftrag-abmelden.js  Buch darueber, welchen Auftrag der Tab gerade abholt, und Abmelden, wenn er ihn fallen laesst (hoechstens einmal je Auftrag, nur mit Abhol-Ticket)
     einreichen.js    Foto einreichen: ein an der Verbindung abgerissenes Hochladen bis zu zweimal still neu versuchen (nie eine Antwort des Servers), dieselbe Zufallszahl `einreichung` je Foto, damit der Server es nie doppelt annimmt (reiheEin, einreichenMitWiederholung)
-    netz-hilfen.js   Netz- und Warte-Hilfen des Ablaufs: Aufruf mit Zeitgrenze bis zum Ende des Antwort-Rumpfs (fetchWithTimeout), Warten auf den naechsten Takt
-    foto-auswahl.js  Was mit einem gewaehlten Foto zuerst geschieht: lesen VOR jedem anderen Zugriff auf die Datei, Vorschau aus den gelesenen Bytes, danach die Lesefehler-Diagnose (lesenUndVorschau)
+    netz-hilfen.js   Netz- und Warte-Hilfen des Ablaufs: Aufruf mit Zeitgrenze bis zum Ende des Antwort-Rumpfs (fetchWithTimeout), Zeitgrenze um jedes andere Warten (mitFrist), Warten auf den naechsten Takt; „wieder online“ und Sichtbarwerden wecken es
+    foto-auswahl.js  Was mit einem gewaehlten Foto zuerst geschieht: lesen VOR jedem anderen Zugriff auf die Datei, Vorschau aus den gelesenen Bytes, danach die Lesefehler-Diagnose (lesenUndVorschau); gibt die gemerkten Bytes nur fuer genau diese Datei heraus (gelesenesFoto)
     foto-vorschau.js  Zwei Handgriffe an der Foto-Vorschau: Ersatzbild, wenn der Browser das Original nicht anzeigen kann; Hinweis „Foto geloescht“
     foto-helfer.js   Ausweichweg fuer Fotos, die Chrome auf Android nicht lesen laesst: meldet die Hilfsdatei ../foto-helfer-sw.js an und gleich wieder ab (kein dauerhafter Speicher) und holt das Foto ueber sie, nur wenn sie die Seite steuert — das Foto verlaesst das Geraet nie
     foto-fehler.js   Meldung an die Fehlererfassung, wenn ein Foto nicht gelesen, geoeffnet oder hochgeladen wird — samt den Diagnosefeldern der Datei (meldeFotoFehler); misst, wie lange eine leer zurueckgekommene Fotoauswahl offen war (merkeAuswahlGeoeffnet, auswahlOffenMs)
     api-basis.js     Die eine Stelle fuer die Server-Adressen: im Betrieb direkt Cloud Run in europe-west1, lokal relativ
     auftrag-speicher.js  Auftragsgedaechtnis des Tabs (sessionStorage): Auftragsnummer, Abhol-Ticket, Frist fuer ein zugestelltes Ergebnis
     rc-ticket.js     Einmal-Ticket des Realitaets-Checks (sessionStorage)
-    wake-lock.js     Bildschirm waehrend der Analyse wach halten (bestmoeglich)
+    wake-lock.js     Bildschirm waehrend der Analyse wach halten (bestmoeglich), auch nach einem Wechsel in eine andere App
     dom.js           DOM-Helpers (elements, escapeHtml)
     exif.js          Client-seitige EXIF-Extraktion (exifr) und Vorbereitung des Fotos (prepareImage)
     heic.js          HEIC-Fotos im Browser oeffnen, wenn der Browser es nicht selbst kann (Dekoder nur bei Bedarf geladen)
@@ -76,9 +76,9 @@ functions/src/       Firebase Cloud Functions 2nd Gen (Node 24, europe-west1) �
   betriebsprofil.js  Die einstellbaren Werte (Liste: docs/BETRIEBSPROFILE.md), ihre Grenzen
                      und das Lesen aus Firestore; ist der Satz nur gerade nicht lesbar, gilt
                      der zuletzt gueltig gelesene weiter. Vier Obergrenzen SIND Datenschutzzusagen.
-                     Feld `modell` waehlt das Mistral-Modell (nur ERLAUBTE_MODELLE, Nano nur mit Feld `modellFreigabe`; Umschalten:
+                     Feld `modell` waehlt das Mistral-Modell (nur ERLAUBTE_MODELLE, jedes ausser Large 3 nur mit Feld `modellFreigabe`; Umschalten:
                      scripts/modell-umschalten.js)
-  modell-einstellungen.js  Die erlaubten Mistral-Modelle und was am Aufruf je Modell anders ist; Mistral 5 Nano nur mit bestaetigter Datenschutz-Zusage (modellHindernis); weitergereicht von config.js
+  modell-einstellungen.js  Die erlaubten Mistral-Modelle und was am Aufruf je Modell anders ist; jedes ausser Large 3 nur mit bestaetigter Datenschutz-Zusage (modellHindernis); weitergereicht von config.js
   betriebsprofil-kopplung.js  Welche Werte eines Satzes zusammenpassen muessen, auch zum gewaehlten Modell (reine Rechnung, von betriebsprofil.js aufgerufen)
   produktiv-satz.js  Die Werte fuer den echten Betrieb — Quelle fuer config/betriebsprofil und fuer die Spalte „heute“ der Doku
   test-satz.js       Der Einstellungssatz fuer die Tests, an einer Stelle
@@ -87,12 +87,14 @@ functions/src/       Firebase Cloud Functions 2nd Gen (Node 24, europe-west1) �
                      (netzUeberZeitstempel): Faellt der Zaehler bei Andrang aus
                      — er schreibt in EIN Dokument —, zaehlt das Netz statt zu
                      schreiben und haelt die Kostenbremse aufrecht.
-  notify.js          ntfy Push-Benachrichtigungen bei Limit-Erreichung
+  notify.js          ntfy Push-Benachrichtigungen: Stundenlimit mit Knoepfen, Nachrichten der Wachen und der Erinnerung; eine Fehlerzeile, wenn ein Push endgueltig nicht zugestellt wird
+  limit-meldung.js   Wann die Nachricht „Stundenlimit erreicht“ faellig ist: bei vollem Limit genau eine je Zeitfenster und Limit, auch wenn der Zaehler den genauen Treffer uebersprungen hat (von counter.js gerufen)
   animal.js          Motiv-Entscheidung am Feld subject der KI-Antwort (classifySubject), Tierart aus dem Beschreibungstext (detectAnimalType) + Easter-Egg-Profile (Hund/Katze/Vogel/...)
   middleware.js      Rate Limiting (IP-basiert, Grenze+Fenster aus dem Einstellungssatz), IP-Extraktion
   upload.js          Multipart + JSON Body Parsing
   privacy.js         Privacy-Risiko-Erkennung (buildPrivacyRisks): lesbare Adresse und Telefonnummer aus dem Feld visible_text der KI-Antwort, Kennzeichen aus dem ganzen Text
   minor-safety.js    Kinderschutz-Filter fuer Werbe-Eintraege: Stufe 1 fuer alle, Stufe 2 bis zur Untergrenze SCHUTZ_BIS; zieht danach aus dem Vorrat die gezeigten Eintraege (Anzahl und Vorrat: WERBE_ANZAHL, WERBE_ANFORDERUNG)
+  profil-texte.js    Die eine Liste der frei geschriebenen Texte eines Profils (Fazit, Kartentext, Ueberschrift) fuer Kinderschutz-Filter und Live-Anzeige; feste Ueberschrift je Karte
   minor-safety-saetze.js  Ganze Saetze mit einem Wort der harten Liste entfernen (moeglicherweise Minderjaehrige) und die Live-Anzeige davon frei halten; die Wortpruefung kommt aus minor-safety.js
   minor-safety-woerter.js  Die Wortlisten dazu (reine Daten, deutsch und englisch); jedes Listenwort braucht ein Beispiel in der Pruefreihe
   alters-lesbarkeit.js  Lesbarkeit der Altersangabe im KI-Text: erster Satz einer Karte, Altersversuch, nicht lesbares Alter
@@ -100,7 +102,9 @@ functions/src/       Firebase Cloud Functions 2nd Gen (Node 24, europe-west1) �
   alters-lesbarkeit-woerter.js  Die Woerter, Kategorien und Abkuerzungen dazu (reine Daten)
   mistral.js         Mistral AI: runSingleLargeCall (Large macht Beschreibung + beide Profile in EINEM Call; je Analyse geht eine der Formvorlagen mit) + generateBeastAds (zweiter Aufruf ohne Bild)
   mistral-http.js    Netzschicht zu Mistral: Zugangsschluessel, Zeitgrenzen, Antwort als Strom, Ueberlastmeldung erkennen
+  mistral-fehler.js  Fehlerantworten von Mistral in einen Fehler uebersetzen, auch wenn sie mit HTTP 200 oder mitten im Strom kommen; in die Meldung kommen nur Status und Fehlercode, nie Antworttext
   mistral-antwort.js  Antwort der KI auseinandernehmen (reine Funktionen): Live-Text, fehlende Karten, Maskierung (escapeXml)
+  mistral-nachfrage.js  Fehlende Teile einer Antwort: erkennen und aus der Nachfrage nachtragen, was die erste Antwort nicht hat (Karten, Profiltext, Listen, Grundangaben); dazu, ob die KI abgelehnt hat (istAbsage)
   kurzauftrag.js     Auftrag und festes Antwortschema fuer Modelle mit `kurzauftrag: true` (heute nur Mistral 5 Nano, vorbereitet, nicht in Betrieb): aus dem normalen Auftrag abgeleitet, jede Regel dort gilt damit auch hier
   sicherheit.js      Wie sicher sich die KI bei einer Karte ist: Wort (Nano) oder Zahl (Large), fuer die Anzeige immer Zahl
   auftrag-wechsel.js  Was am Analyse-Auftrag je Analyse wechselt: die Marken-Sperre hinter dem Bild und die Formvorlage am Ende (beide gewuerfelt, fuer Tests und Messungen vorgebbar)
@@ -114,8 +118,8 @@ functions/src/       Firebase Cloud Functions 2nd Gen (Node 24, europe-west1) �
   feature-flags.js   Laufzeit-Feature-Flags aus Firestore (useBeastAdsCall, useGemesseneDauer), 30s-Cache, fail-safe
   lokale-schalter.js  Schalter nur fuer lokale Laeufe (MISTRAL_MOCK, QUEUE_LOCAL, NTFY_STUMM): wirken nie in der Produktion; steht dort einer auf 1, startet index.js nicht
   --- Queue-Architektur (v2.0) — der einzige Pfad seit v2.10 ---
-  einreichung.js     Die Zufallszahl `einreichung` eines Uploads: Auftragsnummer daraus ableiten, einen schon angelegten Auftrag desselben Fotos zurueckgeben, den Verlierer zweier gleichzeitiger Versuche zuruecknehmen (von handle-enqueue.js gerufen)
-  handle-enqueue.js  Queue-Annahme: Validierung -> Wiederholung desselben Fotos? (Auftragsnummer aus der Zufallszahl `einreichung`, dann denselben Auftrag zurueck) -> Stundenlimit zaehlen -> Job anlegen -> Bild in Storage -> Platz bestaetigen -> in Cloud Tasks einreihen
+  einreichung.js     Die Zufallszahl `einreichung` eines Uploads: Auftragsnummer daraus ableiten, einen schon angelegten Auftrag desselben Fotos zurueckgeben, ihn zu Ende fuehren, wenn der erste Versuch vor dem Einreihen stecken blieb, den Verlierer zweier gleichzeitiger Versuche zuruecknehmen; dazu die zweite Haelfte des Einlasses (Bild in Storage -> Platz bestaetigen -> in Cloud Tasks einreihen -> antworten, oder alles zuruecknehmen; von handle-enqueue.js gerufen)
+  handle-enqueue.js  Queue-Annahme: Validierung -> Wiederholung desselben Fotos? (Auftragsnummer aus der Zufallszahl `einreichung`, dann denselben Auftrag zurueck) -> Stundenlimit zaehlen -> Job anlegen -> zweite Haelfte in einreichung.js (speichern, Platz bestaetigen, einreihen)
   handle-process-job.js  Queue-Worker (nur Cloud Tasks): claimt Job, fuehrt Mistral-Pipeline aus, schreibt Ergebnis
   job-pipelines.js   Der Analyseweg eines Auftrags (runPipeline): KI-Aufruf, Motiv und sichtbarer Text aus den Feldern der Antwort, Tier-Easter-Egg, Beast-Werbung, Kinderschutz
   job-helfer.js      Kleine Entscheidungen im Analyseablauf (Werbe-Schalter, Fehlerarten, Ersatzbeschreibung)
@@ -136,8 +140,9 @@ functions/src/       Firebase Cloud Functions 2nd Gen (Node 24, europe-west1) �
   guthaben-wache.js  Push, wenn Mistral wegen der Abrechnung ablehnt (402, oder 403 mit Code ab 2300; etwa Guthaben leer): der Arbeiter vermerkt Zeitpunkt und Code in stats/guthaben-wache, der Aufraeumdienst sendet; erneut erst bei einer Ablehnung mindestens 60 Minuten nach der letzten Nachricht
   werbe-wache.js     Push, wenn die Beast-Werbung laenger als 30 Minuten am Stueck ausfaellt (mindestens 10 gescheiterte Versuche — Aussetzer, leer oder Fehler —, kein Erfolg dazwischen, auch ueber Pausen); eine Nachricht je Ausfall, Marke erst nach bestaetigtem Versand (Zustand stats/werbe-wache); liest das Ergebnis des Werbe-Aufrufs aus den Kennzahlen der Auftraege; vom Aufraeumdienst je Lauf gerufen, vor dem Loeschen der zugestellten Auftraege
   statistik.js       Dauerhafte, anonyme Zaehler (Sammlung statistik, ohne Ablaufdatum, nur Summen): je 10-Minuten-Fenster (UTC) Ausgaenge, Abweisungen je Grund, Dauer-Klassen; je Tag (Wiener Datum) Browser-Fehler nach Phase und Geraetefamilie, Textmenge der KI. Der Aufraeumdienst zaehlt jeden Auftrag vor dem Loeschen (zaehleVorDemLoeschen, nie doppelt); Abweisungen und Browser-Fehler ueber einen Sammler
-  handle-erinnerung.js  Wochenlauf (montags): ntfy-Push, bevor die halbjaehrliche ZDR-Nachpruefung (eine Woche vorher) oder die halbjaehrliche Pruefung der Barrierefreiheit (drei Wochen vorher) faellig wird — mit Handlungsanleitung
-  erinnerungs-waechter.js  Waechter ueber die Wochen-Erinnerung: liest ihr Lebenszeichen, meldet veraltet, nie gelaufen oder wiederholt nicht lesbar (vom Aufraeumdienst je Lauf gerufen)
+  handle-erinnerung.js  Taeglicher Lauf (9 Uhr Wien), hoechstens ein Push je Zusage und Kalenderwoche: ntfy-Push, bevor die halbjaehrliche ZDR-Nachpruefung (eine Woche vorher) oder die halbjaehrliche Pruefung der Barrierefreiheit (drei Wochen vorher) faellig wird — mit Handlungsanleitung
+  erinnerungs-waechter.js  Waechter ueber Laeufe und Zustaende, deren Ausfall sonst niemand meldet: Lebenszeichen der Erinnerung und der taeglichen Wache, nicht zugestellter Push der Erinnerung, Wartungsmodus laenger als 60 Minuten an; je Stoerung hoechstens eine Fehlerzeile am Tag (vom Aufraeumdienst je Lauf gerufen)
+  wachen-hilfen.js   Was mehrere Wachen brauchen: Zeitgrenze um Datenbank-Zugriffe, Wiener Uhrzeit fuer die Nachrichten
   zusagen.js         Gemeinsame Fristlogik fuer datierte oeffentliche Zusagen: ZDR-Pruefdatum und Pruefdatum der Barrierefreiheit (Erinnerung und CI-Waechter rechnen mit derselben Definition)
   locales/           Backend-Locale-Dateien
     manifest.json    Verfuegbare Sprachen + Default
@@ -215,7 +220,8 @@ Einzelbefehle:
 - Selbst gehostet heisst selbst gewartet: Dependabot und npm audit sehen `public/lib` nicht. Das
   uebernimmt der Nachtlauf `sicherheit-nachts.yml` (`scripts/pruefe-fremd-meldungen.mjs`); eine
   neue Bibliothek unter `public/lib` braucht dort einen Eintrag, sonst wird der Lauf rot. Derselbe
-  Lauf beobachtet den selbst betriebenen ntfy-Server (Fassung gespiegelt in
+  Lauf fragt die Website von aussen ab (`scripts/pruefe-erreichbarkeit.mjs`: Startseite, Zertifikat,
+  Wartungsmodus) und beobachtet den selbst betriebenen ntfy-Server (Fassung gespiegelt in
   `.github/fremd-dienste/ntfy/VERSION`; nach jedem Update des Dienstes nachziehen)
 - Bot-Schutz: Rate Limiting (IP) + Honeypot + Timing-Check
 - CSP: nur 'self' + OpenStreetMap Tiles + Cloud Functions Endpoint + Nominatim + die nie erreichbare Foto-Adresse des Ausweichwegs (`https://foto-lokal.invalid`)
@@ -232,7 +238,7 @@ Einzelbefehle:
 ## Mistral-Architektur (seit v1.6.0)
 
 Die komplette KI-Pipeline laeuft ueber Mistral AI, in genau einem Weg:
-`runSingleLargeCall` in `mistral.js` schickt das Bild EINMAL an Mistral Large 3 (`mistral-large-2512`; seit 19.11.2026 wieder; im Betrieb umschaltbar auf Large 4 und, sobald Mistral es offiziell freigibt, auf Mistral 5 Nano über das Feld `modell` im Einstellungssatz, nur zwischen `ERLAUBTE_MODELLE` in `modell-einstellungen.js`, Wechsel: docs/RUNBOOK.md „Mistral-Modell wechseln“)
+`runSingleLargeCall` in `mistral.js` schickt das Bild EINMAL an Mistral Large 3 (`mistral-large-2512`; seit 19.11.2026 wieder; im Betrieb umschaltbar auf Large 4 und, sobald Mistral es offiziell freigibt, auf Mistral 5 Nano, beide erst nach bestätigter Datenschutz-Zusage, über das Feld `modell` im Einstellungssatz, nur zwischen `ERLAUBTE_MODELLE` in `modell-einstellungen.js`, Wechsel: docs/RUNBOOK.md „Mistral-Modell wechseln“)
 und erhaelt Beschreibung + beide Profile (Normal + Beast) in einer Antwort. Laeuft im
 Queue-Worker `handle-process-job.js`; SUBJECT-Klassifikation + Privacy-Risks werden
 aus den `subject`/`visible_text`-Feldern der Antwort abgeleitet. Der Auftrag endet
@@ -258,7 +264,7 @@ Wenn Mistral nicht antwortet, gibt es keinen anderen KI-Provider als Fallback. D
 - Run `cd functions && npm run lint && npm run format:check` before committing backend changes
 - Run `npm run lint:frontend && npm run format:frontend:check` before committing frontend changes
 - The cache-buster `?v=YYYYMMDDNN` is bumped by `scripts/deploy.sh` on every deploy (every deploy includes the website) — never by hand
-- Whoever changes a file under `.github/workflows/`, `.github/dependabot.yml` or one of the tool configs pinned there (`vitest.config.js`, `playwright.config.js`, `eslint.config.mjs`, `functions/eslint.config.js`, `.prettierignore`, `functions/jest.setup.js`) updates its checksum in `scripts/pruefe-deploy-riegel.py` in the same commit (`python3 scripts/pruefe-deploy-riegel.py --vertrag-summen` prints the new values); Dependabot's bumps of pinned actions are exempt. Whoever changes an npm script behind a required CI step, or the Jest settings in `functions/package.json`, updates the pinned wording there (`NPM_SKRIPTE`) in the same commit
+- Whoever changes a file under `.github/workflows/`, `.github/dependabot.yml` or one of the tool configs pinned there (`vitest.config.js`, `playwright.config.js`, `eslint.config.mjs`, `functions/eslint.config.js`, `.prettierignore`, `.prettierrc`, `functions/.prettierrc`, `functions/jest.setup.js`) updates its checksum in `scripts/pruefe-deploy-riegel.py` in the same commit (`python3 scripts/pruefe-deploy-riegel.py --vertrag-summen` prints the new values); Dependabot's bumps of pinned actions are exempt. Whoever changes an npm script behind a required CI step, or the Jest settings in `functions/package.json`, updates the pinned wording there (`NPM_SKRIPTE`) in the same commit
 - Whoever adds or deletes a test file under `functions/src/__tests__`, `public/__tests__` or `e2e` updates `scripts/testdateien-bestand.txt` in the same commit (`python3 scripts/pruefe-kopplung.py --bestand` prints the list)
 - Whoever changes a step in one of the six required CI jobs, in the job `datumspruefungen` (the checks that depend on the date — audit gate, deadline of the ZDR promise, time-bomb probe; not a required check, the required check `pruefungen` collects its result, and only this job may run them), or in the helper job `test-e2e-teil` (the browser tests, split across several machines with `--shard`; the required check `test-e2e` only collects their results), also updates `SCHRITTFOLGE_CI` in `scripts/pruefe-deploy-riegel.py` (`python3 scripts/pruefe-deploy-riegel.py --vertrag-schritte` prints it)
 - Checks that walk the whole directory (the clock guard and the vendored checks under `scripts/pruefungen/`) ask git themselves and read only what git knows (no ignored private folders); before the push they run exactly as in the pipeline

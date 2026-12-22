@@ -464,7 +464,10 @@ describe("Beispielbild: Ort ohne Abfrage (PRIV-2026-10-03-38)", () => {
             optionen.signal?.addEventListener("abort", () => ablehnen(new DOMException("Aborted", "AbortError")));
           });
         }
-        return Promise.resolve({ blob: async () => new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])]) });
+        return Promise.resolve({
+          ok: true,
+          blob: async () => new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], { type: "image/jpeg" }),
+        });
       });
     });
 

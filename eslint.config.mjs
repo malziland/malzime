@@ -54,13 +54,20 @@ export default [
       }],
       "no-console": "off",
       /* SPERRKLINKE JE FUNKTION (TEST-2026-10-03-44). Die Zahlen sind der Stand
-         vom 07.10.2026: die verzweigteste und die laengste Funktion im Browser
+         vom 21.12.2026: die verzweigteste und die laengste Funktion im Browser
          (beide analyzeImageQueued in api.js). Keine Zielwerte — sie verhindern
          nur, dass es mehr wird. Wer eine der beiden kleiner macht, zieht die
          Zahl nach. Gilt nur fuer das Programm, nicht fuer die Tests. */
-      complexity: ["error", 56],
-      "max-lines-per-function": ["error", { max: 359, skipBlankLines: false, skipComments: false }],
+      complexity: ["error", 53],
+      "max-lines-per-function": ["error", { max: 316, skipBlankLines: false, skipComments: false }],
     },
+  },
+  {
+    /* Hilfsdatei des Foto-Ausweichwegs (P6-K04, 21.12.2026): Der Browser laedt
+       sie als einfaches Skript, nicht als Modul. Ihre Browser-Namen nennt sie
+       selbst im Kopf (`global`-Zeile). */
+    files: ["public/foto-helfer-sw.js"],
+    languageOptions: { ecmaVersion: 2022, sourceType: "script" },
   },
   {
     files: ["public/__tests__/**/*.js"],
@@ -113,11 +120,9 @@ export default [
         sessionStorage: "readonly",
         localStorage: "readonly",
         MutationObserver: "readonly",
-        /* Für den Test des Modus-Speichers: `localStorage` als Gegenprobe
-           (die Wahl darf dort NICHT landen), `Storage` zum Nachstellen eines
-           defekten Speichers wie im privaten Safari-Modus. */
-        localStorage: "readonly",
-        MutationObserver: "readonly",
+        /* Für den Test des Modus-Speichers: `localStorage` (oben) als
+           Gegenprobe (die Wahl darf dort NICHT landen), `Storage` zum
+           Nachstellen eines defekten Speichers wie im privaten Safari-Modus. */
         Storage: "readonly",
       },
     },

@@ -27,6 +27,7 @@ const { pruefeLaufzeit } = require("./laufzeit-wache");
 const { pruefeKapazitaet } = require("./kapazitaets-wache");
 const { geltendeWerte, _cacheLeeren, ZUSAGE_LOESCHFRISTEN } = require("./betriebsprofil");
 const { sendeNtfy } = require("./notify");
+const { schreibeTageswacheLebenszeichen } = require("./erinnerungs-waechter");
 const { ALLOWED_ORIGINS } = require("./domains");
 
 /* Seit 09.09.2026 tragen alle Secrets das Suffix _EU: Sie sind im Secret
@@ -170,8 +171,23 @@ exports.jobStatus = onRequest(
   ohneZwischenspeicher(handleJobStatus)
 );
 
+/* Die Wachen des Aufraeumdienstes versuchen einen gescheiterten Push selbst
+   wieder; notify.js meldet ihn deshalb erst nach mehreren Versuchen (P5-K04). */
 const pushMitTitel = (titel) => (text) =>
-  sendeNtfy({ ntfyUrl: ntfyUrl.value(), ntfyTopic: ntfyTopic.value(), text, titel });
+  sendeNtfy({ ntfyUrl: ntfyUrl.value(), ntfyTopic: ntfyTopic.value(), text, titel, beiFehlschlag: "wiederholt" });
+const push = (text) => sendeNtfy({ ntfyUrl: ntfyUrl.value(), ntfyTopic: ntfyTopic.value(), text });
+
+/* Liest den Einstellungssatz fuer die zwei Wachen unten, bei einem Lesefehler
+   bis zu dreimal (P5-K10): Ein traeger Datenbankzugriff ist kein ungueltiger
+   Satz. `nichtLesbar` heisst, dass ueber den Satz nichts bekannt ist. */
+async function satzGeduldigLesen() {
+  for (let versuch = 1; ; versuch += 1) {
+    const satz = await geltendeWerte();
+    const nichtLesbar = !satz.werte && String(satz.grund).startsWith("nicht lesbar");
+    if (!nichtLesbar || versuch === 3) return { ...satz, nichtLesbar };
+    _cacheLeeren();
+  }
+}
 
 /* reapJobs — geplanter Lauf (jede Minute): markiert wartende Jobs, deren
    Client nicht mehr pollt, als `abandoned`, gibt ihren Warteschlangen-Platz
@@ -195,14 +211,16 @@ exports.reapJobs = onSchedule(
     })
 );
 
-/* erinnerung — geplanter Lauf (montags 9 Uhr Wien): schickt einen ntfy-Push,
-   wenn die halbjaehrliche ZDR-Nachpruefung binnen einer Woche faellig wird.
+/* erinnerung — geplanter Lauf (taeglich 9 Uhr Wien): schickt einen ntfy-Push,
+   wenn die halbjaehrliche ZDR-Nachpruefung binnen einer Woche faellig wird,
+   hoechstens einen je Woche. Taeglich, damit ein Aussetzer am naechsten Morgen
+   heilt (P5-K01).
    Freundliche Vorwarnung VOR der harten CI-Bremse (scripts/pruefe-zusagen-frist.mjs).
    Siehe handle-erinnerung.js. */
 exports.erinnerung = onSchedule(
   {
     region: "europe-west1",
-    schedule: "every monday 09:00",
+    schedule: "every day 09:00",
     timeZone: "Europe/Vienna",
     memory: "256MiB",
     timeoutSeconds: 60,
@@ -213,11 +231,11 @@ exports.erinnerung = onSchedule(
 
 /* FEATURE-2026-08-29-03: Laufzeit-Wache.
 
-   BEWUSST EIGENER ZEITPLAN, nicht an `erinnerung` angehaengt: Die laeuft nur
-   montags. Eine Verlangsamung, die am Dienstag beginnt, waere sechs Tage lang
-   unsichtbar — genau der Fehler, den diese Wache verhindern soll. Der Einbruch
-   vom 26.08. wurde zwei Tage lang nicht bemerkt und traf dann eine laufende
-   Presse-Aussendung.
+   BEWUSST EIGENER ZEITPLAN, nicht an `erinnerung` angehaengt: Die lief bei der
+   Einfuehrung nur montags. Eine Verlangsamung, die am Dienstag beginnt, waere
+   sechs Tage lang unsichtbar — genau der Fehler, den diese Wache verhindern
+   soll. Der Einbruch vom 26.08. wurde zwei Tage lang nicht bemerkt und traf
+   dann eine laufende Presse-Aussendung.
 
    07:20, damit ein Befund vor dem Schulvormittag auf dem Telefon liegt. Nicht
    zur vollen oder halben Stunde — dort draengen sich alle Zeitplaene. */
@@ -231,13 +249,18 @@ exports.laufzeitWache = onSchedule(
     secrets: [ntfyUrl, ntfyTopic],
   },
   async () => {
-    const ergebnis = await pruefeLaufzeit({
-      melder: (text) => sendeNtfy({ ntfyUrl: ntfyUrl.value(), ntfyTopic: ntfyTopic.value(), text }),
-    });
-    /* Auch der unauffaellige Lauf wird protokolliert — sonst laesst sich nicht
-       unterscheiden, ob die Wache "in Ordnung" meldet oder gar nicht lief
-       (KERN 4: ein stiller Ausfall darf nie wie ein Bestehen aussehen). */
-    console.log(JSON.stringify({ step: "laufzeit-wache", ...ergebnis }));
+    /* Der erste Zugriff einer frischen Instanz ist der traegste: Gelingt er
+       hier, haben alle drei Pruefungen den Satz. */
+    await satzGeduldigLesen().catch(() => {});
+    try {
+      const ergebnis = await pruefeLaufzeit({ melder: push });
+      /* Auch der unauffaellige Lauf wird protokolliert — sonst laesst sich nicht
+         unterscheiden, ob die Wache "in Ordnung" meldet oder gar nicht lief
+         (KERN 4: ein stiller Ausfall darf nie wie ein Bestehen aussehen). */
+      console.log(JSON.stringify({ step: "laufzeit-wache", ...ergebnis }));
+    } catch (fehler) {
+      console.error(JSON.stringify({ step: "laufzeit-wache", status: "fehler", grund: String(fehler.message) }));
+    }
 
     /* Zweite Pruefung im selben taeglichen Lauf: Stimmen Code und echte
        Warteschlange noch ueberein?
@@ -255,13 +278,17 @@ exports.laufzeitWache = onSchedule(
        versucht — liegt der Fehler nachts vor, erfaehrt es niemand bis zum
        ersten Nutzer am Morgen. Diese Pruefung um 7:20 findet ihn vorher. */
     try {
-      const { werte, quelle, profil, grund } = await geltendeWerte();
-      if (!werte) {
+      const { werte, quelle, profil, grund, nichtLesbar } = await satzGeduldigLesen();
+      if (nichtLesbar) {
+        /* Fehlerzeile genuegt (sie kommt per E-Mail und Push): "KEINE Analyse"
+           waere eine Behauptung — die anderen Instanzen haben den Satz noch. */
+        console.error(JSON.stringify({ step: "betriebsprofil-wache", status: "nicht-lesbar", grund }));
+      } else if (!werte) {
         const text =
           `KEIN gueltiger Einstellungssatz — es laeuft derzeit KEINE Analyse. ` +
           `Grund: ${grund || "unbekannt"}. Firestore-Dokument config/betriebsprofil pruefen.` +
           hinweisOhneSatz();
-        await sendeNtfy({ ntfyUrl: ntfyUrl.value(), ntfyTopic: ntfyTopic.value(), text });
+        await push(text);
         console.error(JSON.stringify({ step: "betriebsprofil-wache", status: "kein-satz", grund }));
       } else {
         console.log(JSON.stringify({ step: "betriebsprofil-wache", status: "ok", quelle, profil }));
@@ -273,12 +300,15 @@ exports.laufzeitWache = onSchedule(
     try {
       const kapazitaet = await pruefeKapazitaet();
       if (kapazitaet.auffaellig && kapazitaet.meldung) {
-        await sendeNtfy({ ntfyUrl: ntfyUrl.value(), ntfyTopic: ntfyTopic.value(), text: kapazitaet.meldung });
+        await push(kapazitaet.meldung);
       }
       console.log(JSON.stringify({ step: "kapazitaets-wache", ...kapazitaet }));
     } catch (fehler) {
       console.error(JSON.stringify({ step: "kapazitaets-wache", status: "fehler", grund: String(fehler.message) }));
     }
+
+    /* P5-K03: Bleibt dieser Lauf aus, meldet es der Aufraeumdienst. */
+    await schreibeTageswacheLebenszeichen();
   }
 );
 
@@ -323,7 +353,17 @@ exports.satzWache = onDocumentWritten(
     /* Der Zwischenspeicher haelt den alten Stand bis zu 30 Sekunden — hier
        interessiert der NEUE, also frisch lesen. */
     _cacheLeeren();
-    const { werte, quelle, profil, grund, modell } = await geltendeWerte();
+    const { werte, quelle, profil, grund, modell, nichtLesbar } = await satzGeduldigLesen();
+
+    if (nichtLesbar) {
+      await push(
+        `Der Einstellungssatz wurde geaendert, liess sich aber in drei Versuchen nicht lesen (${grund}). ` +
+          `Ob er gueltig ist, ist offen; die Warteschlange wurde NICHT nachgezogen. ` +
+          `Pruefen und nachziehen: ./scripts/warteschlange-pruefen.sh --setzen`
+      );
+      console.error(JSON.stringify({ step: "satz-wache", status: "nicht-lesbar", grund }));
+      return;
+    }
 
     if (!werte) {
       const text =
@@ -331,7 +371,7 @@ exports.satzWache = onDocumentWritten(
         `es laeuft ab sofort KEINE Analyse. Grund: ${grund || "unbekannt"}. ` +
         `Rueckweg: das Feld "aktiv" auf einen gueltigen Satz stellen; steht "modell" falsch, mit scripts/modell-umschalten.js korrigieren.` +
         hinweisOhneSatz();
-      await sendeNtfy({ ntfyUrl: ntfyUrl.value(), ntfyTopic: ntfyTopic.value(), text });
+      await push(text);
       console.error(JSON.stringify({ step: "satz-wache", status: "ungueltig", grund }));
       return;
     }
@@ -370,7 +410,7 @@ exports.satzWache = onDocumentWritten(
       `${werte.singleLargeMaxTokens} Token, ${werte.parallelitaet} parallel, ` +
       `${werte.stundenlimit} pro Stunde.` +
       queueSatz;
-    await sendeNtfy({ ntfyUrl: ntfyUrl.value(), ntfyTopic: ntfyTopic.value(), text });
+    await push(text);
     console.log(JSON.stringify({ step: "satz-wache", status: "uebernommen", quelle, profil, queue }));
   }
 );

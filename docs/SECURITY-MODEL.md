@@ -308,8 +308,11 @@ Nachricht liegt dann in der App, das Handy meldet sich aber nicht von selbst. Ge
 wurde angenommen. Einzelheiten: `docs/ERROR-ALERTING.md`, „Wenn der Push nicht weckt".
 
 **Was dagegen gesetzt ist.** Kein Alarm geht verloren: `verify-infrastructure.sh` verlangt
-bei jedem Deploy je Alarmregel einen eingeschalteten E-Mail-Kanal. Ohne zweiten Weg bleiben
-die Nachricht „Stundenlimit erreicht" und die Meldungen des Nachtlaufs. Die Nachricht
+bei jedem Deploy je Alarmregel einen eingeschalteten E-Mail-Kanal. Ohne zweiten Weg für
+den Weckruf bleiben die Nachrichten, die der Server selbst schickt (Liste:
+`docs/ERROR-ALERTING.md`, „Wenn der Push nicht weckt"), und die Meldungen des Nachtlaufs.
+Nimmt der ntfy-Server eine Nachricht des Servers gar nicht an, schreibt dieser seit
+21.12.2026 eine Fehlerzeile, die per E-Mail ankommt. Die Nachricht
 „Stundenlimit erreicht" wird seit 07.10.2026 abgewartet (höchstens zwei Sekunden, nur bei
 der einen Anfrage, die das Limit erreicht), statt neben der Antwort her zu laufen — sie
 bleibt also nicht mehr schon auf unserer Seite liegen; der Weckruf auf dem Handy kann
@@ -419,8 +422,9 @@ aus — Zähler und Netz zugleich —, kommt eine Meldung auf beiden Kanälen
 (`alert: notbremse-fehlgeschlagen`, Text „Weder Zaehler noch Notbremse
 verfuegbar — KEINE Kostenbremse aktiv"). Im Netz-Fall geht die
 Push-Nachricht mit dem Boost-Knopf je Instanz höchstens einmal je fünf
-Minuten hinaus; bei bis zu zehn Einlass-Instanzen sind das bis zu zehn
-Nachrichten je fünf Minuten.
+Minuten hinaus, und seit dem 21.12.2026 gar nicht mehr, sobald sie für dieses
+Zeitfenster schon verschickt ist (Abschnitt „Nachricht ‚Stundenlimit erreicht‘ am
+Zustand“).
 
 Messwerte nach der Reparatur vom 30.08.2026 (Emulator, 170 gleichzeitige
 Anfragen, Stand vor dem Netz-Umbau vom 01.09.; mit dem neuen Netz nicht
@@ -643,9 +647,10 @@ meldet der Aufräumdienst nach (spätestens nach 2 Stunden; scheitert nur der
 Vermerk, kommt die Nachricht dann ein zweites Mal — lieber zwei als keine). Scheitert das Hochladen, bevor es einen Auftrag
 gibt (Speicher oder Datenbank weg, unerwarteter Serverfehler), ruft
 `handle-enqueue.js` dieselbe Meldung; Eingabefehler (4xx) melden sich nicht.
-Auf sie hört die Nachricht „Analyse gescheitert“. Ausnahme seit 13.11.2026: Schreibt
-die KI kein Profil (`blocked.profileBlocked`), ist das eine Warnung `analyse-abgelehnt`,
-gemeldet erst ab drei in einer Stunde — eine einzelne Absage ist keine Störung und
+Auf sie hört die Nachricht „Analyse gescheitert“. Ausnahme seit 13.11.2026: Lehnt
+die KI ab (`blocked.profileBlocked`), ist das eine Warnung `analyse-abgelehnt`,
+gemeldet erst ab drei in einer Stunde (eine leere oder unlesbare Antwort gilt seit
+21.12.2026 als Fehler, Abschnitt „Leere oder unlesbare KI-Antwort“) — eine einzelne Absage ist keine Störung und
 verlangt kein Handeln (`docs/ERROR-ALERTING.md`, „Absagen der KI“). Alle Zeilen, die den Grund im
 Einzelnen beschreiben — KI-Aufruf, Neuversuch, Nachfrage, Foto laden,
 Absturzverdacht, verworfenes Ergebnis, wiederholtes Speichern —, sind
@@ -855,7 +860,8 @@ Kontrollbaus ist deshalb nur ein Driftmelder für die Bauumgebung.
 beiden Bäumen einschließlich der Werkzeuge (der PR-Riegel prüfte bis 30.09.2026 den
 Wurzelbaum nicht, Befund OSS-2026-09-30-06), die Herstellermeldungen zu jeder
 Bibliothek und jeder einzelnen Datei unter `public/lib` und die Abkündigungshinweise
-von GitHub an den jüngsten Läufen jedes Workflows. Die Prüfungen mit fremden Quellen
+von GitHub an den jüngsten Läufen jedes Workflows, dazu ob die Website von außen
+erreichbar ist. Die Prüfungen mit fremden Quellen
 laufen bewusst nicht im Pull Request: Eine neue fremde Meldung dürfte nicht jeden
 unbeteiligten PR blockieren (2026-07-01). Der netzfreie Teil — ist jede Bibliothek
 überhaupt beobachtet? — läuft dagegen in jedem Pull Request und vor dem Push.
@@ -1188,11 +1194,9 @@ konkretes Merkmal nennt, zeigt der Vortest (Kennzahl „Begründung konkret“).
 Seit 04.10.2026 nennen die Verbotssätze beider KI-Aufrufe dieselben Themen wie
 der Filter für möglicherweise Minderjährige, auch Drogen und Tabak (ein Test
 hält beides zusammen, `functions/src/__tests__/prompt-verbot-themen.test.js`);
-an echten Fotos gemessen ist diese Ergänzung nicht. Ein eigenes Verbot von
-Werbung zu Pornografie, Waffen und Extremismus steht nur im zweiten
-Werbe-Aufruf, nicht im Analyse-Aufruf: Für die Werbe-Einträge der sachlichen
-Ansicht ist bei diesen Themen der Filter die einzige Linie. Beides gehört in
-dieselbe Messung.
+an echten Fotos gemessen ist diese Ergänzung nicht. Das Verbot von Werbung zu
+Pornografie, Waffen und Extremismus steht in beiden KI-Aufrufen; darunter liegt
+für alle der Filter, unabhängig vom Alter.
 
 ## Kinderschutz-Zeile: oberes Ende der Altersschätzung (25.09.2026)
 
@@ -1275,7 +1279,9 @@ ist gemessen und verworfen: Es träfe Alltagstext („Islam ist“, „Code in�
 **Themen.** Stufe 1, für alle: Pornografie und Sexarbeit, Waffen,
 Extremismus. Stufe 2, bei möglicherweise Minderjährigen (Schutzgrenze siehe
 Abschnitt vom 17.09.2026): Wetten und Glücksspiel, Kredit und Raten, Alkohol,
-Tabak, Schönheits-OP, Diät und Drogen. Entscheidung vom 04.10.2026: Drogen
+Tabak, Schönheits-OP, Diät und Drogen. Beginnt die Spanne bei 13 oder
+darunter oder ist das Alter nicht lesbar, seit 21.12.2026 dazu Dating, nur als Werbe-Eintrag (Abschnitt
+„Kinderschutz im Text“). Entscheidung vom 04.10.2026: Drogen
 werden bei möglicherweise Minderjährigen wie Alkohol behandelt — gestrichen
 werden Werbe-Einträge, bei Erwachsenen bleiben sie, im Fließtext wird gezählt.
 
@@ -1382,6 +1388,46 @@ verbinden („Sushi-Shake“ enthält „Shisha“); der Eintrag wird dann gestr
 
 **Rückweg.** Nur mit Deploy: Wörter in `minor-safety-woerter.js` ändern. Die
 Tabelle Listenwort → Beispiel in der Prüfreihe muss mitgeändert werden.
+
+## Kinderschutz im Text: Satz entfernen, Überschrift, Live-Anzeige (09.11.2026, ergänzt 21.12.2026)
+
+**Satz entfernen (09.11.2026).** Steht im Fazit oder in einer Karte eines
+möglicherweise minderjährigen Profils ein Wort der Stufe 1, das überall gilt,
+entfernt der Server den ganzen Satz, bevor das Ergebnis gespeichert wird. Bleibt
+von einer Karte nichts übrig, fällt sie weg. Bei Erwachsenen bleibt der Text. In
+beiden Fällen meldet der Alarm „Kinderschutz-Treffer“ den Fund: Er sagt also,
+dass die KI ein solches Wort geschrieben hat, nicht, dass ein Kind es gelesen
+hat. Wörter der Stufe 2 werden im Text weiter nur gezählt.
+
+**Überschrift einer Karte (21.12.2026).** Auch sie stammt von der KI und wird
+jetzt geprüft, unabhängig vom Alter. Bei einem Treffer steht dort die feste
+Überschrift aus unserer Vorlage. Welche Textfelder ein Profil hat, sagt eine
+einzige Stelle (`functions/src/profil-texte.js`), damit kein Feld vergessen wird.
+
+**Während der Analyse.** Bevor das Alter feststeht, gilt für alle: Eine Karte mit
+einem Treffer in Text oder Überschrift erscheint nicht, vom Fazit nur, was vor
+dem Satz mit dem Treffer steht. Seit 21.12.2026 bleiben außerdem die letzten drei
+Wörter eines Textes zurück, an dem die KI noch schreibt: Ein halb angekommenes
+Wort steht auf keiner Liste und war sonst kurz lesbar. Fertige Texte erscheinen
+ganz.
+
+**Dating bis 13 (21.12.2026).** Beginnt die Altersspanne bei 13 oder darunter
+(„13–15“ ja, „14–16“ nein) oder ist das Alter nicht lesbar, fallen auch
+Dating-Angebote aus der Werbung; genau dann gilt auch der Werbe-Auftrag für
+Kinder. Bis dahin stand das nur im Auftrag an die KI. Erklärsätze und Fließtext bleiben, und ab 14
+bleibt alles wie bisher: Wie Dating-Apps Jugendliche ansprechen, ist Lerninhalt.
+
+**Betrachtete Alternativen.** Live nur ganze Sätze zeigen: verworfen, der Text
+stünde lange still. Halbsätze entfernen: verworfen, es bleibt ein unlesbarer Rest.
+Dating in Stufe 2 aufnehmen: verworfen, siehe oben.
+
+**Geprüft durch** `kinderschutz-live-strom.test.js` (nachgestellter Datenstrom
+durch den ganzen Weg, beide Ansichten), `kinderschutz-alle-textfelder.test.js`,
+`minor-safety-satz-entfernen.test.js`, `minor-safety-live-halbe-woerter.test.js`,
+`minor-safety-kind-bis-13.test.js`.
+
+**Neubewertung**, wenn ein Eintrag aus mehr als drei Wörtern in die Liste kommt
+(ein Test wird dann rot) oder ein Profil ein neues Textfeld bekommt.
 
 ## Erfolgsweg eines Auftrags ohne Kennung im Log (26./27.09.2026)
 
@@ -1562,7 +1608,9 @@ verfolgen; die Auswertung hing an der Uhrzeit der nächsten Sitzung.
 
 **Was damit 30 Tage liegt.** Alles, was der Text für das technische Protokoll
 nennt: Schritt, Erfolg, Dauer, Textmenge der KI (die Eingabe-Token verraten das
-Format des Fotos) und die Zufallsnummer. Weiter nicht darin: Foto, Profil,
+Format des Fotos) und die Zufallsnummer. Weiter nicht darin: Foto, Profil
+(seit 21.12.2026 auch nicht mehr als Zitat in einer Fehlerantwort der KI,
+Abschnitt „Fehlerantworten der KI ohne Antworttext“),
 IP-Adresse (die Request-Logs sind ausgeschlossen, `exclude_run_requests_ip`,
 vom Deploy-Riegel bewacht). Der Erfolgsweg einer Analyse trägt weiterhin keine
 Kennung (Abschnitt „Erfolgsweg eines Auftrags ohne Kennung im Log“); die längere
@@ -2147,8 +2195,11 @@ Large, in der EU“ bzw. Mistral AI als Auftragsverarbeiter, keine Modellfassung
 — beides gilt für Large 3 wie für Large 4 (Suche am 19.11.2026: `git grep -n -i
 -E "large[- ]?4|large-2512|large 3|mistral large"` findet in `public/` nur die
 Kurzvorstellung DE/EN mit „Mistral Large“). Die Zusage, dass Mistral Ein- und
-Ausgaben nicht speichert, gilt für die ganze Organisation, nicht je Modell. Large 3
-lief bis 01.11.2026 mit genau diesen Zusagen. Keine Änderung an Rechtstexten nötig.
+Ausgaben nicht speichert, ist für Large 3 belegt; Large 3 lief bis 01.11.2026
+damit. Keine Änderung an Rechtstexten nötig. Berichtigt am 21.12.2026: Hier
+stand, die Zusage gelte für die ganze Organisation und nicht je Modell. Mistral
+nimmt aber Modelle im Vorschau-Stand davon aus, und für Large 4 liegt kein Beleg
+vor (Abschnitt „Jedes Modell außer Large 3 braucht eine Freigabe“).
 
 **Preis.** Large 4 traf in der Messung vom 31.10.2026 das Alter Erwachsener
 besser. Mit Large 3 kommt die frühere Genauigkeit zurück.
@@ -2179,9 +2230,9 @@ gebraucht, obwohl nur ein Name wechselte.
 **Warum das die frühere Regel „Modell bleibt im Code“ nicht bricht.** Die Regel
 schützte die Zusage, welches Modell rechnet: Ein Schreibzugriff sollte die
 Analyse nicht still auf ein fremdes Modell lenken können. Das bleibt so —
-wählbar ist nur, was im Code in `MODELL_EINSTELLUNGEN` steht (Large 3 und
-Large 4; seit 19.12.2026 auch Mistral 5 Nano, gesperrt bis zur bestätigten
-Datenschutz-Zusage, eigener Abschnitt unten), alle am EU-Endpunkt.
+wählbar ist nur, was im Code in `MODELL_EINSTELLUNGEN` steht (Large 3; Large 4
+und seit 19.12.2026 Mistral 5 Nano, beide gesperrt bis zur bestätigten
+Datenschutz-Zusage, eigene Abschnitte unten), alle am EU-Endpunkt.
 Jeder andere Wert legt den Satz still, statt ihn zu übernehmen. Ein neues
 Modell braucht weiterhin Code, Messung und Auslieferung. Sichtbar ist die Wahl
 im Protokoll jeder Analyse (Feld `model`), in der Zeile des Einstellungssatzes
@@ -2239,34 +2290,95 @@ setzen. Das ist ein bewusster Eingriff, kein Versehen, und in `/api/stats` sicht
 **Bedingung für Neubewertung.** Mistral gibt Nano offiziell frei, ändert Namen oder
 Preis, oder die Nachmessung vor dem Umschalten weicht ab.
 
+## Jedes Modell außer Large 3 braucht eine Freigabe (21.12.2026)
+
+**Entscheidung.** Ohne das Feld `modellFreigabe` rechnet nur Large 3
+(`mistral-large-2512`). Large 4 braucht jetzt dieselbe Freigabe wie Mistral 5
+Nano: Das Umschalt-Skript verlangt `--zusage-bestaetigt`, und der Server lehnt
+den Einstellungssatz sonst ab. Gesperrt ist die Vorgabe (`zusageBelegt` in
+`functions/src/modell-einstellungen.js` fehlt): Ein neues Modell ist gesperrt,
+bis jemand den Beleg einträgt.
+
+**Begründung.** Die Datenschutzerklärung sagt zu, dass Mistral Ein- und Ausgaben
+nicht speichert. Belegt ist das für Large 3. Auf Large 4 ließ sich ohne jede
+Nachfrage umschalten.
+
+**Preis.** Wird Large 3 langsam, ist der Wechsel auf Large 4 ein Schritt länger:
+erst die Zusage prüfen, dann umschalten. Am besten vorher klären.
+
+**Am laufenden Betrieb** ändert sich nichts: Large 3 braucht keine Freigabe, auch
+wenn das Feld `modell` fehlt (`kurzauftrag.test.js`, `betriebsprofil-modell.test.js`).
+
+**Neubewertung**, wenn die Zusage für Large 4 schriftlich vorliegt: dann dort
+`zusageBelegt` eintragen.
+
+## Fehlerantworten der KI ohne Antworttext (21.12.2026)
+
+**Entscheidung.** Lehnt Mistral einen Aufruf ab oder ist die Antwort unlesbar,
+stehen im Protokoll nur noch der HTTP-Status und Mistrals Fehlercode, beides
+Zahlen (`functions/src/mistral-fehler.js`). Bis dahin standen dort die ersten 200
+Zeichen der Antwort.
+
+**Begründung.** Zitiert eine Fehlerantwort die Eingabe, stünden Sätze aus einem
+Profil im Protokoll. Das war als Rest angenommen, solange das Protokoll nur einen
+Tag hielt; seit 16.10.2026 hält es 30 Tage.
+
+**Preis.** Der Wortlaut einer Ablehnung fehlt bei der Fehlersuche. Der Code lässt
+sich in Mistrals Error glossary nachschlagen; genauer geht es nur mit einem
+eigenen Testaufruf.
+
+**Alarme.** Keiner hört auf den Text der Meldung. Die Guthaben-Wache liest Status
+und Code wie bisher (`ki-fehler-ohne-antworttext.test.js`, `guthaben-wache.test.js`).
+
+## Leere oder unlesbare KI-Antwort: ein zweiter Versuch für jedes Modell (21.12.2026)
+
+**Entscheidung.** Kommt von der KI keine lesbare Antwort, fragt der Server einmal
+neu, wenn mindestens 60 Sekunden Budget bleiben. Das galt bisher nur für Large 4
+und Nano. Der Neuversuch nach der Zeitgrenze bleibt davon getrennt und hängt
+weiter am Modell. Eine Fehlermeldung, die Mistral mit HTTP 200 oder mitten im
+Datenstrom schickt, gilt wie ein Verbindungsabriss: Teiltext retten, sonst einmal
+neu fragen; sie zählt damit auch in der Metrik `ki_verbindungsabriss`. Mehr als
+zwei Aufrufe für die erste Antwort gibt es nie.
+
+**Was die Person liest.** „Zu sensibel“ steht nur da, wenn die KI wirklich
+ablehnt: vom Dienst so gekennzeichnet, ein Satz statt eines Profils, oder eine
+fertige, lesbare Antwort ohne jedes Profil (`istAbsage` in
+`functions/src/mistral-nachfrage.js`). Alles andere ist ein technischer Fehler.
+
+**Folge für die Alarme.** Bleibt auch die zweite Antwort unlesbar, kommt jetzt
+sofort „Analyse gescheitert“ statt der Warnung `analyse-abgelehnt`.
+
+**Preis.** Höchstens ein bezahlter Aufruf mehr je betroffener Analyse. In 182
+gespeicherten Analysen mit Large 3 kam der Fall nicht vor.
+
 ## Hochladen: stille Wiederholung, Auftragsnummer aus einer Zufallszahl des Browsers (17.12.2026)
 
 **Entscheidung.** Scheitert das Hochladen eines Fotos an der Verbindung (der
 Aufruf wirft, statt zu antworten), versucht der Browser es bis zu zweimal neu
 (`public/js/einreichen.js`). Damit dabei kein Foto doppelt ankommt, schickt er je
-Foto eine zweite Zufallszahl mit (`einreichung`, bei jedem Versuch dieselbe). Der
-Server leitet daraus die Auftragsnummer ab (SHA-256 mit festem Vorsatz, 20
+Foto eine zweite Zufallszahl mit (`einreichung`, bei jedem Versuch dieselbe).
+Wiederholt wird seit 21.12.2026 auch, wenn der Server zugesagt hat, die Antwort
+aber vor ihrem Ende abreißt oder 15 Sekunden ausbleibt: Ohne sie kennt der
+Browser den Auftrag nicht. Der Server leitet daraus die Auftragsnummer ab (SHA-256 mit festem Vorsatz, 20
 Zeichen aus Buchstaben und Ziffern, `auftragsNummerFuer` in
 `functions/src/einreichung.js`). Kommen zwei Versuche gleichzeitig, verliert der
 zweite beim Anlegen (Firestore `create`, nie überschreiben), gibt seinen Platz im
 Stundenfenster über die eine Rückabwicklung des Einlasses zurück und antwortet
 danach immer selbst — nie ein zweites Zurücknehmen desselben Einlasses.
 
-Was eine Wiederholung zurückbekommt, entscheidet der Zustand des Auftrags
-(`wiederholungAbholbar` in `einreichung.js`): Läuft er, ist er fertig oder steht
-er eingereiht in der Warteschlange (`eingereihtAm`, gesetzt erst nach dem
-Einreihen), bekommt der Browser ihn samt Abhol-Ticket zurück; nichts wird neu
-gezählt, gespeichert oder eingereiht. Ein Auftrag, der angelegt, aber nicht
-eingereiht ist, gilt nur bis zur Laufzeitgrenze des Einlasses (60 Sekunden) als
-unterwegs. Danach antwortet der erste Versuch nicht mehr; sein Code kann auf
-Cloud Run aber noch weiterlaufen. Die Wiederholung beendet deshalb einen solchen
-Auftrag (`abandonJob`) und bekommt eine Fehlerantwort statt eines Tickets, auf
-das der Browser bis zu 30 Minuten warten würde. Reiht der Nachzügler danach doch
-noch ein, nimmt die Verarbeitung den Auftrag nicht mehr an (`claimJob` nur bei
-`queued`): kein Aufruf an Mistral. Auf den Vermerk `eingereihtAm` wartet der
-Einlass höchstens zwei Sekunden, bevor er antwortet. Ist der Auftrag beendet, bekommt die Wiederholung dieselbe Meldung wie
-der erste Versuch: bei voller Warteschlange (`abbruchArt: "einlass"`) „gerade
-warten sehr viele“, sonst die Meldung eines gescheiterten Einreihens.
+Was eine Wiederholung zurückbekommt, entscheidet der Zustand des Auftrags. Dieser
+Absatz ist seit dem 21.12.2026 neu gefasst; was vorher galt und warum es geändert
+wurde, steht unten im Abschnitt „Einlass: steckengebliebenen Auftrag weiterführen“.
+Läuft der Auftrag, ist er fertig oder steht er eingereiht in der Warteschlange
+(`eingereihtAm`, gesetzt erst nach dem Einreihen), bekommt der Browser ihn samt
+Abhol-Ticket zurück; nichts wird neu gezählt, gespeichert oder eingereiht. Ist er
+angelegt, aber nicht als eingereiht vermerkt, führt die Wiederholung ihn zu Ende:
+Sie legt das Foto unter demselben Pfad ab, prüft den Platz in der Warteschlange und
+reiht selbst ein. Auf den Vermerk `eingereihtAm` wartet der Einlass höchstens zwei
+Sekunden, bevor er antwortet. Ist der Auftrag beendet, bekommt die Wiederholung
+dieselbe Meldung wie der erste Versuch: bei voller Warteschlange
+(`abbruchArt: "einlass"`) „gerade warten sehr viele“, sonst die Meldung eines
+gescheiterten Einreihens.
 
 **Begründung.** Anlass waren die Protokolle vom 17.11. bis 17.12.2026: zehn
 abgerissene Uploads, in denen das Kind selbst neu tippen musste. Ob ein
@@ -2280,8 +2392,8 @@ wie die frühere zufällige Auftragsnummer: Sie ist bis zum Löschen des Auftrag
 (Fristen: `docs/BETRIEBSPROFILE.md`) die Nummer des Dokuments und steht wie
 bisher in Fehlerzeilen des Servers (`jobId`); aus ihr lässt sich die Zahl nicht
 zurückrechnen. Protokolliert wird, DASS wiederholt wurde: am Server
-`step: "enqueue"` mit `status: "wiederholung"`, `"wiederholung-beendet"` oder
-`"wiederholung-nicht-lesbar"`; vom Browser die Zahl der Versuche (`versuche`,
+`step: "enqueue"` mit `status: "wiederholung"`, `"wiederholung-uebernommen"`,
+`"wiederholung-beendet"` oder `"wiederholung-nicht-lesbar"`; vom Browser die Zahl der Versuche (`versuche`,
 1 bis 3, andere Werte verwerfen die Meldestellen) in der Erfolgsmeldung und in
 den Fehlermeldungen — sonst bliebe ein
 Abriss, den die Wiederholung still behoben hat, ohne jede Spur, und ob die
@@ -2305,12 +2417,10 @@ wählt. Wer sie kennt, kennt die Nummer und bekommt bei einem neuen Upload mit
 derselben Zahl das Abhol-Ticket — das ist nur der Browser, der sie erzeugt hat
 (`crypto.randomUUID`, 122 Zufallsbits). Ein Angreifer kann eine fremde Nummer
 nicht erzwingen (er müsste SHA-256 umkehren). Ein schon beendeter Auftrag wird
-für dieselbe Zahl nicht neu angelegt. Scheitert nur der Vermerk `eingereihtAm`
-(Firestore kurz nicht schreibbar oder langsamer als zwei Sekunden) UND kommt
-trotzdem eine Wiederholung nach mehr als 60 Sekunden — der Browser hat die
-erste Antwort also nicht bekommen —, beendet sie einen eingereihten Auftrag:
-Das Kind sieht eine Fehlermeldung und tippt neu. Beides zusammen ist selten; die
-Warnzeile `eingereiht-vermerk-fehlgeschlagen` zeigt den ersten Teil. Die
+für dieselbe Zahl nicht neu angelegt. Scheitert nur der Vermerk `eingereihtAm`,
+reiht eine Wiederholung denselben Auftrag ein zweites Mal ein; gerechnet wird er
+trotzdem nur einmal (`claimJob`). Die Warnzeile
+`eingereiht-vermerk-fehlgeschlagen` zeigt den Fehlschlag. Die
 Wiederholungen zählen gegen die Adress-Grenze des Einlasses wie jeder Upload.
 
 **Bedingung für Neubewertung.** Zeilen `status: "wiederholung-beendet"` oder
@@ -2346,3 +2456,127 @@ bleiben; es enthält keine Personendaten.
 
 **Neubewertung**, wenn Mistral Codes oder Abrechnung ändert oder einen Weg
 anbietet, den Kontostand abzufragen.
+
+## Einlass: steckengebliebenen Auftrag weiterführen (21.12.2026)
+
+**Anlass** (Tief-Audit 21.12.2026, P2-K01, P2-K04, P2-K05). Endet der erste Versuch
+zwischen Anlegen und Einreihen, etwa weil die Instanz stirbt, stand der Auftrag auf
+„wartet“, ohne dass ihn jemand einreihte. Eine Wiederholung in den ersten 60 Sekunden
+bekam dafür ein Ticket: Das Kind wartete 30 Minuten auf nichts. Eine spätere
+Wiederholung beendete den Auftrag, gab aber Foto und Platz im Stundenfenster nicht
+zurück; das Foto lag bis zu zwei Stunden.
+
+**Entscheidung.** Die Wiederholung hat das Foto selbst dabei. Sie führt den Auftrag
+deshalb zu Ende, gleich wie alt er ist (`einlassAbschliessen` in `einreichung.js`,
+derselbe Weg wie beim ersten Versuch), statt zu raten, ob der erste noch lebt.
+
+**Warum dasselbe Foto trotzdem nie doppelt analysiert wird.** Leben beide Versuche,
+stoßen beide den Arbeiter an. `claimJob` übernimmt einen Auftrag nur aus `queued`, in
+einer Transaktion und genau einmal; der zweite Anstoß endet mit `already_claimed`.
+Scheitert einem der beiden danach noch etwas, darf er den Auftrag nur zurücknehmen,
+solange ihn der andere nicht eingereiht hat (`eingereihtAm`); Foto und Platz bleiben
+sonst stehen. Speichert ein Nachzügler das Foto erst nach dem Ende des Auftrags,
+löscht er es selbst; kann er den Stand nicht lesen, löscht es der Arbeiter beim
+zweiten Anstoß.
+
+**Voll heißt voll.** Sagt die zweite Stufe der Einlassgrenze „kein Platz“, bekommt der
+Browser immer die Absage, auch wenn das Zurücknehmen an der Datenbank scheitert. Vorher
+galt das als „Prüfung nicht möglich“, und der abgewiesene Auftrag lief trotzdem.
+Durchgelassen wird weiterhin, wenn die Prüfung selbst nicht möglich ist.
+
+**Betrachtete Alternativen.** (1) Task-Namen aus der Auftragsnummer, damit Google den
+zweiten Anstoß abweist: spart einen leeren Anstoß je Doppelfall, ändert aber den Weg
+jedes Auftrags; für diesen Zweck genügt `claimJob`. (2) Den Aufräumdienst solche
+Aufträge neu einreihen lassen: Das Foto kann fehlen, und das Kind wartet länger.
+
+**Restrisiko.** Stirbt der erste Versuch und kommt keine Wiederholung, räumt der
+Aufräumdienst nach der Karenz wie bisher. Stirbt ein Nachzügler genau zwischen seinem
+verspäteten Speichern und dem Löschen, liegt das Foto bis zur Frist von rund zwei
+Stunden.
+
+**Bedingung für Neubewertung.** Zeilen `status: "wiederholung-uebernommen"` mehr als
+selten: Dann stirbt der Einlass regelmäßig, und die Ursache liegt dort.
+
+## Verlorene Bestätigung der Datenbank: den eigenen Stand erkennen (21.12.2026)
+
+**Anlass** (P2-K02). Firestore kann schreiben, ohne dass die Bestätigung ankommt. Die
+Bibliothek wiederholt dann von selbst, und der zweite Durchlauf findet den eigenen
+Stand vor. Er wurde für einen fremden gehalten: Ein Auftrag blieb liegen, obwohl das
+Kind ein Ticket hatte; der Arbeiter rechnete nicht; Foto und Platz kamen nicht zurück;
+ein Einlass, ein Boost oder eine Analyse zählte doppelt.
+
+**Entscheidung.** Jeder Zustandswechsel eines Auftrags trägt eine Zufallsmarke seines
+Aufrufs (`zustandswechsel` in `jobs.js`), beim Anlegen das Abhol-Ticket, im
+Stundenzähler die Marke des Einlasses. Findet ein Durchlauf seine eigene Marke, war er
+schon erfolgreich. Die Marken sind Zufall ohne Bezug zur Person und gehen mit dem
+Auftrag weg; in den Zählern steht je nur die letzte. Geprüft mit der echten Bibliothek
+und gestörter Leitung (`verlorene-bestaetigung.test.js`).
+
+**Restrisiko.** Schreibt genau dazwischen eine andere Analyse die Gesamtstatistik,
+zählt sie eins zu viel. Das ist nur Anzeige, keine Bremse.
+
+## Stundenlimit: ohne laufenden Boost gilt immer der Einstellungssatz (21.12.2026)
+
+**Anlass** (P2-K03, P2-K06). Anlage und Reset des Stundenzählers schrieben das
+Grundlimit in `stats/current.limit`. Senkte jemand danach `stundenlimit` im
+Einstellungssatz, hielt das Programm den alten, höheren Wert für einen Boost ohne
+Ablaufzeit: Einlass und Statistikseite blieben beim alten Limit, bis jemand den Zähler
+zurücksetzte. Ein neuer Boost rechnete außerdem mit einem schon abgelaufenen weiter und
+wurde an der Obergrenze abgelehnt, obwohl längst wieder das Grundlimit galt.
+
+**Entscheidung.** `limit` im Dokument zählt nur zusammen mit `limitBis`. Anlage, Reset
+und Verfall schreiben kein Grundlimit mehr. Der Boost rechnet mit dem wirksamen Limit
+(`wirksamesLimit` in `counter.js`), derselben Zahl, die Einlass und Statistik zeigen.
+Alte Dokumente mit einem Wert ohne Frist werden richtig gelesen; umzustellen ist nichts.
+
+**Restrisiko.** Ein laufender Boost überlebt eine Senkung bis zu seinem sanften
+Verfall. Soll sie sofort gelten, den Zähler zurücksetzen; das leert auch das Fenster.
+
+## Nachricht „Stundenlimit erreicht“ am Zustand (21.12.2026)
+
+**Anlass** (P5-K05). Die Nachricht mit dem Boost-Knopf kam nur, wenn ein Einlass das
+Limit genau traf. Trägt der Arbeiter Aufträge nach oder wird das Limit gesenkt, springt
+der Stand darüber hinweg: Alle Uploads wurden abgewiesen, und niemand erfuhr davon.
+
+**Entscheidung.** Jeder Einlass bei vollem Limit meldet, auch ein abgewiesener, solange
+noch nicht gemeldet ist (`limit-meldung.js`). Der Vermerk steht als `limitMeldung` in
+`stats/current` (Zeitpunkte, Limit und die Zufallsmarke des Einlasses) und wird im
+selben Schreibvorgang reserviert wie der Einlass. Als gemeldet gilt die Nachricht erst
+nach dem Versand; sonst versucht es nach einer Minute der nächste Upload. Je Zeitfenster
+und Limit geht eine Nachricht hinaus; ein Boost, sein Verfall und ein Reset machen sie
+wieder frei.
+
+**Restrisiko.** Kommt der Vermerk nach dem Versand nicht an, folgt nach einer Minute
+eine zweite Nachricht. Fällt der Zähler ganz aus und lässt sich nichts vermerken, bleibt
+die alte Grenze: je Instanz höchstens eine je fünf Minuten.
+
+## Die Foto-Hilfsdatei im Browser: abmelden auch beim Verlassen (21.12.2026)
+
+**Lage.** Manche Android-Geräte geben Chrome ein gewähltes Foto nicht heraus.
+Dafür meldet die Seite beim Laden eine kleine Hilfsdatei an
+(`public/foto-helfer-sw.js`, ein Service Worker) und meldet sie wieder ab,
+sobald sie die Seite steuert, spätestens nach fünf Sekunden. Sie arbeitet für
+den offenen Tab weiter und verschwindet mit ihm.
+
+**Was fehlte.** Wurde der Tab in diesen ersten Sekunden geschlossen, lief die
+Abmeldung nie, und die Hilfsdatei blieb im Browser angemeldet, bis jemand die
+Seite wieder öffnete. Im Browser nachgestellt. Zurück blieb nur Programmcode:
+kein Foto, kein Ergebnis, keine Angabe zur Person. Der Satz „Tab zu – alles weg“
+stimmte trotzdem nicht ganz.
+
+**Entschieden.** Das Verlassen der Seite (`pagehide`) meldet ebenfalls ab
+(`js/foto-helfer.js`; Beweis `e2e/foto-hilfsdatei.test.js`).
+
+**Restrisiko, bewusst getragen.** Stürzt der Browser in diesen Sekunden ab oder
+beendet Android ihn ohne Ankündigung, läuft auch `pagehide` nicht. Und schließt
+jemand den Tab, während die Anmeldung selbst noch läuft, hängt es am Browser, ob er
+das Abmelden noch ausführt (nicht gemessen). In diesen Fällen bleibt der Programmcode bis zum nächsten Besuch liegen; der meldet ihn ab.
+
+**Verworfen (vorerst).** Die Hilfsdatei erst anmelden, wenn jemand die
+Fotoauswahl öffnet: Dann gäbe es das Fenster nur bei Menschen, die wirklich ein
+Foto wählen. Ob sie die Seite dann rechtzeitig steuert, ist am Gerät nicht
+gemessen; kommt sie zu spät, scheitern genau die Fotos, für die es sie gibt.
+
+**Neu bewerten,** wenn der Zeitpunkt der Anmeldung am Prüfgerät gemessen wurde,
+die Hilfsdatei etwas zwischenspeichern soll oder der Lesefehler in Chrome
+behoben ist.

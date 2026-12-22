@@ -237,7 +237,8 @@ GitHub Actions Workflows:
 - **`ci.yml`** — Tests + Lint + Format + Secret-Scan bei jedem Push und Pull Request
 - **`sicherheit-nachts.yml`** — taeglich: npm-Luecken (beide Baeume, auch Werkzeuge),
   Herstellermeldungen zu den mitgelieferten Bibliotheken unter `public/lib`,
-  Abkuendigungshinweise von GitHub. Was bei Rot zu tun ist: `docs/RUNBOOK.md`
+  Abkuendigungshinweise von GitHub, Erreichbarkeit der Website (Startseite, Zertifikat,
+  Wartungsmodus). Was bei Rot zu tun ist: `docs/RUNBOOK.md`
 - **`libheif-bau.yml`** — baut den HEIC-Dekoder aus den Original-Quellen nach und
   vergleicht ihn Byte fuer Byte mit `public/lib/libheif/` (bei Aenderungen daran)
 
@@ -263,7 +264,9 @@ functions/src/locales/         Backend-Locales
   manifest.json                Verfuegbare Sprachen + Default-Sprache
   de/prompts.js                Deutsche KI-Prompts (Analyse-Prompt, Werbe-Aufruf)
   de/animals.js                Deutsche Tier-Easter-Egg-Profile
-  en/prompts.js, en/animals.js Englische Gegenstuecke
+  de/muster.js                 Deutsche Formvorlagen (Beispiel-Antworten am Ende des Auftrags)
+  de/kurzauftrag.js            Deutsche Unterschiede des Kurzauftrags
+  en/...                       Englische Gegenstuecke, dieselben vier Dateien
 ```
 
 ### Wie es funktioniert
@@ -275,9 +278,14 @@ functions/src/locales/         Backend-Locales
 ### Neue Sprache hinzufuegen
 
 1. Frontend: `public/locales/XX.json` erstellen (Kopie von `de.json`, Werte uebersetzen)
-2. Backend: `functions/src/locales/XX/prompts.js` + `XX/animals.js` erstellen
-3. Sprachcode in beide `manifest.json` eintragen
-4. Tests ausfuehren — die i18n-Guardian-Tests pruefen automatisch auf fehlende Strings
+2. Backend: Im Ordner `functions/src/locales/XX/` alle vier Dateien erstellen (Kopie von `de/`, Texte uebersetzen):
+   - `prompts.js` — Auftrag an die KI
+   - `muster.js` — ausgefuellte Beispiel-Antworten am Ende des Auftrags; `prompts.js` laedt sie, ohne sie lehnt der Server in dieser Sprache jede Analyse ab
+   - `kurzauftrag.js` — Unterschiede fuer Modelle mit Kurzauftrag; jede genannte Stelle muss woertlich im uebersetzten `prompts.js` stehen
+   - `animals.js` — Tierprofile
+3. Kinderschutz: Die Wortlisten in `functions/src/minor-safety-woerter.js` und `functions/src/alters-lesbarkeit-woerter.js` um die Sprache ergaenzen. Sie enthalten nur deutsche und englische Woerter; ohne Ergaenzung greift der Werbe-Filter nur bei zufaellig gleich geschriebenen Woertern, und das Alter im Text der KI wird nicht verstanden. Dazu eine Zeile in `SCHUTZ_PROBEN` (`functions/src/__tests__/sprachen-vollstaendig.test.js`)
+4. Sprachcode in beide `manifest.json` eintragen (`public/locales/` und `functions/src/locales/`)
+5. Tests ausfuehren (`npm test`): Der i18n-Guardian meldet fehlende Texte der Website, `sprachen-vollstaendig.test.js` fehlende Dateien, Abweichungen im Aufbau und fehlenden Kinderschutz auf dem Server
 
 ### Testen
 
@@ -287,4 +295,4 @@ Sprache per URL-Parameter testen: `https://malzi.me/?lang=XX`
 
 - IP-basierte Rate Limits sind in-memory (pro Cloud Functions Instanz). Das globale Stundenlimit verwendet Firestore und ist instanzuebergreifend
 - Logs enthalten nur Request-ID, Status und Modell-Info — keine Bilddaten
-- Liefert Mistral kein auswertbares Profil, bekommt der User eine blockierte Antwort (`blocked.profileBlocked`). Fehlen in einer sonst lesbaren Antwort einzelne Karten, fragt der Code einmal mit demselben Prompt nach; einen zweiten Prompt oder ein zweites Modell gibt es nicht
+- Lehnt Mistral die Auswertung ab, bekommt der User eine blockierte Antwort (`blocked.profileBlocked`). Ist die Antwort leer oder unlesbar, fragt der Code einmal neu; bleibt sie es, heißt es `blocked.apiError`. Fehlen in einer sonst lesbaren Antwort einzelne Karten, fragt der Code einmal mit demselben Prompt nach; einen zweiten Prompt oder ein zweites Modell gibt es nicht

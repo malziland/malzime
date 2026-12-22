@@ -13,7 +13,8 @@ import { logClientError } from "./error-logger.js";
    bedeutet, zeigt erst der Versuch am Geraet. NICHT gleichsetzen mit
    „Abbrechen“: In Chromium loest ein echtes Abbrechen ohne vorheriges Foto
    gar kein `change` aus, also auch keine Meldung (Abnahme 14.10.2026, am
-   Samsung-Geraet nicht geprueft). Gemessen wird ab dem Tippen auf die
+   Samsung-Geraet nicht geprueft). Seit P1-K02 gilt das auch nach einem Foto, weil
+   das Antippen die vorige Wahl leert (app.js). Gemessen wird ab dem Tippen auf die
    Auswahl; ohne gemerkten Start (oder bei einer Uhr, die rueckwaerts zu laufen
    scheint) gibt es keine Zahl, dann steht in der Meldung wie bisher 0. Der
    Start gilt fuer genau eine Rueckkehr der Auswahl. Mitgeschickt wird die Zahl

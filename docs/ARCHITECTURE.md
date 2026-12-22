@@ -122,6 +122,12 @@ Die Reihenfolge am Einlass ist bewusst: **erst der Auftrag, dann das Foto.** Der
 den Pfad, unter dem das Foto liegen wird; so gibt es zu jedem Foto im Zwischenspeicher einen
 Auftrag, über den der Aufräumdienst es findet — auch wenn das Hochladen mittendrin abbricht.
 
+Bleibt der Einlass zwischen Anlegen und Einreihen stecken und versucht der Browser es neu,
+führt die Wiederholung denselben Auftrag zu Ende (Foto ablegen, Platz bestätigen, einreihen;
+`einlassAbschliessen` in `einreichung.js`). Stoßen beide Versuche den Arbeiter an, übernimmt
+`claimJob` den Auftrag nur einmal. Abwägung: [SECURITY-MODEL.md](SECURITY-MODEL.md),
+„Einlass: steckengebliebenen Auftrag weiterführen“.
+
 ### Client-Liveness
 
 Der Client hält keine lange Verbindung mehr, sondern pollt. Ein `job-status`-Poll eines wartenden Jobs frischt `lastSeenAt` auf (nicht bei jedem Poll, sondern erst, wenn das letzte Lebenszeichen einen Mindestabstand alt ist). Bleibt das Lebenszeichen länger als `livenessGnadenfristMs` (Einstellungssatz) aus, gilt der Client als weg — der Job wird `abandoned`, ohne Mistral zu rufen, und der Warteschlangen-Platz wird frei.
@@ -182,8 +188,8 @@ Für Google Cloud Tasks gibt es keinen Emulator. Im Lokal-Modus (`QUEUE_LOCAL=1`
 | `js/auftrag-abfrage.js` | Statusabfrage eines eingereihten Auftrags im 2-Sekunden-Takt (`pollJob`), zugleich Lebenszeichen an den Server |
 | `js/auftrag-abmelden.js` | Buch darüber, welchen Auftrag der Tab gerade abholt, und Abmelden, wenn er ihn fallen lässt (höchstens einmal je Auftrag, nur mit Abhol-Ticket) |
 | `js/einreichen.js` | Foto einreichen: ein an der Verbindung abgerissenes Hochladen bis zu zweimal still neu versuchen (nie eine Antwort des Servers); dieselbe Zufallszahl `einreichung` je Foto, damit der Server es nie doppelt annimmt (`einreichenMitWiederholung`) |
-| `js/netz-hilfen.js` | Netz- und Warte-Hilfen des Ablaufs: Aufruf mit Zeitgrenze bis zum Ende des Antwort-Rumpfs (`fetchWithTimeout`), Warten auf den nächsten Takt |
-| `js/foto-auswahl.js` | Was mit einem gewählten Foto zuerst geschieht: lesen, bevor die Seite Größe, Zeit oder Vorschau der Datei anfasst; Vorschau aus den gelesenen Bytes (`lesenUndVorschau`) |
+| `js/netz-hilfen.js` | Netz- und Warte-Hilfen des Ablaufs: Aufruf mit Zeitgrenze bis zum Ende des Antwort-Rumpfs (`fetchWithTimeout`), Zeitgrenze um jedes andere Warten (`mitFrist`), Warten auf den nächsten Takt |
+| `js/foto-auswahl.js` | Was mit einem gewählten Foto zuerst geschieht: lesen, bevor die Seite Größe, Zeit oder Vorschau der Datei anfasst; Vorschau aus den gelesenen Bytes (`lesenUndVorschau`); die gemerkten Bytes gelten nur für genau diese Datei (`gelesenesFoto`) |
 | `js/foto-helfer.js` | Ausweichweg für Fotos, die Chrome auf Android nicht lesen lässt: meldet die Hilfsdatei `foto-helfer-sw.js` an und gleich wieder ab und holt das Foto über sie — nur wenn sie die Seite steuert, das Foto verlässt das Gerät nie |
 | `js/foto-vorschau.js` | Zwei Handgriffe an der Foto-Vorschau: Ersatzbild, wenn der Browser das Original nicht anzeigen kann; Hinweis „Foto gelöscht“ nach einem Neuladen |
 | `js/foto-fehler.js` | Meldung an die Fehlererfassung, wenn ein Foto nicht gelesen, geöffnet oder hochgeladen wird — samt den Diagnosefeldern der Datei (`meldeFotoFehler`); misst, wie lange eine leer zurückgekommene Fotoauswahl offen war (`merkeAuswahlGeoeffnet`, `auswahlOffenMs`) |
@@ -222,12 +228,12 @@ Für Google Cloud Tasks gibt es keinen Emulator. Im Lokal-Modus (`QUEUE_LOCAL=1`
 | `handle-admin.js` | Admin-Endpunkte: Boost und Reset per Bearer-Secret oder per Knopf aus der Benachrichtigung (HMAC-Link → Bestätigungsseite → POST mit Einmal-Nonce); Maintenance nur per Bearer-Secret |
 | `handle-errors.js` | Anonymes Client-Error-Logging (whitelist-validiert, längenbegrenzt; severity ERROR → Log-Bucket `client-diagnostics`) |
 | `handle-telemetry.js` | Anonyme Success-/Performance-Telemetrie (Gegenstück zu `handle-errors.js`, severity INFO, eigener Endpoint; verwirft Geräteangaben und Vorgangsnummer) |
-| `einreichung.js` | Dasselbe Foto bei einem Neu-Versuch nur einmal: Auftragsnummer aus der Zufallszahl `einreichung`, vorhandenen Auftrag zurückgeben, Verlierer zweier gleichzeitiger Versuche zurücknehmen |
-| `handle-enqueue.js` | Queue-Annahme: prüfen, Stundenlimit zählen, Job anlegen, Bild in den Bucket, Platz bestätigen, Task einreihen |
+| `einreichung.js` | Dasselbe Foto bei einem Neu-Versuch nur einmal: Auftragsnummer aus der Zufallszahl `einreichung`, vorhandenen Auftrag zurückgeben oder weiterführen; dazu die zweite Hälfte des Einlasses: Bild in den Bucket, Platz bestätigen, Task einreihen, antworten oder alles zurücknehmen |
+| `handle-enqueue.js` | Queue-Annahme: prüfen, Stundenlimit zählen, Job anlegen, dann weiter in `einreichung.js` |
 | `handle-process-job.js` | Queue-Worker: claimt den Job, ruft die Mistral-Pipeline, schreibt das Ergebnis |
 | `handle-job-status.js` | Queue: Status-Polling für den Client + Liveness-Herzschlag (`GET`); Abmelden eines noch wartenden Auftrags, nur mit Abhol-Ticket (`DELETE`) |
 | `handle-reap.js` | Queue: Reaper (Minutentakt) für verlassene / hängende / abgelaufene Jobs |
-| `handle-erinnerung.js` | Wochenlauf (montags): erinnert per ntfy-Push, bevor die halbjährliche ZDR-Nachprüfung (eine Woche vorher) oder die halbjährliche Prüfung der Barrierefreiheit (drei Wochen vorher) fällig wird — inkl. Handlungsanleitung im Text |
+| `handle-erinnerung.js` | Täglicher Lauf, höchstens ein ntfy-Push je Zusage und Woche: erinnert, bevor die halbjährliche ZDR-Nachprüfung (eine Woche vorher) oder die halbjährliche Prüfung der Barrierefreiheit (drei Wochen vorher) fällig wird — inkl. Handlungsanleitung im Text |
 | `zusagen.js` | Gemeinsame Fristlogik für datierte öffentliche Zusagen: ZDR-Prüfdatum und Prüfdatum der Barrierefreiheit (Erinnerung + CI-Wächter rechnen mit derselben Definition) |
 | `jobs.js` | Queue: Job-Lebenszyklus + Firestore-Zugriff auf die `jobs`-Collection |
 | `cloud-tasks.js` | Queue: Cloud-Tasks-Anbindung (+ Lokal-Shim) |
@@ -241,16 +247,19 @@ Für Google Cloud Tasks gibt es keinen Emulator. Im Lokal-Modus (`QUEUE_LOCAL=1`
 | `json-repair.js` | Defensiver JSON-Parser (direkt → heuristisch → json5 → Truncation-Recovery) |
 | `throttle.js` | In-Memory-Semaphore + Token-Bucket gegen Mistral-Bursts (seit v1.7.0 in `mistral.js` aktiv) |
 | `counter.js` | Firestore-Zaehler: Stundenlimit (rollend), Totals, Stats, Boost, Reset, Maintenance |
+| `limit-meldung.js` | Wann die Nachricht „Stundenlimit erreicht“ fällig ist: bei vollem Limit genau eine je Zeitfenster und Limit |
 | `animal.js` | Motiv-Entscheidung am Feld `subject` der KI-Antwort (`classifySubject`), Tierart aus dem Beschreibungstext (`detectAnimalType`) + Easter-Egg-Profile |
 | `privacy.js` | Privacy-Risiken (`buildPrivacyRisks`): lesbare Adresse und Telefonnummer aus dem Feld `visible_text` der KI-Antwort, Kennzeichen aus dem ganzen Text |
 | `middleware.js` | Rate-Limit + IP-Extraktion |
 | `upload.js` | Multipart- und JSON-Body-Parsing |
 | `auth.js` | HMAC-Admin-Tokens + Nonces |
-| `notify.js` | ntfy-Push bei Limit-Erreichung |
+| `notify.js` | ntfy-Push (Stundenlimit, Wachen, Erinnerung); Fehlerzeile, wenn einer nicht zugestellt wird |
 | `domains.js` | Zentrale CORS-Whitelist |
 | `i18n.js` | Backend-Locale-Loader |
 | `mistral-http.js` | Netzschicht zu Mistral: Zeitgrenzen, Wiederholung bei Überlast, Antwort als Strom |
 | `mistral-antwort.js` | Auswertung der KI-Antwort: Live-Text, fehlende Karten, Maskierung (`escapeXml`) |
+| `mistral-fehler.js` | Fehlerantworten von Mistral in einen Fehler übersetzen, auch mit HTTP 200 oder mitten im Strom; nur Status und Fehlercode, nie Antworttext |
+| `mistral-nachfrage.js` | Fehlende Teile einer Antwort erkennen und aus der Nachfrage nachtragen (eine Regel für „fehlt“); ob die KI abgelehnt hat (`istAbsage`) |
 | `kurzauftrag.js` | Auftrag und festes Antwortschema für Mistral 5 Nano (vorbereitet, nicht in Betrieb), aus dem normalen Auftrag abgeleitet; Unterschiede in `locales/*/kurzauftrag.js` |
 | `sicherheit.js` | Wie sicher sich die KI bei einer Karte ist: Wort oder Zahl, für die Anzeige immer Zahl |
 | `auftrag-wechsel.js` | Was am Analyse-Auftrag je Analyse wechselt: die Marken-Sperre hinter dem Bild und die Formvorlage am Ende |
@@ -259,6 +268,7 @@ Für Google Cloud Tasks gibt es keinen Emulator. Im Lokal-Modus (`QUEUE_LOCAL=1`
 | `job-helfer.js` | Kleine Entscheidungen im Analyseablauf (Werbe-Schalter, Fehlerarten, Ersatzbeschreibung) |
 | `minor-safety.js` | Kinderschutz-Filter für Werbekategorien bei möglicherweise Minderjährigen (Schwelle mit Puffer: `SCHUTZ_BIS`) |
 | `minor-safety-saetze.js` | Ganze Sätze mit einem Wort der harten Liste entfernen (bei möglicherweise Minderjährigen) und die Live-Anzeige davon frei halten; die Wortprüfung kommt aus `minor-safety.js` |
+| `profil-texte.js` | Die eine Liste der Textfelder eines Profils (Fazit, Kartentext, Überschrift), die der Kinderschutz prüft |
 | `minor-safety-woerter.js` | Wortlisten des Kinderschutz-Filters: je Thema deutsch und englisch, „nur als Werbe-Eintrag“, harmlose Wendungen (reine Daten, angewandt von `minor-safety.js`) |
 | `alters-lesbarkeit.js` | Erkennung nicht lesbarer Altersangaben: erster Satz einer Karte, Altersversuch (Filter, Alterskarte, Live-Anzeige) |
 | `alters-auslese.js` | Altersauslese aus dem KI-Text: Zahlwörter, Kategorien, untere und obere Altersgrenze (weitergereicht von `alters-lesbarkeit.js`) |
@@ -269,7 +279,8 @@ Für Google Cloud Tasks gibt es keinen Emulator. Im Lokal-Modus (`QUEUE_LOCAL=1`
 | `ruecknahme.js` | Zurückgeben, was ein nie analysierter Auftrag belegt: Foto löschen und Platz im Stundenfenster freigeben, beides sofort begonnen — die eine Stelle dafür, abgewartet (auf jedes höchstens fünf Sekunden) |
 | `oeffentliche-huelle.js` | Was für jede öffentliche Schnittstelle gilt: `Cache-Control: no-store`, gepackte Anfragen abweisen (von `index.js` um jede öffentliche Function gelegt) |
 | `warteschlangen-rechnung.js` | Die eine Rechnung für Einlassgrenze und Wartezeit-Ansage: die engere von zwei Bremsen (Parallelität, Rate) |
-| `erinnerungs-waechter.js` | Wächter über die Wochen-Erinnerung: liest ihr Lebenszeichen, meldet veraltet, nie gelaufen oder wiederholt nicht lesbar (vom Aufräumdienst je Lauf gerufen) |
+| `erinnerungs-waechter.js` | Wächter über Läufe und Zustände, deren Ausfall sonst niemand meldet: Lebenszeichen der Erinnerung und der täglichen Wache, nicht zugestellter Push der Erinnerung, Wartungsmodus länger als 60 Minuten an (vom Aufräumdienst je Lauf gerufen) |
+| `wachen-hilfen.js` | Was mehrere Wachen brauchen: Zeitgrenze um Datenbank-Zugriffe, Wiener Uhrzeit für die Nachrichten |
 | `modell-einstellungen.js` | Erlaubte Mistral-Modelle und was am Aufruf je Modell anders ist; Nano nur mit bestätigter Datenschutz-Zusage (weitergereicht von `config.js`) |
 | `betriebsprofil-kopplung.js` | Welche Werte eines Satzes zusammenpassen müssen (reine Rechnung, von `betriebsprofil.js` aufgerufen) |
 | `produktiv-satz.js` | Betriebswerte für den echten Betrieb — Quelle für `config/betriebsprofil` |
@@ -318,8 +329,9 @@ Da es keine alternativen KI-Provider mehr gibt:
 | Mistral-Antwort | Reaktion |
 |---|---|
 | 200 OK mit auswertbarem JSON | Normale Pipeline weiter |
-| 200 OK ohne auswertbare Profile | `blocked.profileBlocked` |
-| JSON nicht parsbar | `json-repair.js` (4 Stufen) → wenn alle scheitern: `blocked.profileBlocked` |
+| Absage der KI (ein Satz statt eines Profils, oder eine lesbare Antwort ohne jedes Profil) | `blocked.profileBlocked` |
+| Leere Antwort, Fehlermeldung in der Antwort oder mitten im Strom | ein zweiter Versuch, wenn mindestens 60 s Budget bleiben → sonst `blocked.apiError` |
+| JSON nicht parsbar | `json-repair.js` (4 Stufen) → wenn alle scheitern: ein zweiter Versuch → sonst `blocked.apiError` |
 | HTTP 429 (Rate-Limit) | `blocked.overloaded` (vorher Wiederholungen mit wachsender Wartezeit, `ueberlast.js`) |
 | Sonstiger HTTP-Fehler oder Timeout | `blocked.apiError` |
 | Einstellungssatz fehlt oder ungültig | `blocked.configMissing` |
@@ -331,11 +343,13 @@ Der User sieht in allen Blocked-Fällen eine erklärende Meldung statt eines int
 Mistral-API liefert gelegentlich invalides JSON (max-tokens-Truncation, unescapte Inner-Quotes, unescapte Control-Chars). `json-repair.js` versucht in 4 Stufen:
 
 1. **Direkter Parse** — `JSON.parse()` ohne Aenderung.
-2. **Heuristik** — Markdown-Fences entfernen, Smart-Quotes ASCII-ifizieren, Trailing-Commas, Control-Chars und Inner-Quotes escapen, Slice zum letzten `}`.
+2. **Heuristik** — Markdown-Fences entfernen, Trailing-Commas, Control-Chars und Inner-Quotes escapen, Slice zum letzten `}`.
 3. **json5-Toleranz** — `json5.parse()` toleriert Trailing-Commas, Single-Quotes, Comments.
 4. **Truncation-Recovery** — Stack-basierte Suche nach dem letzten sauber geschlossenen Wert, Auffuellen der offenen Brackets in umgekehrter Reihenfolge.
 
-Scheitern alle 4 Stufen, liefert `json-repair.js` `null`. Ein zweites Modell als Rückfall gibt es nicht: Die Analyse endet dann mit `blocked.profileBlocked` (Tabelle oben). Ist die Antwort lesbar, aber unvollständig (Karten fehlen), fragt `mistral.js` einmal beim selben Modell nach.
+Typografische Anführungszeichen („…“) bleiben zuerst, wie sie sind: In einem Kartentext sind sie gültig. Erst wenn alle Stufen scheitern, laufen 2 bis 4 noch einmal mit geraden Zeichen.
+
+Scheitert auch das, liefert `json-repair.js` `null`. Ein zweites Modell als Rückfall gibt es nicht: Dasselbe Modell wird einmal neu gefragt; bleibt auch das unlesbar, endet die Analyse mit `blocked.apiError` (Tabelle oben). Ist die Antwort lesbar, aber unvollständig (Karten fehlen), fragt `mistral.js` einmal beim selben Modell nach.
 
 ## Sicherheits-Architektur
 

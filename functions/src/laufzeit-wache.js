@@ -24,8 +24,10 @@
  * 2. KEIN ALARM AUF EINEN AUSSCHLAG. Am 28.08. lagen zwischen 19 und 66 Token
  *    pro Sekunde ganze drei Stunden. Eine Wache, die auf einzelne Ausschlaege
  *    anspringt, meldet staendig und wird nach zwei Wochen ignoriert. Deshalb:
- *    mindestens zehn Analysen im Zeitraum, und die Abweichung muss zwei Tage
- *    anhalten.
+ *    mindestens zehn Analysen im Zeitraum, und die Abweichung muss an zwei
+ *    MESSTAGEN auftreten — Tagen, an denen analysiert wurde (P5-K02). Bis
+ *    21.12.2026 zaehlten Kalendertage: Ein einziger langsamer Workshop meldete
+ *    ab dem zweiten Ferienmorgen taeglich, ohne eine neue Analyse.
  *
  * Der zweite, wichtigere Indikator ist gar nicht das Tempo, sondern die NAEHE
  * ZUR GRENZE: Wie viele Laeufe brauchen mehr als 80 % der erlaubten Zeit?
@@ -37,6 +39,7 @@ const { datenbank } = require("./db");
 const { geltendeWerte } = require("./betriebsprofil");
 const { MISTRAL_MODEL, wirksameZeitgrenzeMs } = require("./config");
 const { tagesHistorie } = require("./durchsatz");
+const { mitZeitgrenze } = require("./wachen-hilfen");
 
 const ZUSTAND_DOKUMENT = "stats/laufzeit-wache";
 const JUENGSTE_TAGE = 3;
@@ -52,8 +55,15 @@ const NAH_AN_GRENZE_ANTEIL = 0.2;
    Code-Wert, und nach einer Umstellung haette die Wache gegen die alte Grenze
    gemessen und die Gefahr uebersehen. */
 const NAH_AN_GRENZE_FAKTOR = 0.8;
-/* Erst wenn es so viele Tage in Folge auffaellig ist, geht eine Meldung raus. */
+/* So viele der juengsten Messtage muessen fuer sich langsam sein. */
 const ANHALTEND_TAGE = 2;
+/* BLEIBT IM CODE — Auswertungsregel: Darunter sagt ein Messtag fuer sich nichts. */
+const MIN_JE_MESSTAG = 3;
+/* BLEIBT IM CODE — Auswertungsregel: Aeltere Messtage sagen nichts mehr darueber,
+   wie schnell es "derzeit" geht. Zugleich der Abstand zweier Nachrichten — so
+   kommt nie eine zweite ohne neue Messungen. */
+const AKTUELL_TAGE = 7;
+const TAG_MS = 86400000;
 
 function median(zahlen) {
   if (zahlen.length === 0) return null;
@@ -69,11 +79,16 @@ function median(zahlen) {
  * ausdruecklich "geprueft und in Ordnung", nicht "nicht geprueft". Fehlt die
  * Datengrundlage, steht das als Grund drin.
  */
-function bewerte(tage, zeitgrenzeMs) {
+function bewerte(tage, zeitgrenzeMs, abDatum = "") {
   const nahAnGrenzeMs = zeitgrenzeMs * NAH_AN_GRENZE_FAKTOR;
   const sortiert = tage.slice().sort((a, b) => (a.d < b.d ? -1 : 1));
-  const juengste = sortiert.slice(-JUENGSTE_TAGE);
-  const davor = sortiert.slice(-(JUENGSTE_TAGE + VERGLEICH_TAGE), -JUENGSTE_TAGE);
+  const letzte = sortiert.slice(-JUENGSTE_TAGE);
+  const juengste = letzte.filter((t) => t.d >= abDatum);
+  const davor = sortiert.slice(0, sortiert.length - juengste.length).slice(-VERGLEICH_TAGE);
+  /* Wie viele der letzten Messtage sind fuer sich allein langsam? Hier zaehlen
+     auch aeltere mit: Bei einem Workshop je Woche laegen sonst nie zwei
+     langsame Messtage nebeneinander. */
+  const langsameTage = (istLangsam) => letzte.filter((t) => t.w.length >= MIN_JE_MESSTAG && istLangsam(t.w)).length;
 
   const werteJuengst = juengste.flatMap((t) => t.w);
   const werteDavor = davor.flatMap((t) => t.w);
@@ -84,12 +99,13 @@ function bewerte(tage, zeitgrenzeMs) {
 
   /* Indikator 1: Naehe zur Zeitgrenze. Braucht keinen Vergleichszeitraum und
      ist deshalb auch dann aussagekraeftig, wenn das Werkzeug lange ruhte. */
-  const nahDran = werteJuengst.filter((s) => s * 1000 >= nahAnGrenzeMs).length;
-  const anteilNah = nahDran / werteJuengst.length;
+  const anteil = (werte) => werte.filter((s) => s * 1000 >= nahAnGrenzeMs).length / werte.length;
+  const anteilNah = anteil(werteJuengst);
   if (anteilNah >= NAH_AN_GRENZE_ANTEIL) {
     return {
       auffaellig: true,
       grund: "nah-an-der-zeitgrenze",
+      langsameTage: langsameTage((w) => anteil(w) >= NAH_AN_GRENZE_ANTEIL),
       zahlen: {
         anteilProzent: Math.round(anteilNah * 100),
         grenzeSekunden: Math.round(nahAnGrenzeMs / 1000),
@@ -108,6 +124,7 @@ function bewerte(tage, zeitgrenzeMs) {
     return {
       auffaellig: true,
       grund: "verlangsamung",
+      langsameTage: langsameTage((w) => median(w) / frueher >= FAKTOR_SCHWELLE),
       zahlen: { jetztSekunden: jetzt, frueherSekunden: frueher, faktor: Math.round((jetzt / frueher) * 10) / 10 },
     };
   }
@@ -159,7 +176,23 @@ async function schreibeZustand(daten) {
  * `handle-erinnerung.js`: Die Wache entscheidet WAS gemeldet wird, nicht WIE.
  */
 async function pruefeLaufzeit({ melder, jetzt = Date.now() } = {}) {
-  const tage = await tagesHistorie();
+  let tage;
+  try {
+    tage = await mitZeitgrenze(tagesHistorie());
+  } catch (fehler) {
+    /* P5-K03: Vorher kam hier still eine leere Liste an, und die Wache meldete
+       "zu wenige Analysen" — wie in Ferien. */
+    console.error(
+      JSON.stringify({
+        severity: "ERROR",
+        step: "laufzeit-wache",
+        grund: "historie-unlesbar",
+        fehler: fehler?.message || String(fehler),
+        hinweis: "Ohne die Tageshistorie (stats/laufzeit-tage) sieht die Wache keine Verlangsamung.",
+      })
+    );
+    return { gemeldet: false, grund: "historie-unlesbar" };
+  }
   /* Die Zeitgrenze kommt aus dem Einstellungssatz. Ohne Satz kann die Wache
      nicht bewerten — sie meldet das, statt gegen eine erfundene Grenze zu
      messen. */
@@ -171,7 +204,8 @@ async function pruefeLaufzeit({ melder, jetzt = Date.now() } = {}) {
   /* Gemessen wird gegen die Grenze, die WIRKLICH gilt (Abnahme 19.11.2026,
      P2-3): Der Satz traegt 410 s, das Modell kuerzt (Large 3 300 s, Large 4
      200 s) — gegen 410 s waere „nah an der Grenze“ nie erreichbar. */
-  const befund = bewerte(tage, wirksameZeitgrenzeMs(werte.singleLargeTimeoutMs, modell || MISTRAL_MODEL));
+  const abDatum = new Date(jetzt - (AKTUELL_TAGE - 1) * TAG_MS).toISOString().slice(0, 10);
+  const befund = bewerte(tage, wirksameZeitgrenzeMs(werte.singleLargeTimeoutMs, modell || MISTRAL_MODEL), abDatum);
   const heute = new Date(jetzt).toISOString().slice(0, 10);
 
   let zustand = {};
@@ -196,8 +230,8 @@ async function pruefeLaufzeit({ melder, jetzt = Date.now() } = {}) {
         dokument: ZUSTAND_DOKUMENT,
         fehler: fehler?.message || String(fehler),
         hinweis:
-          "Ohne Zustand kann die Wache nicht erkennen, ob ein Einbruch anhaelt — " +
-          "sie wuerde sonst dauerhaft schweigen.",
+          "Ohne Zustand weiss die Wache nicht, ob sie einen Einbruch schon gemeldet hat — " +
+          "sie meldet ihn dann taeglich.",
       })
     );
   }
@@ -205,41 +239,50 @@ async function pruefeLaufzeit({ melder, jetzt = Date.now() } = {}) {
   if (!befund.auffaellig) {
     /* Erholung: Zaehler zuruecksetzen, damit ein spaeterer Einbruch wieder
        von vorne zaehlt. Ein Zaehler, der sich nie erholt, erzeugt Dauerrot
-       (KERN 4). */
-    if (zustand.auffaelligSeit) await schreibeZustand({ auffaelligSeit: null, gemeldetAm: null });
+       (KERN 4). Tage ohne genug Analysen sind keine Erholung. */
+    if (zustand.auffaelligSeit && befund.grund !== "zu-wenige-analysen")
+      await schreibeZustand({ auffaelligSeit: null, gemeldetAm: null });
     return { gemeldet: false, grund: befund.grund, zahlen: befund.zahlen };
   }
 
-  const seit = zustand.auffaelligSeit || heute;
-  const tageAuffaellig = Math.round((Date.parse(heute) - Date.parse(seit)) / 86400000) + 1;
+  if (befund.langsameTage < ANHALTEND_TAGE) {
+    return {
+      gemeldet: false,
+      grund: "noch-nicht-anhaltend",
+      langsameTage: befund.langsameTage,
+      zahlen: befund.zahlen,
+    };
+  }
+  /* Je Einbruch eine Nachricht, solange er anhaelt nach einer Woche die naechste. */
+  if (zustand.gemeldetAm && Date.parse(heute) - Date.parse(zustand.gemeldetAm) < AKTUELL_TAGE * TAG_MS) {
+    return { gemeldet: false, grund: "schon-gemeldet", zahlen: befund.zahlen };
+  }
 
-  /* 07.10.2026: Laesst sich der Beginn des Einbruchs nicht FESTHALTEN, zaehlt
-     die Wache morgen wieder ab 1 und erreicht die Schwelle nie — dieselbe
-     Stille wie beim unlesbaren Zustand, nur von der Schreibseite her. Deshalb
-     gilt ein gescheitertes Festhalten wie ein unlesbarer Zustand. */
+  /* 07.10.2026: Laesst sich der Einbruch nicht FESTHALTEN, gilt das wie ein
+     unlesbarer Zustand: gemeldet wird trotzdem, mit dem Ausfall im Grund. */
+  const seit = zustand.auffaelligSeit || heute;
   if (!(await schreibeZustand({ auffaelligSeit: seit }))) zustandLesbar = false;
 
-  /* Ist der Zustand unlesbar, ist `tageAuffaellig` keine Messung, sondern eine
-     Annahme (immer 1). Die Schwelle darauf anzuwenden hiesse, den Ausfall in
-     Schweigen zu uebersetzen. Der Befund selbst ist gemessen — er wird
-     gemeldet, mit dem Ausfall im Grund. */
-  if (!zustandLesbar) {
-    const text = baueMeldung(befund);
-    if (typeof melder === "function") await melder(text);
-    return { gemeldet: true, grund: "zustand-unlesbar", text, zahlen: befund.zahlen };
-  }
-  if (tageAuffaellig < ANHALTEND_TAGE) {
-    return { gemeldet: false, grund: "noch-nicht-anhaltend", tageAuffaellig, zahlen: befund.zahlen };
-  }
-  /* Nicht zweimal am selben Tag melden. */
-  if (zustand.gemeldetAm === heute) {
-    return { gemeldet: false, grund: "heute-schon-gemeldet", zahlen: befund.zahlen };
-  }
-
   const text = baueMeldung(befund);
-  if (typeof melder === "function") await melder(text);
+  if (!(await zugestellt(melder, text))) {
+    /* P5-K04: nicht als gemeldet vermerken — der naechste Morgen versucht es
+       wieder. Die Fehlerzeile dazu schreibt notify.js. */
+    return { gemeldet: false, grund: "nicht-zugestellt", zahlen: befund.zahlen };
+  }
+  if (!zustandLesbar) return { gemeldet: true, grund: "zustand-unlesbar", text, zahlen: befund.zahlen };
   await schreibeZustand({ auffaelligSeit: seit, gemeldetAm: heute });
   return { gemeldet: true, grund: befund.grund, text, zahlen: befund.zahlen };
+}
+
+/* Nur ein ausdrueckliches `false` (sendeNtfy) oder ein Wurf heisst: nicht
+   hinausgegangen. */
+async function zugestellt(melder, text) {
+  if (typeof melder !== "function") return false;
+  try {
+    return (await melder(text)) !== false;
+  } catch (_) {
+    return false;
+  }
 }
 
 module.exports = {

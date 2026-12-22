@@ -19,7 +19,8 @@
  */
 
 const { extrahiereLiveText } = require("./mistral-antwort");
-const { liveOhneHarteWoerter } = require("./minor-safety");
+const { httpFehler, leseFehler, pruefeFehlermeldung, zeitFehler } = require("./mistral-fehler");
+const { liveOhneHarteWoerter, ohneAngefangeneWoerter } = require("./minor-safety");
 
 const { MISTRAL_ENDPOINT, MISTRAL_MODEL, modellEinstellungen } = require("./config");
 const { geltendeWerte } = require("./betriebsprofil");
@@ -92,10 +93,10 @@ async function leseStreamAntwort(res, onLiveText, httpStart, spur) {
     zeilenRest += decoder.decode(value, { stream: true });
 
     /* Nur KOMPLETTE Zeilen verarbeiten; der Rest wartet auf den naechsten
-       Chunk. Ein \r vor dem \n (CRLF) wird mit abgeraeumt. */
+       Chunk. Ein \r vor dem \n (CRLF) nimmt trim() unten weg. */
     let umbruch;
     while ((umbruch = zeilenRest.indexOf("\n")) >= 0) {
-      const zeile = zeilenRest.slice(0, umbruch).replace(/\r$/, "");
+      const zeile = zeilenRest.slice(0, umbruch);
       zeilenRest = zeilenRest.slice(umbruch + 1);
       if (!zeile.startsWith("data:")) continue; /* Leerzeilen, Kommentare */
       const nutzlast = zeile.slice(5).trim();
@@ -106,6 +107,7 @@ async function leseStreamAntwort(res, onLiveText, httpStart, spur) {
       } catch (_) {
         continue; /* defensiv: eine unlesbare Zeile kippt nicht den Aufruf */
       }
+      pruefeFehlermeldung(chunk, volltext);
       const choice = chunk.choices?.[0];
       const delta = choice?.delta?.content;
       if (typeof delta === "string") {
@@ -136,8 +138,8 @@ async function leseStreamAntwort(res, onLiveText, httpStart, spur) {
       letzteWelle = jetzt;
       try {
         /* Kinderschutz: Karten mit einem Wort der harten Liste erscheinen live
-           nicht, das Fazit nur bis vor den Treffer (minor-safety.js). */
-        const live = liveOhneHarteWoerter(extrahiereLiveText(volltext));
+           nicht, das Fazit nur bis vor den Treffer und ohne halbe Woerter. */
+        const live = liveOhneHarteWoerter(extrahiereLiveText(volltext, ohneAngefangeneWoerter));
         /* Callback nicht awaiten (nebenlaeufig) — aber eine Rejection MUSS
            abgefangen werden, sonst stuerzt der Prozess ab. */
         if (live.standard !== null) Promise.resolve(onLiveText(live)).catch(() => {});
@@ -187,9 +189,6 @@ async function callMistralRaw(options) {
   }, werte);
   return { ...result, waitMs };
 }
-
-/* Der Fehler, mit dem ein Aufruf an unserer eigenen Zeitgrenze endet. */
-const zeitFehler = (ms) => Object.assign(new Error(`Mistral request timeout after ${ms}ms`), { code: "timeout" });
 
 async function callMistralRawUnthrottled({
   model,
@@ -348,13 +347,7 @@ async function callMistralRawUnthrottled({
         /* ignore */
       }
       clearTimeout(timeoutId);
-      const e = new Error(`Mistral HTTP ${res.status}: ${bodyText.slice(0, 200).replace(/\s+/g, " ")}`);
-      e.status = res.status;
-      /* Grund einer Ablehnung wegen der Abrechnung (guthaben-wache.js): aus dem ganzen
-         Rumpf, die Meldung oben ist gekuerzt. Nur vier Ziffern. */
-      if (res.status === 402 || res.status === 403)
-        e.abrechnungsCode = /"code"\s*:\s*"?(\d{4})(?!\d)/.exec(bodyText)?.[1] || null;
-      throw e;
+      throw Object.assign(httpFehler(res.status, bodyText), { wiederholungen });
     }
 
     if (streamen) {
@@ -380,10 +373,11 @@ async function callMistralRawUnthrottled({
     try {
       json = await res.json();
     } catch (err) {
-      throw err && err.name === "AbortError" ? zeitFehler(effectiveTimeout) : markiereAbbruch(err, "");
+      throw err && err.name === "AbortError" ? zeitFehler(effectiveTimeout) : leseFehler(err);
     } finally {
       clearTimeout(timeoutId);
     }
+    pruefeFehlermeldung(json);
     const choice = json.choices?.[0];
     let text = "";
     const msgContent = choice?.message?.content;

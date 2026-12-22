@@ -96,14 +96,34 @@ async function meldenUndVermerken(ref, grund) {
   await ref.update({ gemeldet: true }).catch(() => {});
 }
 
-/* Fuehrt einen Uebergang in den Endzustand aus und wiederholt ihn EINMAL, wenn
-   er mit einem Fehler endet. Die Wiederholung traegt dieselbe Marke: Hat der
-   erste Versuch doch geschrieben und nur die Bestaetigung kam nicht an, erkennt
-   sie den eigenen Stand (siehe completeJob, failJob). */
-async function mitWiederholung(uebergang) {
+/* EIN ZUSTANDSWECHSEL, fuer Uebernahme, Scheitern und Verwerfen (P2-K02).
+   `darf` entscheidet am gelesenen Stand, `felder` liefert, was mitgeschrieben
+   wird. Endet der Wechsel mit einem Fehler, wird er EINMAL wiederholt; auch die
+   Firestore-Bibliothek wiederholt von selbst. Jeder Durchlauf traegt dieselbe
+   Marke: Hat ein frueherer doch geschrieben und nur die Bestaetigung kam nicht
+   an, erkennt der naechste den EIGENEN Stand — sonst hielte er ihn fuer einen
+   fremden, und niemand rechnete oder raeumte auf. */
+async function zustandswechsel(jobId, ziel, darf, felder) {
+  const db = datenbank();
+  const ref = db.collection(JOBS_COLLECTION).doc(jobId);
   const marke = crypto.randomUUID();
-  return uebergang(marke).catch(() => uebergang(marke));
+  const versuch = () =>
+    db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists) return false;
+      const daten = snap.data();
+      if (daten.status === ziel && daten.abschlussMarke === marke) return true;
+      if (!darf(daten)) return false;
+      tx.update(ref, { status: ziel, abschlussMarke: marke, ...felder(daten) });
+      return true;
+    });
+  return versuch().catch(versuch);
 }
+const nurWartend = (daten) => daten.status === "queued";
+/* Nimmt der EINLASS einen Auftrag zurueck, darf ihn kein anderer Versuch
+   desselben Fotos schon eingereiht haben (P2-K04, einreichung.js). */
+const nurImEinlass = (daten) => daten.status === "queued" && !daten.eingereihtAm;
+const EINLASS_GRUENDE = ["store_failed", "enqueue_failed"];
 
 /* Meldet beim Loeschen nach, was im Endzustand eine Fehlermeldung zeigte und
    noch nicht gemeldet ist — fuer den Aufraeumdienst, NACH dem Loeschen des
@@ -111,6 +131,20 @@ async function mitWiederholung(uebergang) {
    hat; Auftraege aus der Zeit vor diesem Feld bleiben still. */
 function nachmeldenBeimLoeschen(job) {
   if (job && job.gemeldet === false && fehlerGrund(job)) meldeGescheiterteAnalyse(fehlerGrund(job));
+}
+
+/* Code 6 heisst "gibt es schon" — auch dann, wenn die Bibliothek nach einer
+   verlorenen Bestaetigung ihr EIGENES Anlegen wiederholt (P2-K02). Das
+   Abhol-Ticket ist je Versuch neu: Traegt der vorhandene Auftrag das eigene,
+   ist er der eigene. Laesst er sich nicht lesen, geht DIESER Fehler hinaus. */
+async function anlegenOhneUeberschreiben(ref, daten) {
+  try {
+    await ref.create(daten);
+  } catch (err) {
+    if (!err || err.code !== 6 || !daten.resultToken) throw err;
+    const vorhanden = await ref.get().catch(() => ref.get());
+    if (!vorhanden.exists || vorhanden.data().resultToken !== daten.resultToken) throw err;
+  }
 }
 
 /**
@@ -128,7 +162,7 @@ async function createJob({ lang, imagePath, exif, resultToken, zaehlerStempel, z
   /* Feste Nummer (17.12.2026, einreichung.js): anlegen, nie ueberschreiben (Code 6). */
   const ref = jobId ? jobsRef().doc(jobId) : jobsRef().doc();
   const now = Date.now();
-  await ref[jobId ? "create" : "set"]({
+  const daten = {
     status: "queued",
     createdAt: now,
     /* ARCH-2026-08-12-27: Sicherheitsnetz UNTER dem Reaper. Der Reaper räumt
@@ -165,14 +199,11 @@ async function createJob({ lang, imagePath, exif, resultToken, zaehlerStempel, z
     result: null,
     errorReason: null,
     attempts: 0,
-  });
-  /* Gibt die ID zurueck, wie seit jeher.
-     ABWAEGUNG (30.08.2026): Kurzzeitig lieferte createJob zusaetzlich den
-     Zeitstempel, damit die zweite Stufe der Einlassgrenze ihn nicht nachlesen
-     muss. Das spart EINEN Lesevorgang pro Upload — bei 2000 Analysen etwa
-     einen Zehntelcent. Dafuer aendert es einen Vertrag, an dem 35 Teststellen
-     haengen. Das Verhaeltnis stimmt nicht: Ein gebrochener Vertrag kostet
-     mehr als er spart, und genau solche Kopplung wollen wir loswerden. */
+  };
+  if (jobId) await anlegenOhneUeberschreiben(ref, daten);
+  else await ref.set(daten);
+  /* Nur die ID. Den Zeitstempel mitzuliefern sparte der zweiten Stufe der
+     Einlassgrenze EINEN Lesevorgang je Upload (verworfen 30.08.2026). */
   return ref.id;
 }
 
@@ -205,30 +236,11 @@ async function getJob(jobId) {
  * Die Firestore-Transaction garantiert: bei parallelen Aufrufen gewinnt
  * genau einer.
  */
-
-/* Hier stand vom 30.08. bis 01.09.2026 eine atomare Platzreservierung ueber
-   ein Zaehler-Dokument (`stats/warteschlange`). Sie wurde am 30.08. durch die
-   zaehlende Positionspruefung (platzBestaetigen) ersetzt, weil ein einzelnes
-   Firestore-Dokument bei Andrang zum Engpass wird — der Zaehler wurde danach
-   aber weiter bei jedem Uebergang beschrieben und minuetlich abgeglichen, ohne
-   dass ihn noch jemand las (ARCH-2026-09-01-03). Jetzt gibt es ihn nicht mehr.
-   Die Geschichte steht in docs/ARCHITECTURE.md ("Einlass-Politik"). */
-
 async function claimJob(jobId) {
-  const db = datenbank();
-  const ref = db.collection(JOBS_COLLECTION).doc(jobId);
-  return db.runTransaction(async (tx) => {
-    const snap = await tx.get(ref);
-    if (!snap.exists) return false;
-    const data = snap.data();
-    if (data.status !== "queued") return false;
-    tx.update(ref, {
-      status: "processing",
-      startedAt: Date.now(),
-      attempts: (data.attempts || 0) + 1,
-    });
-    return true;
-  });
+  return zustandswechsel(jobId, "processing", nurWartend, (daten) => ({
+    startedAt: Date.now(),
+    attempts: (daten.attempts || 0) + 1,
+  }));
 }
 
 /**
@@ -343,26 +355,17 @@ async function ersatzErgebnisSpeichern(jobId, job, meldeGrund) {
  *
  * BUG-001: bedingt — ein bereits `done`/`abandoned` Job wird NICHT überschrieben.
  * OPS-2026-10-03-31: Endet der Uebergang mit einem Fehler, wird er einmal
- * wiederholt (mitWiederholung) — kam nur die Bestaetigung nicht an, meldet die
+ * wiederholt (zustandswechsel) — kam nur die Bestaetigung nicht an, meldet die
  * Wiederholung.
  * @returns {Promise<boolean>} true, wenn dieser Aufruf den Übergang gemacht hat
  */
 async function failJob(jobId, reason) {
-  const db = datenbank();
-  const ref = db.collection(JOBS_COLLECTION).doc(jobId);
   const errorReason = typeof reason === "string" ? reason.slice(0, 300) : "unknown";
-  const gemacht = await mitWiederholung((marke) =>
-    db.runTransaction(async (tx) => {
-      const snap = await tx.get(ref);
-      if (!snap.exists) return false;
-      const daten = snap.data();
-      if (daten.status === "failed" && daten.abschlussMarke === marke) return true;
-      if (daten.status !== "queued" && daten.status !== "processing") return false;
-      tx.update(ref, { status: "failed", finishedAt: Date.now(), errorReason, abschlussMarke: marke, gemeldet: false });
-      return true;
-    })
-  );
-  if (gemacht) await meldenUndVermerken(ref, reason);
+  const offen = (daten) => daten.status === "queued" || daten.status === "processing";
+  const darf = EINLASS_GRUENDE.includes(reason) ? nurImEinlass : offen;
+  const felder = () => ({ finishedAt: Date.now(), errorReason, gemeldet: false });
+  const gemacht = await zustandswechsel(jobId, "failed", darf, felder);
+  if (gemacht) await meldenUndVermerken(jobsRef().doc(jobId), reason);
   return gemacht;
 }
 
@@ -522,13 +525,15 @@ async function verbraucheRcTicket(rcTicketHash) {
   if (snap.empty) return false;
   const ref = snap.docs[0].ref;
   const db = datenbank();
+  const marke = crypto.randomUUID(); /* eigener Stand nach verlorener Bestaetigung, wie zustandswechsel */
   return db.runTransaction(async (tx) => {
     const doc = await tx.get(ref);
+    if (doc.exists && doc.data().rcTicketMarke === marke) return true;
     if (!doc.exists || doc.data().rcTicketHash !== rcTicketHash) return false;
     /* null statt FieldValue.delete(): Zeitstempel/Werte sind in dieser Datei
        bewusst plain (s. Datei-Kopf), und die Gleichheits-Suche oben findet
        ein null-Feld nie wieder — entwertet ist entwertet. */
-    tx.update(ref, { rcTicketHash: null });
+    tx.update(ref, { rcTicketHash: null, rcTicketMarke: marke });
     return true;
   });
 }
@@ -611,16 +616,12 @@ async function setLiveText(jobId, texte) {
  * nicht noch einmal als "in der Schlange verworfen" zaehlt.
  */
 async function abandonJob(jobId, art = null) {
-  const db = datenbank();
-  const ref = db.collection(JOBS_COLLECTION).doc(jobId);
-  return db.runTransaction(async (tx) => {
-    const snap = await tx.get(ref);
-    /* BUG-001: nur einen noch `queued` Job verlassen — ein inzwischen in
-       Verarbeitung gegangener (oder fertiger) Job wird NICHT abgewürgt. */
-    if (!snap.exists || snap.data().status !== "queued") return false;
-    tx.update(ref, { status: "abandoned", finishedAt: Date.now(), ...(art === "einlass" ? { abbruchArt: art } : {}) });
-    return true;
-  });
+  /* BUG-001: nur einen noch `queued` Job verlassen — ein inzwischen in
+     Verarbeitung gegangener (oder fertiger) Job wird NICHT abgewürgt. */
+  return zustandswechsel(jobId, "abandoned", art === "einlass" ? nurImEinlass : nurWartend, () => ({
+    finishedAt: Date.now(),
+    ...(art === "einlass" ? { abbruchArt: art } : {}),
+  }));
 }
 
 /**

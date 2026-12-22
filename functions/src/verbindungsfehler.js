@@ -150,11 +150,13 @@ function neuversuchNachZeitgrenze(err, modell, restBudget) {
   return rest >= MIN_REST_FUER_NEUVERSUCH_MS;
 }
 
-/** Kam keine lesbare Antwort zurueck (gemessen 31.10.2026: Large 4 verbrauchte
- *  die erlaubten Token, 1 von 84 Laeufen), und reicht das Budget fuer einen
- *  zweiten Versuch? Ohne ihn bekaeme die Person eine Fehlermeldung. */
-function neuversuchNachLeererAntwort(parsed, modell, restBudget) {
-  if (parsed || !modell || !modell.neuversuchBeiZeitgrenze) return false;
+/** Kam keine lesbare Antwort zurueck (leer, Text statt Profil, an der
+ *  Token-Grenze unrettbar abgebrochen), und reicht das Budget fuer einen
+ *  zweiten Versuch? Gilt fuer jedes Modell (P3-K05, 21.12.2026): Bis dahin
+ *  hing er am Schalter fuer die Zeitgrenze und fiel mit der Rueckkehr zu
+ *  Large 3 still weg. */
+function neuversuchNachLeererAntwort(parsed, restBudget) {
+  if (parsed) return false;
   const rest = typeof restBudget === "function" ? restBudget() : 0;
   return rest >= MIN_REST_FUER_NEUVERSUCH_MS;
 }

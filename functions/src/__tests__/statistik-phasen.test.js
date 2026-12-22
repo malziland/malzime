@@ -21,12 +21,19 @@ const DATEIEN = [
   path.join(WURZEL, "public", "app.js"),
 ];
 
-/* Phasen-Literale: in Zeilen mit `phase:` / `phase =` / `const phase` und als
-   zweiter Wert von meldeSichtbarenFehler(...). */
+/* Phasen-Literale: in Zeilen mit `phase:` / `phase =` / `const phase`, als
+   zweiter Wert von meldeSichtbarenFehler(...) und als Antwort einer Funktion,
+   deren Name auf „Phase" endet (meldePhase in api.js, seit 22.12.2026). */
 function gefundenePhasen() {
   const gefunden = new Set();
   for (const datei of DATEIEN) {
+    let inPhasenFunktion = false;
     for (const zeile of fs.readFileSync(datei, "utf8").split("\n")) {
+      if (/^(export )?function \w*Phase\(/.test(zeile)) inPhasenFunktion = true;
+      if (zeile === "}") inPhasenFunktion = false;
+      if (inPhasenFunktion && /\breturn\b/.test(zeile)) {
+        for (const m of zeile.matchAll(/"([a-z][a-z0-9-]{1,49})"/g)) gefunden.add(m[1]);
+      }
       if (/\bphase\s*[:=]/.test(zeile) || /\bconst phase\b/.test(zeile)) {
         for (const m of zeile.matchAll(/"([a-z][a-z0-9-]{1,49})"/g)) gefunden.add(m[1]);
       }
@@ -41,7 +48,13 @@ function gefundenePhasen() {
 
 test("Positivkontrolle: die Suche findet bekannte Phasen", () => {
   const g = gefundenePhasen();
-  for (const bekannt of ["queue-poll", "uebergabe-pause", "auswahl-leer-nach-foto", "resume-nach-abriss"]) {
+  for (const bekannt of [
+    "queue-poll",
+    "uebergabe-pause",
+    "auswahl-leer-nach-foto",
+    "resume-nach-abriss",
+    "resume-aufgegeben",
+  ]) {
     expect(g).toContain(bekannt);
   }
   expect(g.size).toBeGreaterThan(15);

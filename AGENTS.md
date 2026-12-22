@@ -104,7 +104,7 @@ functions/src/       Firebase Cloud Functions 2nd Gen (Node 24, europe-west1) �
   minor-safety-woerter.js  Die Wortlisten dazu (reine Daten, deutsch und englisch); jedes Listenwort braucht ein Beispiel in der Pruefreihe
   alters-lesbarkeit.js  Lesbarkeit der Altersangabe im KI-Text: erster Satz einer Karte, Altersversuch, nicht lesbares Alter
   alters-auslese.js     Die Zahl-Lesung dazu: Zahlwoerter, Kategorien, untere und obere Altersgrenze
-  alters-obergrenze.js  Kann die Person 13 oder juenger sein (kindBis13)? Erkennt Angaben, die nur ein oberes Ende nennen („unter 14“, „14, eher juenger“); im Zweifel Kind
+  alters-obergrenze.js  Kann die Person 13 oder juenger sein (kindBis13)? Bei 14 bis 18 zaehlt nur eine Angabe aus bekannten klaren Woertern, sonst gilt Kind (Regel fuer neue Woerter in der Datei)
   alters-lesbarkeit-woerter.js  Die Woerter, Kategorien und Abkuerzungen dazu (reine Daten)
   mistral.js         Mistral AI: runSingleLargeCall (Large macht Beschreibung + beide Profile in EINEM Call; je Analyse geht eine der Formvorlagen mit) + generateBeastAds (zweiter Aufruf ohne Bild)
   mistral-http.js    Netzschicht zu Mistral: Zugangsschluessel, Anfrage, Zeitgrenzen, Wiederholungen, Ueberlastmeldung erkennen

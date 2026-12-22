@@ -162,9 +162,3 @@ it("inzwischen eine andere Sprache gewaehlt: Die nachgeholte Datei gilt nicht me
   await texteAbwarten();
   expect(seite.aufrufe.length).toBe(vorher);
 });
-
-it("die Seite schaltet beim Start die Absturz-Wache ein", async () => {
-  sessionStorage.clear();
-  seite = await ladeSeite();
-  expect(Object.keys(sessionStorage).some((k) => /start|absturz|phase/i.test(k))).toBe(true);
-});

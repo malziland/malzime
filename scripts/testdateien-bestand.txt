@@ -163,6 +163,7 @@ functions/src/__tests__/minor-safety-diagnose.test.js
 functions/src/__tests__/minor-safety-kind-bis-13.test.js
 functions/src/__tests__/minor-safety-live-halbe-woerter.test.js
 functions/src/__tests__/minor-safety-satz-entfernen.test.js
+functions/src/__tests__/minor-safety-verhalten.test.js
 functions/src/__tests__/minor-safety-woerter.test.js
 functions/src/__tests__/minor-safety.test.js
 functions/src/__tests__/mistral-429-wiederholung.test.js

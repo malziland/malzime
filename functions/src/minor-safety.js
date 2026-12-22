@@ -289,6 +289,53 @@ function stufeAlterEin(quelle, alsUnlesbarGemeldet) {
   };
 }
 
+/* ── Werbung: beide Stufen ──────────────────────────────────────────────
+   ad_targeting sind Produktanpreisungen von 1-3 Woertern. Hier greift der
+   Filter voll. */
+/* ── Manipulations-Trigger: NUR die harte Stufe ─────────────────────────
+   SEC-001 (Audit 2026-08-10): Trigger sind ganze Erklaersaetze darueber,
+   WIE eine Branche Menschen adressiert — genau der Lerninhalt. Mit der
+   Werbe-Liste darauf verschwanden bei Minderjaehrigen fuenf von sieben
+   prompt-konformen Saetzen, darunter "Lootboxen arbeiten mit denselben
+   Mechaniken wie Gluecksspiel — nur ohne Altersgrenze". Das ist die
+   Kernaussage des Workshops und darf nicht weggefiltert werden.
+   Pornografie, Waffen und Extremismus fliegen weiterhin auch hier raus. */
+function verstossImEintrag(eintrag, istWerbung, { minderjaehrig, kind }) {
+  const hart = stichwort(IMMER_VERBOTEN, eintrag, istWerbung);
+  if (hart !== null) return { grund: "immer", stichwort: hart };
+  if (!istWerbung) return null;
+  const weich =
+    (minderjaehrig ? stichwort(NUR_MINDERJAEHRIG, eintrag, true) : null) ??
+    (kind ? stichwort(KIND_BIS_13, eintrag, true) : null);
+  return weich === null ? null : { grund: "minor", stichwort: weich };
+}
+
+/* Streicht unzulaessige Eintraege aus einer Liste des Profils (p[ort.feld])
+   und waehlt danach die gezeigte Werbung aus. */
+function filtereListe(p, ort, stufen, bericht, zufall) {
+  const istWerbung = ort.feld === "ad_targeting";
+  const vorher = p[ort.feld];
+  const erlaubt = [];
+  for (const e of vorher) {
+    const verstoss = verstossImEintrag(e, istWerbung, stufen);
+    if (verstoss === null) {
+      erlaubt.push(e);
+      continue;
+    }
+    bericht.applied = true;
+    bericht.entfernt.push({ ...ort, ...verstoss, eintrag: String(e).slice(0, 80) });
+  }
+  /* Auswaehlen erst NACH dem Filter, nur die Werbung (siehe WERBE_ANZAHL):
+     Was gestrichen ist, kann nicht mehr gezogen werden. Die Trigger sind
+     Erklaersaetze und bleiben vollstaendig. */
+  let ergebnis = erlaubt;
+  if (istWerbung && erlaubt.length > WERBE_ANZAHL) {
+    ergebnis = waehleAus(erlaubt, WERBE_ANZAHL, zufall);
+    bericht.gekappt.push({ ...ort, von: erlaubt.length, auf: WERBE_ANZAHL });
+  }
+  if (ergebnis.length !== vorher.length) p[ort.feld] = ergebnis;
+}
+
 /**
  * Prüft ein fertiges Profil-Paar und entfernt unzulässige Werbe- und
  * Trigger-Einträge, wenn die Person als minderjährig eingestuft wurde.
@@ -312,51 +359,8 @@ function applyMinorSafety(profiles, opts = {}) {
     const p = profiles[modus];
     if (!p) continue;
 
-    /* ── Werbung: beide Stufen ──────────────────────────────────────────
-       ad_targeting sind Produktanpreisungen von 1-3 Woertern. Hier greift der
-       Filter voll. */
-    /* ── Manipulations-Trigger: NUR die harte Stufe ─────────────────────
-       SEC-001 (Audit 2026-08-10): Trigger sind ganze Erklaersaetze darueber,
-       WIE eine Branche Menschen adressiert — genau der Lerninhalt. Mit der
-       Werbe-Liste darauf verschwanden bei Minderjaehrigen fuenf von sieben
-       prompt-konformen Saetzen, darunter "Lootboxen arbeiten mit denselben
-       Mechaniken wie Gluecksspiel — nur ohne Altersgrenze". Das ist die
-       Kernaussage des Workshops und darf nicht weggefiltert werden.
-       Pornografie, Waffen und Extremismus fliegen weiterhin auch hier raus. */
-    for (const [feld, mitAltersstufe] of [
-      ["ad_targeting", true],
-      ["manipulation_triggers", false],
-    ]) {
-      if (!Array.isArray(p[feld])) continue;
-      const vorher = p[feld];
-      const nachher = [];
-      for (const e of vorher) {
-        const hart = stichwort(IMMER_VERBOTEN, e, feld === "ad_targeting");
-        if (hart !== null) {
-          bericht.applied = true;
-          bericht.entfernt.push({ modus, feld, grund: "immer", stichwort: hart, eintrag: String(e).slice(0, 80) });
-          continue;
-        }
-        const weich = !mitAltersstufe
-          ? null
-          : ((minderjaehrig ? stichwort(NUR_MINDERJAEHRIG, e, true) : null) ??
-            (kind ? stichwort(KIND_BIS_13, e, true) : null));
-        if (weich !== null) {
-          bericht.applied = true;
-          bericht.entfernt.push({ modus, feld, grund: "minor", stichwort: weich, eintrag: String(e).slice(0, 80) });
-          continue;
-        }
-        nachher.push(e);
-      }
-      /* Auswaehlen erst NACH dem Filter, nur die Werbung (siehe WERBE_ANZAHL):
-         Was gestrichen ist, kann nicht mehr gezogen werden. Die Trigger sind
-         Erklaersaetze und bleiben vollstaendig. */
-      let ergebnis = nachher;
-      if (feld === "ad_targeting" && ergebnis.length > WERBE_ANZAHL) {
-        ergebnis = waehleAus(ergebnis, WERBE_ANZAHL, opts.zufall);
-        bericht.gekappt.push({ modus, feld, von: nachher.length, auf: WERBE_ANZAHL });
-      }
-      if (ergebnis.length !== vorher.length) p[feld] = ergebnis;
+    for (const feld of ["ad_targeting", "manipulation_triggers"]) {
+      if (Array.isArray(p[feld])) filtereListe(p, { modus, feld }, { minderjaehrig, kind }, bericht, opts.zufall);
     }
     bericht.werbung[modus] = Array.isArray(p.ad_targeting) ? p.ad_targeting.length : null;
 

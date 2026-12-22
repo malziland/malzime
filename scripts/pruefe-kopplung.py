@@ -132,7 +132,8 @@ ZEILEN_GRENZEN = {
     # mistral-ergebnis.js, der Datenstrom wird in mistral-strom.js gelesen.
     "functions/src/mistral.js": 660,
     "functions/src/mistral-ergebnis.js": 235,
-    "functions/src/mistral-nachfrage.js": 245,  # 22.12.2026: samt Erkennen einer Absage und Wahl zwischen zwei Versuchen
+    "functions/src/mistral-nachfrage.js": 125,  # 22.12.2026: Absagen in mistral-absage.js
+    "functions/src/mistral-absage.js": 180,
     # Abgetrennt 13.10.2026: was am Auftrag je Analyse wechselt (Marken-Sperre,
     # Formvorlage). mistral.js waere mit der Vorlagenwahl auf 814 gewachsen.
     "functions/src/auftrag-wechsel.js": 95,

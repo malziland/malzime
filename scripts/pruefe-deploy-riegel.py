@@ -125,7 +125,7 @@ PRUEFJOBS_NACHTS = {
 VERTRAG_SUMMEN = {
     "sicherheit-nachts.yml": "1268ed27f9e16cf0",
     "libheif-bau.yml": "39f0db0be0a0a3e0",
-    "ci.yml": "d732c3a5833df01c",
+    "ci.yml": "62eb762dbab8a0d3",
     "release.yml": "1fd803f6e5167738",
     "dependabot-automerge.yml": "df4eb0944834a25b",
     "dependabot.yml": "204892976a7df7e5",

@@ -374,8 +374,10 @@ describe("Nachpruefung: Sprachdatei", () => {
     netz = true;
     seite.waehle(foto("x"));
     await vor(500);
+    const geholt = vi.spyOn(globalThis, "fetch");
     window.dispatchEvent(new Event("online"));
     await vor(70000);
+    expect(geholt.mock.calls.map(([u]) => String(u)).filter((u) => u.includes("/locales/de.json"))).toHaveLength(1);
     expect(JSON.parse(seite.uploads()[0].optionen.body).lang).toBe("de");
     expect(document.documentElement.lang).toBe("de");
     expect(seite.$("scanText").textContent).not.toMatch(SCHLUESSEL);
@@ -393,6 +395,43 @@ describe("Nachpruefung: Sprachdatei", () => {
       TEXTE.en["groups.identity"] + TEXTE.en["facts.pendingText"] + "Du bist z.B. gern draussen."
     );
   });
+});
+
+/* Schluss-Audit 22.12.2026, S1-K05: Der Schutz wirkte, aber kein Test hielt ihn fest. */
+it("weitergereichtes Geraet: Der halbe Text und die Karten des vorigen Kindes sind weg", async () => {
+  let netz = true;
+  const stand = {
+    status: "processing",
+    liveText: "Hallo du, privater Text des ersten Kindes.",
+    tippAnlaufMs: 0,
+    liveKartenStandard: [{ schluessel: "interessen", bezeichnung: "Interessen", wert: "Geheimes Hobby" }],
+  };
+  seite = await ladeSeite((u) => {
+    if (!u.includes("/api/job-status")) return undefined;
+    return netz ? antwort(stand) : Promise.reject(new TypeError("Failed to fetch"));
+  });
+  window.matchMedia = () => ({ matches: false, addEventListener() {} });
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  seite.waehle(foto("x"));
+  await vi.advanceTimersByTimeAsync(9000);
+  netz = false;
+  for (let i = 0; i < 60 && !seite.state.wartetAufVerbindung; i++) await vi.advanceTimersByTimeAsync(2000);
+  expect(seite.$("liveTextFest").textContent).toContain("privater Text"); /* Kontrolle */
+  expect(seite.$("facts").textContent).toContain("Geheimes Hobby");
+
+  let sicht = "hidden";
+  Object.defineProperty(document, "visibilityState", { configurable: true, get: () => sicht });
+  try {
+    document.dispatchEvent(new Event("visibilitychange"));
+    await vi.advanceTimersByTimeAsync(4 * 60 * 1000);
+    sicht = "visible";
+    document.dispatchEvent(new Event("visibilitychange"));
+    await vi.advanceTimersByTimeAsync(20000);
+  } finally {
+    delete document.visibilityState;
+  }
+  expect(document.body.textContent).not.toContain("privater Text");
+  expect(document.body.textContent).not.toContain("Geheimes Hobby");
 });
 
 describe("Nachpruefung: Ablegen", () => {

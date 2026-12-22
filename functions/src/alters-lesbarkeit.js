@@ -85,9 +85,9 @@ const ALTERSWORT =
    Zahlwoerter dazu kennt die Auslese nicht. Damit ist es ein Altersversuch ohne
    lesbares Alter, und der Schutz greift (Schluss-Audit 22.12.2026, S3-K05).
    Kurze Woerter, die es auch auf Deutsch oder Englisch gibt ("ans", "let"),
-   zaehlen nur am Ende eines Satzteils. */
+   zaehlen nur am Ende eines Satzteils, vor einer Klammer oder einem Zusatz wie "environ". */
 const JAHRE_FREMD =
-  /(?<!\p{L})(?:a\u00f1os|anos|anni|jaar|godina|vuotta|ya\u015f\p{L}*|\u043b\u0435\u0442|\u0433\u043e\u0434\p{L}*|\u0440\u043e\u043a\p{L}*|(?:ans|let|lat|\u00e5r)(?=\s*(?:[.,;:!?)]|$)))(?!\p{L})|\u5c81|\u6b73|\uc0b4|\u0633\u0646\u0629/iu;
+  /(?<!\p{L})(?:a\u00f1os|anos|jaar|godina|vuotta|\u00e9ves|ya\u015f\p{L}*|\u043b\u0435\u0442|\u0433\u043e\u0434\p{L}*|\u0440\u043e\u043a\p{L}*|\u03b5\u03c4\u03ce\u03bd|\u03c7\u03c1\u03bf\u03bd\u03ce\u03bd|(?:ans|anni|ani|let|lat|\u00e5r)(?=\s*(?:[.,;:!?()]|$)|\s+(?:environ|et\s+demi|gammal|gammel)(?!\p{L})))(?!\p{L})|\u5c81|\u6b73|\uc0b4|\u0633\u0646\u0629/iu;
 
 /** @param {unknown} text
  * @returns {string} */

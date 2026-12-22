@@ -14,9 +14,9 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
   als deutscher Satz da, nie als technisches Kürzel.
 - **Kann das fertige Profil nach einem App-Wechsel oder Verbindungsabbruch nicht gezeigt werden,
   erscheint eine Meldung.** Bisher verschwand die Wartefigur ohne ein Wort.
-- **Kinderschutz: Dating-Werbung bleibt nur stehen, wenn die KI klar ein Alter ab 14 nennt.** Jede
-  unklare Angabe wie „fast 14“ oder „im 14. Lebensjahr“ gilt jetzt als Kind. Auch ein Alter in
-  einer anderen Sprache löst den Schutz aus.
+- **Kinderschutz: Dating-Werbung bleibt nur stehen, wenn die KI klar ein Alter ab 14 nennt.** Unklare
+  Angaben wie „fast 14“, „14, eher jünger“ oder „im 14. Lebensjahr“ gelten jetzt als Kind. Auch ein
+  Alter in vielen anderen Sprachen löst den Schutz aus.
 - **Der Ort des vorigen Fotos erscheint nicht mehr kurz neben dem neuen.**
 - **Weitere Formen einer Absage der KI werden erkannt,** auch auf Karten und bei den
   Manipulations-Triggern. Bringt ein zweiter Versuch weniger als der erste, gilt der erste.

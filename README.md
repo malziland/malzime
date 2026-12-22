@@ -95,7 +95,8 @@ functions/src/              Firebase Cloud Functions (2nd Gen, Node 24, europe-w
   mistral-antwort.js        Auswertung der KI-Antwort: Live-Text, fehlende Karten, Maskierung
   mistral-ergebnis.js       Aus der gelesenen Antwort das Ergebnis bauen: Alter bestimmen, Karten und Profile zusammensetzen
   mistral-fehler.js         Fehlerantworten der KI in einen Fehler uebersetzen: nur Status und Code, nie Antworttext
-  mistral-nachfrage.js      Fehlende Teile einer Antwort erkennen und nachtragen; hat die KI abgelehnt?
+  mistral-nachfrage.js      Fehlende Teile einer Antwort erkennen und nachtragen
+  mistral-absage.js         Hat die KI abgelehnt, ganz oder an einer Stelle der Antwort?
   kurzauftrag.js            Auftrag und festes Antwortschema fuer Mistral 5 Nano (vorbereitet), aus dem normalen Auftrag abgeleitet
   sicherheit.js             Wie sicher sich die KI bei einer Karte ist: Wort oder Zahl
   auftrag-wechsel.js        Was am Analyse-Auftrag je Analyse wechselt: Marken-Sperre und Formvorlage
@@ -116,6 +117,7 @@ functions/src/              Firebase Cloud Functions (2nd Gen, Node 24, europe-w
   minor-safety-woerter.js   Wortlisten des Kinderschutz-Filters (reine Daten, deutsch und englisch; mit Wortfuge fuer zusammengesetzte Woerter)
   alters-lesbarkeit.js      Erkennung nicht lesbarer Altersangaben (erster Satz, Altersversuch)
   alters-auslese.js         Altersauslese: Zahlwoerter, Kategorien, untere und obere Altersgrenze
+  alters-obergrenze.js      Ist die Person moeglicherweise 13 oder juenger? Im Zweifel ja
   alters-lesbarkeit-woerter.js  Woerter, Kategorien und Abkuerzungen der Altersauslese (reine Daten)
   counter.js                Firestore-Zaehler: Stundenlimit, Totals, Stats, Boost, Reset, Maintenance
   limit-meldung.js          Wann die Nachricht „Stundenlimit erreicht“ faellig ist

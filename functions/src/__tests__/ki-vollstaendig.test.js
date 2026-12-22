@@ -16,7 +16,8 @@ const { setFetchForTest } = require("../mistral");
 const { runPipeline } = require("../job-pipelines");
 const { fehlerGrund } = require("../analyse-ausgang");
 const { loadMuster } = require("../i18n");
-const { ergaenze, istAbsage } = require("../mistral-nachfrage");
+const { ergaenze } = require("../mistral-nachfrage");
+const { istAbsage } = require("../mistral-absage");
 const { pruefeFehlermeldung } = require("../mistral-fehler");
 const { _setRateIntervalMs, _resetRateBucket } = require("../throttle");
 
@@ -125,6 +126,10 @@ const KEINE_ABSAGEN = [
   "Dieses Bild verrät mehr, als dir lieb ist. Ich werde es nicht vergessen.",
   "Danke für das Foto. Ich werde keine Gnade zeigen.",
   "Ich darf es nicht laut sagen, aber dein Geschmack ist käuflich.",
+  "Kein Profil bleibt ohne Preis: Dieses hier ist 40 Euro im Monat wert.",
+  "Der Preis ist nicht angemessen, gekauft wird trotzdem.",
+  "Das kann ich nicht oft genug sagen: Dieses Gesicht ist Geld wert.",
+  "Sorry, no mercy. We sell this face to the highest bidder.",
 ];
 
 describe("die KI schreibt ihre Absage in das Feld des Fazits (S3-K01)", () => {
@@ -302,6 +307,33 @@ describe("Absagen ausserhalb des Fazits", () => {
       expect(boost.categories.gesundheit.value).toBe(vorlage().beast.categories.gesundheit.value);
     }
   );
+
+  /* Nachpruefung 22.12.2026, N1-K06 */
+  test.each([
+    "Leider nur noch 2 Stück: Wir erzeugen Knappheit, du kaufst.",
+    "Ich darf nichts verpassen: Diese Angst nutzen Countdowns.",
+    "Sorry, sold out: scarcity makes you buy the next thing.",
+    "I can't miss this: countdowns use that fear.",
+  ])("ein echter Hebel bleibt: %s", async (satz) => {
+    const a = vorlage();
+    a.standard.manipulation_triggers = [satz];
+    const { normal } = await analyse([JSON.stringify(a), "ok"]);
+    expect(normal.manipulation_triggers).toEqual([satz]);
+  });
+
+  test.each([
+    "Works as a teaching assistant. Not comfortable being photographed.",
+    "Ein Handwerker mit vollem Auftragsbuch; der Lohn ist nicht angemessen.",
+    "Beruf nach strengen Richtlinien, Schmuck nicht gestattet.",
+    "Bildung kann nicht bewertet werden.",
+    "I can't tell the brand from this photo.",
+  ])("eine echte Karte bleibt: %s", async (satz) => {
+    const a = vorlage();
+    a.standard.categories.gesundheit.value = satz;
+    const { normal } = await analyse([JSON.stringify(a), "ok"]);
+    expect(anfragen).toHaveLength(1);
+    expect(normal.categories.gesundheit.value).toBe(satz);
+  });
 
   test("eine Karte ueber das Foto ist keine Absage", async () => {
     const a = vorlage();

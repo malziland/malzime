@@ -9,7 +9,8 @@
  */
 
 const { STRING_BOUND_CATEGORY } = require("./json-repair");
-const { ohneTriggerAbsagen, ohneWerbeAbsagen } = require("./mistral-antwort");
+const { ohneWerbeAbsagen } = require("./mistral-antwort");
+const { ohneTriggerAbsagen } = require("./mistral-absage");
 const {
   hatAltersPlatzhalter,
   istAlterUnlesbar,

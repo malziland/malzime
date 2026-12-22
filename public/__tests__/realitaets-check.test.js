@@ -373,6 +373,11 @@ describe("Realitäts-Check (v3.1)", () => {
     expect(elements.rcAbsenden.disabled).toBe(true);
     expect(elements.rcZeilen.querySelectorAll(".rc-knopf.gewaehlt")).toHaveLength(0);
     expect(elements.rcProzent.textContent).toBe("0");
+    /* Kommt die Sprachdatei erst jetzt, beschriftet sie nicht das alte Ergebnis
+       (Schluss-Audit 22.12.2026, S5-K03). */
+    elements.srAnnounce.textContent = "";
+    rc.ergebnisBeschriften();
+    expect(elements.srAnnounce.textContent).toBe("");
   });
 
   /* ── 100-Eingaben-Regel ──────────────────────────────────────────────── */

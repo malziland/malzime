@@ -44,10 +44,11 @@ const {
 const { meldungOhneInhalt } = require("./protokoll-ohne-inhalt");
 
 const { extrahiereLiveText, escapeXml, ohneWerbeAbsagen } = require("./mistral-antwort");
-const { dasVollstaendigere, fehlendeTeile, ergaenze, istAbsage, ohneAbsageFazit } = require("./mistral-nachfrage");
+const { dasVollstaendigere, fehlendeTeile, ergaenze } = require("./mistral-nachfrage");
+const { istAbsage, ohneAbsageFazit } = require("./mistral-absage");
 const { baueErgebnis } = require("./mistral-ergebnis");
 const { WERBE_ANFORDERUNG } = require("./minor-safety");
-const { kindBis13 } = require("./alters-auslese");
+const { kindBis13 } = require("./alters-obergrenze");
 
 /** Fuer den Werbe-Auftrag: Beginnt die Altersspanne bei 13 oder darunter?
    Gelesen wird der Altersanker, nie die Karte: Dort steht auch der Beleg-Satz

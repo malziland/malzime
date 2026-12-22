@@ -1431,7 +1431,9 @@ Dating-Angebote aus der Werbung; dann gilt auch der Werbe-Auftrag für
 Kinder (eine Funktion für beide: `kindBis13`). Eine reine Obergrenze bis 18 („unter 14“,
 „U16“, „bis ca. 15“, „15 oder jünger“) zählt seit 22.12.2026 ebenso, denn das untere Ende ist offen.
 Im Zweifel gilt Kind: Nur eine klar genannte Zahl ab 14 („~16“, „14–16“, „ab 14“) lässt Dating-Angebote
-stehen, jede andere Formulierung mit 14 bis 18 („fast 14“, „im 14. Lebensjahr“) nicht. Der Preis ist
+stehen, jede andere Formulierung mit 14 bis 18 („fast 14“, „im 14. Lebensjahr“) nicht. Eine Obergrenze
+irgendwo im Text genügt („~14, möglicherweise unter 14“); wer als Erwachsener genannt ist („~45, seit
+15 Jahren verheiratet“), bleibt es. Der Preis ist
 klein, einem Jugendlichen fehlt höchstens ein solches Angebot. Nennt die
 KI gar kein Alter, gilt der Auftrag für Kinder, die Sperre greift aber nicht: So bekommen
 Erwachsene höchstens harmlosere Werbung, und der Filter bleibt bei der Entscheidung oben

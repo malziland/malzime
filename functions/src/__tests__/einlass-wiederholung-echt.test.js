@@ -415,6 +415,10 @@ test("das Anlegen scheitert, der Auftrag darunter gehoert einem anderen Versuch:
 
 /* S2-K01 (Schluss-Audit 22.12.2026): Zwei Versuche desselben Fotos leben gleichzeitig. */
 describe("zwei Versuche desselben Fotos scheitern gemeinsam: ein Alarm, eine Zaehlung", () => {
+  /* Der Sammler der Zaehler merkt sich ueber Tests hinweg, wann er zuletzt schrieb;
+     jeder Test beginnt deshalb spaeter. */
+  let stunde = 0;
+  beforeEach(() => jest.setSystemTime(START.getTime() + ++stunde * 60 * 60 * 1000));
   const abgewiesen = () =>
     speicher
       .pfade("statistik")
@@ -426,6 +430,7 @@ describe("zwei Versuche desselben Fotos scheitern gemeinsam: ein Alarm, eine Zae
     const b = hochladen();
     await vergehen(12000);
     await Promise.all([a.lauf, b.lauf]);
+    await vergehen(15000); /* der Sammler der Zaehler schreibt verzoegert */
     return [a.res.statusCode, b.res.statusCode];
   };
   const langsam = (dann) => () => new Promise((_f, wirf) => setTimeout(() => wirf(new Error("weg")), dann));
@@ -450,6 +455,47 @@ describe("zwei Versuche desselben Fotos scheitern gemeinsam: ein Alarm, eine Zae
     await beide();
     expect(console.error).toHaveBeenCalledTimes(1);
     expect([auftrag().status, abgewiesen()]).toEqual(["failed", []]);
+  });
+
+  const schlangeVoll = () => {
+    for (let i = 0; i < 5000; i++) speicher.lege(`jobs/v${i}`, { status: "queued", createdAt: START.getTime() - 1 });
+  };
+  const warte = (ms) => new Promise((f) => setTimeout(f, ms));
+
+  /* N1-K04 */
+  test("der erste scheitert, waehrend der zweite die Schlange zaehlt: ein Alarm, keine Abweisung", async () => {
+    let zaehlungen = 0;
+    speicher.vor(async ({ art }) => {
+      if (art === "zaehlen" && ++zaehlungen > 2) await warte(400);
+    });
+    tasks.enqueueJob.mockImplementationOnce(langsam(100));
+    ablage.storeImage
+      .mockImplementationOnce(async () => "p")
+      .mockImplementationOnce(async () => {
+        schlangeVoll();
+        return "p";
+      });
+    await beide();
+    expect(console.error).toHaveBeenCalledTimes(1);
+    expect([auftrag().status, abgewiesen()]).toEqual(["failed", []]);
+  });
+
+  /* N1-K03 */
+  test("Schlange voll beim ersten, Stoerung beim zweiten: Die Stoerung schlaegt Alarm", async () => {
+    ablage.storeImage
+      .mockImplementationOnce(async () => {
+        await warte(100);
+        schlangeVoll();
+        return "p";
+      })
+      .mockImplementationOnce(async () => {
+        await warte(600);
+        throw new Error("weg");
+      });
+    expect(await beide()).toEqual([429, 503]);
+    expect(console.error).toHaveBeenCalledTimes(1);
+    expect(auftrag().status).toBe("abandoned");
+    expect(abgewiesen()).toEqual([{ schlangeVoll: 1 }]); /* Kontrolle: Hier wird gezaehlt */
   });
 });
 

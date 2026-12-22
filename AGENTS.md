@@ -104,6 +104,7 @@ functions/src/       Firebase Cloud Functions 2nd Gen (Node 24, europe-west1) �
   minor-safety-woerter.js  Die Wortlisten dazu (reine Daten, deutsch und englisch); jedes Listenwort braucht ein Beispiel in der Pruefreihe
   alters-lesbarkeit.js  Lesbarkeit der Altersangabe im KI-Text: erster Satz einer Karte, Altersversuch, nicht lesbares Alter
   alters-auslese.js     Die Zahl-Lesung dazu: Zahlwoerter, Kategorien, untere und obere Altersgrenze
+  alters-obergrenze.js  Kann die Person 13 oder juenger sein (kindBis13)? Erkennt Angaben, die nur ein oberes Ende nennen („unter 14“, „14, eher juenger“); im Zweifel Kind
   alters-lesbarkeit-woerter.js  Die Woerter, Kategorien und Abkuerzungen dazu (reine Daten)
   mistral.js         Mistral AI: runSingleLargeCall (Large macht Beschreibung + beide Profile in EINEM Call; je Analyse geht eine der Formvorlagen mit) + generateBeastAds (zweiter Aufruf ohne Bild)
   mistral-http.js    Netzschicht zu Mistral: Zugangsschluessel, Anfrage, Zeitgrenzen, Wiederholungen, Ueberlastmeldung erkennen
@@ -111,7 +112,8 @@ functions/src/       Firebase Cloud Functions 2nd Gen (Node 24, europe-west1) �
   mistral-fehler.js  Fehlerantworten von Mistral in einen Fehler uebersetzen, auch wenn sie mit HTTP 200 oder mitten im Strom kommen; in die Meldung kommen nur Status und Fehlercode, nie Antworttext
   mistral-antwort.js  Antwort der KI auseinandernehmen (reine Funktionen): Live-Text, fehlende Karten, Maskierung (escapeXml)
   mistral-ergebnis.js  Aus der gelesenen Antwort das Ergebnis bauen (reine Funktionen): Alter bestimmen (lesbar oder nicht), verbindliche Angaben auf die Karten schreiben, beide Profile zusammensetzen
-  mistral-nachfrage.js  Fehlende Teile einer Antwort: erkennen und aus der Nachfrage nachtragen, was die erste Antwort nicht hat (Karten, Profiltext, Listen, Grundangaben); dazu, ob die KI abgelehnt hat (istAbsage)
+  mistral-nachfrage.js  Fehlende Teile einer Antwort: erkennen und aus der Nachfrage nachtragen, was die erste Antwort nicht hat (Karten, Profiltext, Listen, Grundangaben); waehlt zwischen zwei Versuchen den vollstaendigeren
+  mistral-absage.js  Hat die KI abgelehnt, ganz (istAbsage) oder im Fazit, auf einer Karte, bei den Hebeln? Solche Stellen fallen weg
   kurzauftrag.js     Auftrag und festes Antwortschema fuer Modelle mit `kurzauftrag: true` (heute nur Mistral 5 Nano, vorbereitet, nicht in Betrieb): aus dem normalen Auftrag abgeleitet, jede Regel dort gilt damit auch hier
   sicherheit.js      Wie sicher sich die KI bei einer Karte ist: Wort (Nano) oder Zahl (Large), fuer die Anzeige immer Zahl
   auftrag-wechsel.js  Was am Analyse-Auftrag je Analyse wechselt: die Marken-Sperre hinter dem Bild und die Formvorlage am Ende (beide gewuerfelt, fuer Tests und Messungen vorgebbar)

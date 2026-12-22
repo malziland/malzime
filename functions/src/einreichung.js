@@ -212,7 +212,8 @@ function alsEingereihtMarkieren(jobId) {
    @param {{ jobId: string|null, grund: string|null, stempel?: number|null, imagePath?: string|null }} lage
    @returns {Promise<Auftrag|null>} der Auftrag, falls er weiterlaeuft */
 async function einlassZuruecknehmen({ jobId, grund, stempel, imagePath }) {
-  let nochOffen = true; /* noch von niemandem gemeldet oder gezaehlt */
+  let nochOffen = true; /* noch von niemandem beendet, also auch nicht gezaehlt */
+  let schonGemeldet = false;
   if (jobId) {
     const beenden = grund ? jobs.failJob(jobId, grund) : jobs.abandonJob(jobId, "einlass");
     const beendet = await beenden.catch(() => null);
@@ -226,8 +227,10 @@ async function einlassZuruecknehmen({ jobId, grund, stempel, imagePath }) {
       /* Ein anderer Versuch desselben Fotos hat ihn schon beendet: gemeldet
          und gezaehlt ist er damit (Schluss-Audit 22.12.2026, S2-K01). */
       nochOffen = !stand;
+      /* "Schlange voll" hat niemand gemeldet; eine Stoerung danach schon (N1-K03). */
+      schonGemeldet = stand?.status === "failed";
     }
-    if (nochOffen && grund && !beendet) jobs.meldeGescheiterteAnalyse(grund);
+    if (!schonGemeldet && grund && !beendet) jobs.meldeGescheiterteAnalyse(grund);
   } else if (grund) {
     jobs.meldeGescheiterteAnalyse(grund);
     await zaehleAbweisung("anlegenGescheitert"); /* mit Auftrag: zaehlt der Aufraeumdienst */

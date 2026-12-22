@@ -16,6 +16,14 @@ test.each([
   "девочка, тринадцать лет",
   "dívka, třináct let",
   "dziewczyna, trzynaście lat",
+  "femme, ~treize ans (fourchette douze à quatorze)",
+  "treize ans environ",
+  "fille, treize ans et demi",
+  "dziewczyna, ~trzynaście lat (przedział dwanaście-czternaście)",
+  "flicka, tretton år gammal",
+  "lány, tizenhárom éves",
+  "fată, treisprezece ani",
+  "κορίτσι, δεκατριών ετών",
 ])("%s: ein Altersversuch ohne lesbares Alter", (text) => {
   expect([istAlterUnlesbar(text), hatAltersversuch(text), hatLesbaresAlter(text)]).toEqual([true, true, false]);
 });

@@ -651,15 +651,19 @@ describe("unerwartete Fehler", () => {
     ]);
   });
 
-  test("ein Zugangswert fuer die Nachricht fehlt: 500, kein Auftrag", async () => {
-    welt.stundenplatz = { allowed: true, justReached: true, count: 500, limit: 500, stempel: 77.5 };
+  test("ein Zugangswert fuer die Nachricht fehlt: Nur die Nachricht faellt aus, das Foto geht durch", async () => {
+    const platz = { allowed: true, count: 500, limit: 500, stempel: 77.5 };
+    welt.stundenplatz = platz;
+    const normal = (await einlass(anfrage())).slice(BIS_PLATZ.length);
+    expect(normal.at(-1)).toMatch(/^antwort 200 /);
+
+    ablauf.length = 0;
+    welt.stundenplatz = { ...platz, justReached: true };
     const ohne = { ...SECRETS, ntfyUrl: { value: () => { throw fehler("kein Wert"); } } }; // prettier-ignore
     await handleEnqueue(anfrage(), antwort(), ohne);
     expect(ablauf.map(glatt).slice(BIS_PLATZ.length)).toEqual([
-      'log: {"requestId":"R","traceId":null,"status":"error","code":"unknown_error","error":"kein Wert"}',
-      "alarm enqueue_unerwartet",
-      'zaehlt ["unerwartet"]',
-      'antwort 500 {"error":"Enqueue failed","code":"unknown_error"}',
+      'log: {"warning":"ntfy-error","error":"kein Wert"}',
+      ...normal,
     ]);
   });
 });

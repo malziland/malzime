@@ -10,8 +10,8 @@
  * mit der `jobId` — die eigentliche Mistral-Pipeline läuft asynchron im
  * Worker `processJob`.
  *
- * Public erreichbar. Honeypot und Zeitmessung sind Browser-Heuristiken und
- * halten einen Aufruf per curl nicht auf — die tragenden Bremsen sind das
+ * Public erreichbar. Honeypot (hier geprueft) und Zeitmessung (nur im Browser,
+ * api.js) halten einen Aufruf per curl nicht auf — die tragenden Bremsen sind das
  * IP-Rate-Limit, die Body-Größe, die Warteschlangen-Tiefe und das Stundenlimit.
  *
  * Hier steht der Ablauf (`nimmAn`) und jede Entscheidung, die an Betriebs-
@@ -161,17 +161,21 @@ async function ersterBlick(res, { requestId }) {
    reserviert hat (counter.js, "AM ZUSTAND"): Die Nachricht ist das Signal
    fuer den Boost — neben der Antwort her konnte sie ausbleiben, sobald die
    Antwort draussen war. Erst nach dem Versand gilt sie als gemeldet;
-   scheitert er (`false` oder Fehler), versucht es ein spaeterer Upload. */
+   scheitert er (`false` oder Fehler), versucht es ein spaeterer Upload.
+   Auch die Zugangswerte werden erst in der Kette gelesen: Fehlt einer, faellt
+   nur die Nachricht aus. Bis 22.12.2026 scheiterte daran der ganze Einlass,
+   und der schon gezogene Stundenplatz blieb belegt. */
 async function meldeLimitErreicht(counter, secrets) {
-  const push = Promise.resolve(
-    notifyLimitReached({
-      ntfyUrl: secrets.ntfyUrl.value(),
-      ntfyTopic: secrets.ntfyTopic.value(),
-      adminSecret: secrets.adminSecret.value(),
-      count: counter.count,
-      limit: counter.limit,
-    })
-  )
+  const push = Promise.resolve()
+    .then(() =>
+      notifyLimitReached({
+        ntfyUrl: secrets.ntfyUrl.value(),
+        ntfyTopic: secrets.ntfyTopic.value(),
+        adminSecret: secrets.adminSecret.value(),
+        count: counter.count,
+        limit: counter.limit,
+      })
+    )
     .then((versandt) => (versandt === false ? null : limitGemeldet(counter.limit)))
     .catch((err) => console.log(JSON.stringify({ warning: "ntfy-error", error: err.message })));
   await Promise.race([push, new Promise((fertig) => setTimeout(fertig, 2000).unref())]);

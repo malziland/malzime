@@ -57,6 +57,20 @@ test(
 );
 
 test(
+  "meldet einen Tippfehler in der Typdatei selbst, statt die Form still fallen zu lassen",
+  () => {
+    const datei = path.join(ordner, "functions", "scripts", "typen", "server.d.ts");
+    const vorher = fs.readFileSync(datei, "utf8");
+    fs.writeFileSync(datei, vorher.replace("result: Ergebnis | null", "result: Ergbnis | null"));
+    expect(fs.readFileSync(datei, "utf8")).not.toBe(vorher);
+    const r = laufe();
+    expect(r.text).toMatch(/server\.d\.ts:\d+ {2}TS2\d+/);
+    expect(r.code).toBe(1);
+  },
+  LANG
+);
+
+test(
   "ist nicht gruen, wenn der Pruefer fehlt",
   () => {
     fs.rmSync(path.join(ordner, "functions", "node_modules"));

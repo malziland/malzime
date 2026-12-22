@@ -16,13 +16,8 @@ const SKRIPT = join(WURZEL, "scripts", "typpruefung.mjs");
 const lies = (...pfad) => readFileSync(join(WURZEL, ...pfad), "utf8");
 
 describe("Liste der ungeprueften Dateien", () => {
-  /* Stand beim Einfuehren (22.12.2026). Die Liste darf nur KUERZER werden: Wer
-     hier etwas dazuschreibt, laesst eine Datei ungeprueft. */
-  const BEIM_EINFUEHREN = ["functions/src/minor-safety.js"];
-
-  it("enthaelt nichts, was nicht schon beim Einfuehren darauf stand", () => {
-    const liste = JSON.parse(lies("scripts", "typen", "ungeprueft.json"));
-    expect(liste.filter((d) => !BEIM_EINFUEHREN.includes(d))).toEqual([]);
+  it("ist leer und bleibt es: Wer hier etwas dazuschreibt, laesst eine Datei ungeprueft", () => {
+    expect(JSON.parse(lies("scripts", "typen", "ungeprueft.json"))).toEqual([]);
   });
 });
 
@@ -95,6 +90,14 @@ describe("Typpruefung mit dem echten Pruefer", () => {
     const wenige = laufe();
     expect(wenige.text).toMatch(/NICHT MESSBAR/);
     expect(wenige.code).toBe(2);
+    schreibe("scripts/typen/tsconfig.json", lies("scripts", "typen", "tsconfig.json"));
+    for (const kaputt of ["", "[", "{}", "[1]"]) {
+      schreibe("scripts/typen/ungeprueft.json", kaputt);
+      const r = laufe();
+      expect(r.text).toMatch(/NICHT MESSBAR: scripts\/typen\/ungeprueft\.json/);
+      expect(r.code).toBe(2);
+    }
+    schreibe("scripts/typen/ungeprueft.json", "[]");
     rmSync(join(ordner, "node_modules"));
     const ohne = laufe();
     expect(ohne.text).toMatch(/NICHT MESSBAR: node_modules\/typescript fehlt/);
@@ -113,6 +116,21 @@ describe("Auswege, die eine Stelle ungeprueft liessen", () => {
     ["/**\n * @returns {Promise<any>} */", /prueft nichts/],
     ["/** @param {*} p */", /\{\*\}/],
     ["/** @param {Function} p */", /\{Function\}/],
+    /* Fremde Abnahme 22.12.2026: Diese Formen blieben still gruen. */
+    ["/*\n   @ts-ignore\n*/", /@ts-ignore/],
+    ["/*\n   @ts-expect-error\n*/", /ohne Begruendung/],
+    ["// @TS-NOCHECK", /@TS-NOCHECK/],
+    ["/** @param {...any} p */", /prueft nichts/],
+    ["/** @param {...*} p */", /prueft nichts/],
+    ["/** @param {*=} p */", /prueft nichts/],
+    ["/** @param {!*} p */", /prueft nichts/],
+    ["/** @param {function} p */", /prueft nichts/],
+    ["/** @type any */", /prueft nichts/],
+    ["/** @arg {any} p */", /prueft nichts/],
+    ["/** @argument {any} p */", /prueft nichts/],
+    ["/** @prop {any} p */", /prueft nichts/],
+    ["/** @template [T=any] */", /prueft nichts/],
+    ["/** @extends {Array<any>} */", /prueft nichts/],
   ])("%j", (text, erwartet) => {
     const funde = auswege(text);
     expect(funde).toHaveLength(1);
@@ -124,6 +142,9 @@ describe("Auswege, die eine Stelle ungeprueft liessen", () => {
     ['/** @param {"any"|"none"} p any Function */'],
     ["/** @type {{ any: string, companyName: string }} */"],
     ["const s = '@type {any}';"],
+    ["/** @param {function(string): void} p */"],
+    ["/** @template [T=string] any */"],
+    ["/**\n * @param {{\n *   a: string,\n *   b: number\n * }} p */"],
   ])("kein Fehlalarm: %j", (text) => {
     expect(auswege(text)).toEqual([]);
   });
@@ -132,6 +153,9 @@ describe("Auswege, die eine Stelle ungeprueft liessen", () => {
     expect(auswegeInTypdatei("interface A {\n  b: any;\n  /** any */\n  c: string;\n}")).toEqual([
       { zeile: 2, text: '"b: any;" prueft nichts' },
     ]);
+    expect(auswegeInTypdatei("interface A {\n  /** x */ b: any;\n}")).toHaveLength(1);
+    expect(auswegeInTypdatei("// @ts-ignore\ninterface A {}")).toHaveLength(1);
+    expect(auswegeInTypdatei("/* any\n   any */\ninterface A {} // any")).toEqual([]);
   });
 });
 

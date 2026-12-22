@@ -461,7 +461,7 @@ EINSTELLUNG_SUMMEN = {
     # sie meldet weiter 0 Funde.
     "scripts/typen/tsconfig.json": "5de056d276598afe",
     "scripts/typen/hilfsdatei/tsconfig.json": "140a652e2775e4e3",
-    "functions/scripts/typen/tsconfig.json": "7332dfcb7cde6a32",
+    "functions/scripts/typen/tsconfig.json": "c67015e9db0d6a02",
 }
 # Dateien, die es NICHT gibt und nicht geben darf, ohne dass sie hier stehen:
 # Ein Werkzeug liest sie vor oder neben der festgeschriebenen Einstellung

@@ -95,36 +95,75 @@ function geklammert(text, stelle) {
   return text.slice(stelle + 1);
 }
 
-/** Typangaben, die nichts pruefen. Texte in Anfuehrungszeichen zaehlen nicht. */
+/** Typangaben, die nichts pruefen. Texte in Anfuehrungszeichen und die Sterne am
+    Zeilenanfang eines Kommentars zaehlen nicht. */
 function istAusweichtyp(typ) {
-  const ohneText = typ.replace(/"[^"]*"|'[^']*'|\/\*[\s\S]*?\*\/|\/\/.*/g, "");
-  return /(?<![\w$.])(any|Function)(?![\w$]|\??:)|^\s*[*?]\s*$|[<|(,:]\s*\*/.test(ohneText);
+  const ohneText = typ.replace(/\n[ \t]*\*(?=\s)/g, "\n").replace(/"[^"]*"|'[^']*'|\/\*[\s\S]*?\*\/|\/\/.*/g, "");
+  return (
+    /(?<![\w$]|[\w$]\.)(any|Function|function(?!\s*\(|\s+\w))(?![\w$]|\??:)/.test(ohneText) ||
+    /^\s*(\.\.\.|[!?])*\s*[*?]\s*=?\s*$|[<|(,:]\s*\*|\*\s*[|>\]]/.test(ohneText)
+  );
 }
 
-/** Auswege in einer JavaScript-Datei: sie schalten den Pruefer ab. */
-export function auswege(text) {
+/** `@ts-ignore` und Verwandte gelten in jeder Schreibweise und an jeder Stelle:
+    TypeScript liest sie auch gross geschrieben und mitten im Kommentar. */
+function abschalter(text) {
   const funde = [];
-  const melde = (stelle, was) => funde.push({ zeile: zeileVon(text, stelle), text: was });
-  for (const t of text.matchAll(/(?:\/\/|\/\*|^\s*\*)[^\n]*?@ts-(ignore|nocheck)\b/gm))
-    melde(t.index, `@ts-${t[1]} schaltet den Pruefer ab — nicht erlaubt`);
-  for (const t of text.matchAll(/(?:\/\/|\/\*)[^\n]*?@ts-expect-error\b([^\n]*)/g))
+  for (const t of text.matchAll(/@ts-(ignore|nocheck)\b/gi))
+    funde.push({ zeile: zeileVon(text, t.index), text: `${t[0]} schaltet den Pruefer ab — nicht erlaubt` });
+  for (const t of text.matchAll(/@ts-expect-error\b([^\n]*)/gi))
     if (t[1].replace(/[^\p{L}]/gu, "").length < 10)
-      melde(t.index, "@ts-expect-error ohne Begruendung (dahinter, in derselben Zeile)");
-  for (const block of text.matchAll(/\/\*\*[\s\S]*?\*\//g))
-    for (const t of block[0].matchAll(/@(?:type|param|returns?|typedef|property|template|this|satisfies)\s*(?=\{)/g)) {
-      const typ = geklammert(block[0], t.index + t[0].length);
-      if (istAusweichtyp(typ))
-        melde(block.index + t.index, `Typ {${typ.trim().slice(0, 60)}} prueft nichts — genauer angeben`);
-    }
+      funde.push({
+        zeile: zeileVon(text, t.index),
+        text: "@ts-expect-error ohne Begruendung (dahinter, in derselben Zeile)",
+      });
   return funde;
 }
 
-/** Dasselbe in einer Typdatei (.d.ts). */
+/** Auswege in einer JavaScript-Datei. Geprueft wird jede Marke mit einer Klammer
+    dahinter, dazu die zwei, die TypeScript auch ohne Klammer liest. */
+export function auswege(text) {
+  const funde = abschalter(text);
+  const melde = (stelle, typ) =>
+    funde.push({
+      zeile: zeileVon(text, stelle),
+      text: `Typ {${typ.trim().slice(0, 60)}} prueft nichts — genauer angeben`,
+    });
+  for (const { 0: block, index } of text.matchAll(/\/\*\*[\s\S]*?\*\//g)) {
+    for (const t of block.matchAll(/@\w+\s*(?=\{)/g)) {
+      const typ = geklammert(block, t.index + t[0].length);
+      if (istAusweichtyp(typ)) melde(index + t.index, typ);
+    }
+    for (const t of block.matchAll(/@(?:type\s+(?!\{)([^\n]*?)(?=\*\/|\n)|template\s+[^\n[]*(\[[^\n]*\]))/g)) {
+      const typ = t[1] ?? t[2];
+      if (istAusweichtyp(typ)) melde(index + t.index, typ);
+    }
+  }
+  return funde;
+}
+
+/** Dasselbe in einer Typdatei (.d.ts); Kommentare zaehlen dort nicht. */
 export function auswegeInTypdatei(text) {
-  return text.split("\n").flatMap((zeile, i) => {
-    const kommentar = /^\s*(\*|\/\*)/.test(zeile);
-    return !kommentar && istAusweichtyp(zeile) ? [{ zeile: i + 1, text: `"${zeile.trim()}" prueft nichts` }] : [];
-  });
+  const ohneKommentar = text
+    .replace(/\/\*[\s\S]*?\*\//g, (k) => k.replace(/[^\n]/g, ""))
+    .replace(/(^|\s)\/\/[^\n]*/g, "$1");
+  const typen = ohneKommentar
+    .split("\n")
+    .flatMap((zeile, i) => (istAusweichtyp(zeile) ? [{ zeile: i + 1, text: `"${zeile.trim()}" prueft nichts` }] : []));
+  return [...abschalter(text), ...typen];
+}
+
+/** Die Liste der ungeprueften Dateien. Unlesbar heisst: nicht messbar. */
+function liesListe(wurzel) {
+  let liste;
+  try {
+    liste = JSON.parse(readFileSync(join(wurzel, LISTE), "utf8"));
+  } catch (err) {
+    throw new NichtMessbar(`${LISTE} ist nicht lesbar: ${err.message}`);
+  }
+  if (!Array.isArray(liste) || liste.some((d) => typeof d !== "string"))
+    throw new NichtMessbar(`${LISTE} ist keine Liste von Dateinamen`);
+  return liste;
 }
 
 /** Prueft eine Seite; wirft NichtMessbar, wenn die Messung selbst scheitert. */
@@ -135,7 +174,7 @@ export function pruefeSeite(name, ort) {
     (d) => !seite.ausgenommen.some((a) => d.startsWith(a))
   );
   if (programm.length === 0) throw new NichtMessbar(`keine Programmdatei unter ${seite.ordner}`);
-  const liste = JSON.parse(readFileSync(join(wurzel, LISTE), "utf8")).filter((d) => d.startsWith(`${seite.ordner}/`));
+  const liste = liesListe(wurzel).filter((d) => d.startsWith(`${seite.ordner}/`));
 
   const laeufe = seite.einstellungen.map((e) => laufe(wurzel, seite.paket, e));
   const ungelesen = programm.filter((d) => !laeufe.some((l) => l.gelesen.has(d)));

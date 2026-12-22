@@ -60,7 +60,7 @@ WURZEL = Path(__file__).resolve().parent.parent
 # Deshalb: jede Datei in der Liste, und rund 5 % Luft. Das laesst Raum fuer
 # Begruendungen und schlaegt trotzdem an, bevor eine Datei wirklich waechst.
 #
-# ANGEHOBEN 22.12.2026 bei 32 Dateien (gemessener Stand plus rund 3 Prozent): Seit
+# ANGEHOBEN 22.12.2026 bei 32 Dateien (gemessener Stand plus 3 bis 9 Prozent): Seit
 # der Typpruefung steht vor jeder Funktion, was sie nimmt und gibt. Dazu kamen nur
 # Kommentare, keine Zeile Programm (docs/WAECHTER.md, typpruefung.mjs).
 ZEILEN_GRENZEN = {

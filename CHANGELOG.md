@@ -4,6 +4,26 @@ Alle relevanten Aenderungen an malziME werden hier dokumentiert.
 
 Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [Unveröffentlicht]
+
+### Behoben
+
+- **Das Betriebsprotokoll trägt auch im Fehlerfall keinen Text aus einem Profil.** Schickte
+  die KI ein Profil in falscher Form, konnte die Fehlermeldung einen Satz daraus zitieren. In
+  den vorhandenen Protokollen kam das nicht vor. Ein solches Profil gilt jetzt als fehlend und
+  wird nachgefragt.
+- **Auf der Statistikseite sagt ein Screenreader den Sprachwechsel wieder an.**
+- Kommt eine Statusantwort ohne Inhalt an, fragt die Seite weiter, statt abzubrechen.
+- Die Verwaltung ändert nur noch auf ausdrückliches Absenden (POST), nie beim bloßen Aufruf.
+
+### Intern
+
+- **Keine Funktion im Projekt hat mehr als 23 Verzweigungen.** Zerlegt sind die sieben größten
+  übrigen Funktionen und der Kinderschutz-Filter (bisher bis zu 55, jetzt höchstens 12). An
+  den Regeln des Filters ändert sich nichts.
+- **Alle Programmdateien werden bei jeder Prüfung auf Typfehler geprüft,** im Browser wie am
+  Server. Ausgeliefert wird weiter genau der Quelltext, ohne Bauschritt.
+
 ## [5.10.4] — 2026-12-22
 
 ### Geändert

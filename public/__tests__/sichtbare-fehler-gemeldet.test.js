@@ -11,7 +11,7 @@
  *
  * Geprueft wird zweimal:
  *   1. Die FLAECHE: Jede `setStatus(...)`-Stelle mit Text in api.js,
- *      ergebnis-zeigen.js, app.js und demo.js hat vor dem naechsten `return` eine Meldung. Neue Stellen
+ *      einreih-ablehnung.js, ergebnis-zeigen.js, app.js und demo.js hat vor dem naechsten `return` eine Meldung. Neue Stellen
  *      fallen automatisch darunter.
  *   2. Das VERHALTEN an vier Wegen, die sich im Test ausloesen lassen: Die
  *      Meldung geht wirklich raus, mit der erwarteten Phase.
@@ -84,7 +84,9 @@ function stellen(datei) {
 }
 
 describe("Flaeche: jede sichtbare Fehlermeldung wird gemeldet", () => {
-  const alle = ["js/api.js", "js/ergebnis-zeigen.js", "app.js", "js/demo.js"].flatMap(stellen);
+  const alle = ["js/api.js", "js/einreih-ablehnung.js", "js/ergebnis-zeigen.js", "app.js", "js/demo.js"].flatMap(
+    stellen
+  );
 
   /* Messmittel-Probe: Findet der Leser ueberhaupt Stellen? Ohne sie liefe die
      Pruefung unten ueber eine leere Liste und waere immer gruen. */

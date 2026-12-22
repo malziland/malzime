@@ -188,6 +188,7 @@ Für Google Cloud Tasks gibt es keinen Emulator. Im Lokal-Modus (`QUEUE_LOCAL=1`
 | `js/auftrag-abfrage.js` | Statusabfrage eines eingereihten Auftrags im 2-Sekunden-Takt (`pollJob`), zugleich Lebenszeichen an den Server |
 | `js/auftrag-abmelden.js` | Buch darüber, welchen Auftrag der Tab gerade abholt, und Abmelden, wenn er ihn fallen lässt (höchstens einmal je Auftrag, nur mit Abhol-Ticket) |
 | `js/einreichen.js` | Foto einreichen: ein an der Verbindung abgerissenes Hochladen bis zu zweimal still neu versuchen (nie eine Antwort des Servers); dieselbe Zufallszahl `einreichung` je Foto, damit der Server es nie doppelt annimmt (`einreichenMitWiederholung`) |
+| `js/einreih-ablehnung.js` | Der Server nimmt ein Foto nicht an: welche Ablehnung (Limit, Wartung, volle Warteschlange, zu groß …) welche Anzeige bekommt, und die Meldung dazu (`zeigeAblehnung`) |
 | `js/ergebnis-zeigen.js` | Vom fertigen Ergebnis bis zum Profil auf dem Bildschirm: Ort und Aufnahmedatum im Browser einsetzen, restlichen Live-Text abwarten, zeichnen, Fokus setzen, Ausgang melden (`renderQueueResult`) |
 | `js/sichtbare-fehler.js` | Die zwei Handgriffe jedes Fehlerwegs im Analyse-Ablauf: melden, was das Kind sieht (`meldeSichtbarenFehler`), und halben Live-Text samt Karten wegräumen (`liveAbbrechenWegenFehler`) |
 | `js/netz-hilfen.js` | Netz- und Warte-Hilfen des Ablaufs: Aufruf mit Zeitgrenze bis zum Ende des Antwort-Rumpfs (`fetchWithTimeout`), Zeitgrenze um jedes andere Warten (`mitFrist`), Warten auf den nächsten Takt |

@@ -47,6 +47,7 @@ functions/src/__tests__/analyseweg-wege.test.js
 functions/src/__tests__/animal.test.js
 functions/src/__tests__/anker-laengengrenze.test.js
 functions/src/__tests__/annahme-grenzen.test.js
+functions/src/__tests__/attrappe-wege.test.js
 functions/src/__tests__/aufraeumdienst-lebenszeichen.test.js
 functions/src/__tests__/aufraeumdienst-wege.test.js
 functions/src/__tests__/aufraeumer-loescht-ohne-satz.test.js
@@ -168,6 +169,7 @@ functions/src/__tests__/minor-safety-satz-entfernen.test.js
 functions/src/__tests__/minor-safety-verhalten.test.js
 functions/src/__tests__/minor-safety-woerter.test.js
 functions/src/__tests__/minor-safety.test.js
+functions/src/__tests__/minutenwachen-wege.test.js
 functions/src/__tests__/mistral-429-wiederholung.test.js
 functions/src/__tests__/mistral-503-wiederholung.test.js
 functions/src/__tests__/mistral-ads-split.test.js
@@ -218,6 +220,8 @@ functions/src/__tests__/statistik-phasen.test.js
 functions/src/__tests__/statistik.test.js
 functions/src/__tests__/statusabfrage-wege.test.js
 functions/src/__tests__/stundenlimit-am-zustand.test.js
+functions/src/__tests__/stundenzaehler-wege.test.js
+functions/src/__tests__/tageswachen-wege.test.js
 functions/src/__tests__/throttle.test.js
 functions/src/__tests__/typpruefung-script.test.js
 functions/src/__tests__/ueberlast-entscheidung.test.js
@@ -240,6 +244,7 @@ functions/src/__tests__/wartungsmodus-skript.test.js
 functions/src/__tests__/werbe-aufruf-ueberlast.test.js
 functions/src/__tests__/werbe-wache.test.js
 functions/src/__tests__/wirkung-jeder-wert.test.js
+functions/src/__tests__/zaehlbeitrag-wege.test.js
 functions/src/__tests__/zaehlen-vor-dem-loeschen.test.js
 functions/src/__tests__/zaehler-auswerten.test.js
 functions/src/__tests__/zaehler-genau-einmal.test.js

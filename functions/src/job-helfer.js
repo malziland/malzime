@@ -28,7 +28,20 @@ function getMistral() {
   return lokalSchalterAn("MISTRAL_MOCK") ? require("./mistral-mock") : require("./mistral");
 }
 
-/* Nimmt BEWUSST keine Vorgangskennung entgegen (26.09.2026): Was nicht
+/* Kinderschutz-Bericht: IMMER loggen, nicht nur bei einem Treffer (Audit
+   SEC-001): Ein systematischer Ausfall (kein erkanntes Alter) erzeugte sonst
+   exakt null Spuren und waere von "alles sauber" nicht zu unterscheiden.
+   `alter: null` ist die wichtigste dieser Zeilen.
+
+   ESKALATION (Kurzaudit 2026-08-11, SEC-108): Taucht ein Begriff der HARTEN
+   Stufe (Pornografie, Waffen, Extremismus) im Fliesstext auf, ist das kein
+   Zaehlfall, sondern ein Regelbruch des Modells — dann geht zusaetzlich eine
+   ERROR-Zeile raus, die den vorhandenen E-Mail-Alarm ausloest (processJob
+   steht im Alarmfilter). Die minor-Stufe bleibt bewusst ein stiller Zaehler:
+   Sie schlaegt regelmaessig auf den Lerninhalt selbst an ("Ratenzahlung" im
+   Beast-Text, gemessen 2026-08-11).
+
+   Nimmt BEWUSST keine Vorgangskennung entgegen (26.09.2026): Was nicht
    uebergeben wird, kann nicht ins Log rutschen. */
 function loggeMinorSafety(safety, lang) {
   console.log(
@@ -102,6 +115,8 @@ function buildPseudoDescription(normalProfile) {
   return parts.filter(Boolean).join(" ").trim();
 }
 
+/* Ist der Schalter nicht lesbar, laeuft der Zweitaufruf wie im Normalbetrieb
+   weiter — eine Kostenoptimierung darf keinen Funktionsausfall ausloesen. */
 async function isBeastAdsCallEnabledSafe() {
   try {
     return await isBeastAdsCallEnabled();

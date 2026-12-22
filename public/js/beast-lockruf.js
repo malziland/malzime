@@ -14,8 +14,8 @@
  * WORAN ES HAENGT. Am Ereignis PROFIL_FERTIG. Das senden ZWEI Stellen, weil
  * es zwei Wege zu einem fertigen Profil gibt:
  *
- *   js/live-anzeige.js  am Ende der gestaffelten Enthuellung
- *   js/api.js           wenn gar keine Enthuellung laeuft
+ *   js/live-anzeige.js     am Ende der gestaffelten Enthuellung
+ *   js/ergebnis-zeigen.js  wenn gar keine Enthuellung laeuft
  *
  * Der zweite Weg ist der leicht zu uebersehende, und er ist kein Randfall:
  * Ohne Live-Text gibt es keine Enthuellung — bei Tier-Profilen, bei
@@ -46,7 +46,7 @@
  */
 
 /** „Ein fertiges Profil steht da." Gesendet von js/live-anzeige.js (nach der
-    Enthuellung) und js/api.js (wenn keine laeuft). */
+    Enthuellung) und js/ergebnis-zeigen.js (wenn keine laeuft). */
 export const PROFIL_FERTIG = "malzime:profil-fertig";
 
 /* Ruhe nach dem Aufbau, bevor der Lockruf kommt. */

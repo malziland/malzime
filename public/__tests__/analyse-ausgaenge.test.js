@@ -19,7 +19,7 @@
  * angesagt. Auf jedem Fehlerweg trägt die Fehlermeldung die Ansage selbst.
  */
 import { describe, it, test, expect, beforeEach, afterEach, vi } from "vitest";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setupDOM } from "./setup.js";
@@ -65,6 +65,27 @@ function vorkommen(muster) {
 }
 
 describe("Fläche: zurückgesetzt wird an EINER Stelle", () => {
+  /* Seit der Ablauf auf mehrere Dateien verteilt ist (22.12.2026), genügt der
+     Blick in api.js nicht. Die zwei Stellen außerhalb sind die Auswahl eines
+     anderen Fotos: Dort endet kein Durchgang, dort wird einer abgelöst. */
+  it("in keiner anderen Datei als den bekannten", () => {
+    const oeffentlich = join(HIER, "..");
+    const dateien = ["app.js", ...readdirSync(join(oeffentlich, "js")).map((n) => `js/${n}`)];
+    const treffer = dateien
+      .filter((d) => d.endsWith(".js"))
+      .flatMap((d) => {
+        const quelle = readFileSync(join(oeffentlich, d), "utf8");
+        return (quelle.match(/state\.(isAnalyzing|uploadLaeuft)\s*=\s*false/g) ?? []).map((z) => `${d}: ${z}`);
+      });
+    expect(treffer.sort()).toEqual([
+      "app.js: state.isAnalyzing = false",
+      "js/api.js: state.isAnalyzing = false",
+      "js/api.js: state.uploadLaeuft = false",
+      "js/api.js: state.uploadLaeuft = false",
+      "js/demo.js: state.isAnalyzing = false",
+    ]);
+  });
+
   it("`state.isAnalyzing = false` steht nur in beendeAnalyse", () => {
     expect(vorkommen(/state\.isAnalyzing\s*=\s*false/)).toBe(1);
     expect(funktion("function beendeAnalyse(").join("\n")).toMatch(/state\.isAnalyzing = false;/);

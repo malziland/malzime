@@ -4,6 +4,16 @@ Alle relevanten Aenderungen an malziME werden hier dokumentiert.
 
 Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [Unveröffentlicht]
+
+### Intern
+
+- **Der Analyse-Ablauf im Browser ist in benannte Schritte zerlegt.** Bisher stand er in
+  einer Funktion mit 53 Verzweigungen, jetzt hat keine seiner Funktionen mehr als 15. Am
+  Verhalten ändert sich nichts; 88 neue Tests halten jeden Ausgang samt Reihenfolge fest.
+- **Neue Funktionen haben höchstens 15 Verzweigungen.** Was darüber lag, steht auf einer
+  Liste, die nur kürzer werden darf.
+
 ## [5.10.1] — 2026-12-22
 
 ### Behoben

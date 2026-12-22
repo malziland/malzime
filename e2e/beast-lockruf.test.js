@@ -147,7 +147,7 @@ test.describe("Beast-Lockruf", () => {
     await analyseLaufen(page);
     await expect(page.locator("html")).toHaveAttribute("data-has-result", "1", { timeout: 40000 });
     /* Nach einem Lauf OHNE Live-Text springt die Seite zurueck nach oben
-     (api.js: window.scrollTo top 0). Die Pille steht dann unterhalb des
+     (ergebnis-zeigen.js: window.scrollTo top 0). Die Pille steht dann unterhalb des
      Bildrands, und der Lockruf wartet zu Recht — ein Hinweis, den niemand
      sieht, ist keiner. Fuer die folgenden Messungen wird sie deshalb ins Bild
      geholt; das entspricht dem, was ein Mensch tut, sobald er das Profil lesen
@@ -220,7 +220,7 @@ test.describe("Beast-Lockruf", () => {
     await analyseLaufen(page);
     await expect(page.locator("html")).toHaveAttribute("data-has-result", "1", { timeout: 40000 });
     /* Nach einem Lauf OHNE Live-Text springt die Seite zurueck nach oben
-     (api.js: window.scrollTo top 0). Die Pille steht dann unterhalb des
+     (ergebnis-zeigen.js: window.scrollTo top 0). Die Pille steht dann unterhalb des
      Bildrands, und der Lockruf wartet zu Recht — ein Hinweis, den niemand
      sieht, ist keiner. Fuer die folgenden Messungen wird sie deshalb ins Bild
      geholt; das entspricht dem, was ein Mensch tut, sobald er das Profil lesen
@@ -291,7 +291,7 @@ test.describe("Beast-Lockruf", () => {
     await analyseLaufen(page);
     await expect(page.locator("html")).toHaveAttribute("data-has-result", "1", { timeout: 40000 });
     /* Nach einem Lauf OHNE Live-Text springt die Seite zurueck nach oben
-     (api.js: window.scrollTo top 0). Die Pille steht dann unterhalb des
+     (ergebnis-zeigen.js: window.scrollTo top 0). Die Pille steht dann unterhalb des
      Bildrands, und der Lockruf wartet zu Recht — ein Hinweis, den niemand
      sieht, ist keiner. Fuer die folgenden Messungen wird sie deshalb ins Bild
      geholt; das entspricht dem, was ein Mensch tut, sobald er das Profil lesen

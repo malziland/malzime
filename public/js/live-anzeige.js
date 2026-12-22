@@ -161,7 +161,7 @@ let enthuellung = null;
 /* Ist in diesem Durchgang die Enthüllung (schon) gestartet? Späte Wellen
    danach werden ignoriert — der vollständige Text steht ab da im Ergebnis. */
 let enthuellungGestartet = false;
-/* Wurde in diesem Durchgang Live-Text angezeigt? Entscheidet in api.js,
+/* Wurde in diesem Durchgang Live-Text angezeigt? Entscheidet in ergebnis-zeigen.js,
    ob nach dem Rendern die gestaffelte Enthüllung fährt. */
 let liveLief = false;
 /* v3.3.1: Haelt der Lauf gerade wegen eines Verbindungsabbruchs an? Karte und
@@ -978,7 +978,7 @@ export function schlusstext(texte) {
 }
 
 /**
- * Meldet, dass der Server fertig ist (api.js ruft das bei `done`, BEVOR das
+ * Meldet, dass der Server fertig ist (ergebnis-zeigen.js ruft das bei `done`, BEVOR das
  * Ergebnis gerendert wird): Der noch ungetippte Rest des aktiven Puffers
  * wird im Schnellvorlauf ausgetippt; das zurückgegebene Versprechen löst
  * auf, sobald er durch ist — erst dann darf die Enthüllung starten, sonst
@@ -1133,7 +1133,7 @@ function abschlussAnzeigen() {
      Stellen — normales Enthuellungs-Ende und Abkuerzen —, im Fehler- und
      Abbruchpfad NIE. Genau deshalb haengt der Beast-Lockruf hier und nicht an
      fuehrungBeenden(), das auch bei Fehlern feuert. Den Fall OHNE Enthuellung
-     meldet js/api.js (js/beast-lockruf.js). */
+     meldet js/ergebnis-zeigen.js (js/beast-lockruf.js). */
   document.dispatchEvent(new CustomEvent(PROFIL_FERTIG));
 }
 

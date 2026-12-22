@@ -37,6 +37,8 @@ const ERLAUBTE_FELDER = new Set([
   "zeitsprung",
   /* Ausweichweg ueber die Hilfsdatei (09.11.2026), gespiegelt in handle-errors.js. */
   "ausweichweg",
+  /* Zahl der Hochlade-Versuche (17.12.2026), gespiegelt in handle-errors.js. */
+  "versuche",
   "timings",
 ]);
 
@@ -87,9 +89,13 @@ describe("Vertrag der Fehlermeldung (logClientError)", () => {
   test("kein Aufruf erfindet ein Kontext-Feld, das der Logger verwirft", () => {
     const verstoesse = [];
     for (const { pfad, argumente } of stellen) {
-      const objekt = argumente.slice(argumente.indexOf("{") + 1);
-      if (!argumente.includes("{")) continue;
-      for (const [, schluessel] of objekt.matchAll(/(?:^|[,{])\s*([A-Za-z_][\w]*)\s*:/g)) {
+      /* `${name}` in einer Textvorlage ist kein Feld. */
+      const ohnePlatzhalter = argumente.replace(/\$\{[^}]*\}/g, "");
+      if (!ohnePlatzhalter.includes("{")) continue;
+      const objekt = ohnePlatzhalter.slice(ohnePlatzhalter.indexOf("{") + 1);
+      /* Auch die Kurzschreibweise (`traceId,` statt `traceId: traceId,`): Bis
+         22.12.2026 lief sie an dieser Pruefung vorbei. */
+      for (const [, schluessel] of objekt.matchAll(/(?<=^|[,{])\s*([A-Za-z_][\w]*)\s*(?=[:,}])/g)) {
         if (!ERLAUBTE_FELDER.has(schluessel)) verstoesse.push(`${pfad}: unbekanntes Feld "${schluessel}"`);
       }
     }

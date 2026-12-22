@@ -213,4 +213,21 @@ function istAbsage(parsed, { text = "", finishReason } = {}) {
   });
 }
 
-module.exports = { fehlendeKarten, fehlendeTeile, ergaenze, istAbsage, ohneAbsageFazit };
+/** Der erste Versuch riss ab, seine Karten sind aufgehoben. Hat der zweite
+   weniger, gelten die aufgehobenen, ergaenzt um das, was nur der zweite hat —
+   nach denselben Regeln wie bei der Nachfrage (Schluss-Audit 22.12.2026, S3-K01).
+   @param {KiAntwort|null} aufgehoben
+   @param {KiAntwort|null} zweite */
+function dasVollstaendigere(aufgehoben, zweite) {
+  if (!aufgehoben || !zweite) return zweite || aufgehoben;
+  ohneAbsageFazit(zweite);
+  const fehlt = (/** @type {KiAntwort} */ antwort) => {
+    const { standard, beast } = fehlendeTeile(antwort);
+    return standard.length + beast.length;
+  };
+  if (fehlt(zweite) <= fehlt(aufgehoben)) return zweite;
+  ergaenze(aufgehoben, zweite);
+  return aufgehoben;
+}
+
+module.exports = { dasVollstaendigere, fehlendeKarten, fehlendeTeile, ergaenze, istAbsage, ohneAbsageFazit };

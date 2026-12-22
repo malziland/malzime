@@ -44,7 +44,7 @@ const {
 const { meldungOhneInhalt } = require("./protokoll-ohne-inhalt");
 
 const { extrahiereLiveText, escapeXml, ohneWerbeAbsagen } = require("./mistral-antwort");
-const { fehlendeTeile, ergaenze, istAbsage, ohneAbsageFazit } = require("./mistral-nachfrage");
+const { dasVollstaendigere, fehlendeTeile, ergaenze, istAbsage, ohneAbsageFazit } = require("./mistral-nachfrage");
 const { baueErgebnis } = require("./mistral-ergebnis");
 const { WERBE_ANFORDERUNG } = require("./minor-safety");
 const { kindBis13 } = require("./alters-auslese");
@@ -132,23 +132,6 @@ function baueAuftrag({ imageBuffer, mimeType, lang, modell, prompts, opts }) {
       },
     ],
   };
-}
-
-/** Der erste Versuch riss ab, seine Karten sind aufgehoben. Hat der zweite
-   weniger, gelten die aufgehobenen, ergaenzt um das, was nur der zweite hat —
-   nach denselben Regeln wie bei der Nachfrage (Schluss-Audit 22.12.2026, S3-K01).
-   @param {KiAntwort|null} aufgehoben
-   @param {KiAntwort|null} zweite */
-function dasVollstaendigere(aufgehoben, zweite) {
-  if (!aufgehoben || !zweite) return zweite || aufgehoben;
-  ohneAbsageFazit(zweite);
-  const fehlt = (/** @type {KiAntwort} */ antwort) => {
-    const { standard, beast } = fehlendeTeile(antwort);
-    return standard.length + beast.length;
-  };
-  if (fehlt(zweite) <= fehlt(aufgehoben)) return zweite;
-  ergaenze(aufgehoben, zweite);
-  return aufgehoben;
 }
 
 /**

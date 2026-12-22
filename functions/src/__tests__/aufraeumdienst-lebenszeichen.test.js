@@ -209,6 +209,20 @@ describe("etwas laesst sich nicht loeschen", () => {
     expect(uebrig()).toBe(30);
     expect(fehler()).toEqual([]);
   });
+
+  /* Schluss-Audit 22.12.2026, S4-K02: Die Grenze steht in index.js, die Fristen
+     in aufraeum-abfragen.js; hier werden sie gegeneinander gehalten. */
+  test("die ganze Datenbank haengt: Der Lauf endet mit 30 Sekunden Abstand zur echten Laufzeitgrenze", async () => {
+    const quelle = require("fs").readFileSync(require("path").join(__dirname, "..", "index.js"), "utf8");
+    const grenze = Number(/exports\.reapJobs = onSchedule\([\s\S]*?timeoutSeconds: (\d+)/.exec(quelle)[1]) * 1000;
+    speicher.vor(() => new Promise(() => {}));
+    deleteImage.mockImplementation(() => new Promise(() => {}));
+    let fertig = false;
+    const versprechen = reapJobs().then(() => (fertig = true));
+    await jest.advanceTimersByTimeAsync(grenze - 30000);
+    expect(fertig).toBe(true);
+    await versprechen;
+  });
 });
 
 test("das Lebenszeichen wird hoechstens alle zehn Minuten geschrieben", async () => {

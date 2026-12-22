@@ -222,6 +222,7 @@ functions/src/__tests__/statistik.test.js
 functions/src/__tests__/statusabfrage-wege.test.js
 functions/src/__tests__/stundenlimit-am-zustand.test.js
 functions/src/__tests__/stundenzaehler-wege.test.js
+functions/src/__tests__/tageslauf-zeitgrenzen.test.js
 functions/src/__tests__/tageswachen-wege.test.js
 functions/src/__tests__/throttle.test.js
 functions/src/__tests__/typpruefung-script.test.js
@@ -298,6 +299,7 @@ public/__tests__/i18n-rechtslinks.test.js
 public/__tests__/i18n.test.js
 public/__tests__/karte-abfolge.test.js
 public/__tests__/karten-zeitgeber.test.js
+public/__tests__/kein-einzelner-test.test.js
 public/__tests__/keine-rechtsrisiken-oeffentlich.test.js
 public/__tests__/klang.test.js
 public/__tests__/live-anzeige-pause.test.js

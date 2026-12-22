@@ -34,16 +34,22 @@ let texteDa = false; /* eine Sprachdatei ist geladen */
 /* Solange keine da ist: die deutschen Texte des Hochlade-Wegs aus der Seite
    (index.html, #ersatzTexte). Ohne sie stand im Netzausfall ein Kuerzel wie
    „error.networkError“ da (Schluss-Audit 22.12.2026, S1-K01). */
+/** Lange Saetze sind in der Seite umbrochen; gezeigt werden sie in einer Zeile.
+ * @param {HTMLElement} el */
+const einzeilig = (el) => (el.textContent ?? "").trim().replace(/\s+/g, " ");
 const ersatztexte = () => {
   const vorlage = /** @type {HTMLTemplateElement|null} */ (document.getElementById("ersatzTexte"));
   return /** @type {HTMLElement[]} */ (vorlage ? [...vorlage.content.children] : []);
 };
 /** @param {string} key */
-const ersatzText = (key) => ersatztexte().find((el) => el.dataset.ersatz === key)?.textContent || undefined;
+const ersatzText = (key) => {
+  const el = ersatztexte().find((e) => e.dataset.ersatz === key);
+  return el && einzeilig(el);
+};
 /** Zu welchem Schluessel gehoert dieser Ersatztext? Damit er uebersetzt wird,
  * sobald die Sprachdatei da ist (sprachumschalter.js).
  * @param {string} text */
-export const schluesselZuErsatztext = (text) => ersatztexte().find((el) => el.textContent === text)?.dataset.ersatz;
+export const schluesselZuErsatztext = (text) => ersatztexte().find((el) => einzeilig(el) === text)?.dataset.ersatz;
 let wahlNr = 0; /* zaehlt jede Sprachwahl, siehe setLanguage */
 /** Beendet das Warten einer ueberholten Wahl sofort. */
 let wahlBeenden = () => {};

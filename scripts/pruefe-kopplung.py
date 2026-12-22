@@ -132,6 +132,7 @@ ZEILEN_GRENZEN = {
     # mistral-ergebnis.js, der Datenstrom wird in mistral-strom.js gelesen.
     "functions/src/mistral.js": 660,
     "functions/src/mistral-ergebnis.js": 235,
+    "functions/src/mistral-nachfrage.js": 245,  # 22.12.2026: samt Erkennen einer Absage und Wahl zwischen zwei Versuchen
     # Abgetrennt 13.10.2026: was am Auftrag je Analyse wechselt (Marken-Sperre,
     # Formvorlage). mistral.js waere mit der Vorlagenwahl auf 814 gewachsen.
     "functions/src/auftrag-wechsel.js": 95,
@@ -199,7 +200,10 @@ ZEILEN_GRENZEN = {
     # diese Dateien heute, weil sie viel erklaeren.
     "public/app.js": 475,  # 22.12.2026, vorher 455: Neuzeichnen, wenn die Sprachdatei spaet kommt
     "public/styles.css": 4960,
-    "public/index.html": 620,
+    # 22.12.2026 von 620: die deutschen Ersatztexte, die ohne Sprachdatei stehen muessen;
+    # sie in ein Modul zu legen hiesse deutsche Texte im Programm.
+    "public/js/i18n.js": 420,
+    "public/index.html": 700,
     "scripts/deploy.sh": 1410,
     # 16.10.2026: 1480 -> 1600 (gemessen 1520 + rund 5 %). Neu: der Vertrag der Teil-Jobs
     # (verteilte Browser-Tests) — er liest dieselben Job-Bloecke mit denselben Helfern.

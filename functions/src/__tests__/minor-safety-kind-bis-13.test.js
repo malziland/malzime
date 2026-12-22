@@ -87,6 +87,8 @@ describe("Altersgrenze", () => {
     ["weiblich, unter 19", false],
     ["männlich, unter 30", false],
     ["weiblich, 14 bis 16", false],
+    ["weiblich, Schätzwert 14–17", false],
+    ["female, my guess 14 to 17", false],
     ["female, 14 to 16", false],
     ["weiblich, ab 14", false],
     /* Schluss-Audit 22.12.2026, S3-K02: Im Zweifel Kind. */

@@ -25,6 +25,7 @@ const { reapJobs } = require("./handle-reap");
 const { pruefeZusagen } = require("./handle-erinnerung");
 const { pruefeLaufzeit } = require("./laufzeit-wache");
 const { pruefeKapazitaet } = require("./kapazitaets-wache");
+const { mitZeitgrenze, tagespruefung } = require("./wachen-hilfen");
 const { geltendeWerte, _cacheLeeren, ZUSAGE_LOESCHFRISTEN } = require("./betriebsprofil");
 const { sendeNtfy } = require("./notify");
 const { schreibeTageswacheLebenszeichen } = require("./erinnerungs-waechter");
@@ -259,94 +260,52 @@ exports.laufzeitWache = onSchedule(
     secrets: [ntfyUrl, ntfyTopic],
   },
   async () => {
+    /* ZUERST der Aufraeumdienst, der alle uebrigen Wachen traegt (S4-K01). Jede
+       Pruefung hat ihre eigene Zeitgrenze, zusammen unter den 60 s dieses Laufs:
+       Antwortet Google auf eine nicht, kommen die anderen trotzdem dran
+       (Schluss-Audit 22.12.2026, S4-K01). */
+    await tagespruefung("aufraeumdienst-wache", 10000, () => pruefeAufraeumdienst({ melder: push }));
+
     /* Der erste Zugriff einer frischen Instanz ist der traegste: Gelingt er
        hier, haben alle drei Pruefungen den Satz. */
-    await satzGeduldigLesen().catch(() => {});
-    try {
-      const ergebnis = await pruefeLaufzeit({ melder: push });
-      /* Auch der unauffaellige Lauf wird protokolliert — sonst laesst sich nicht
-         unterscheiden, ob die Wache "in Ordnung" meldet oder gar nicht lief
-         (KERN 4: ein stiller Ausfall darf nie wie ein Bestehen aussehen). */
-      console.log(JSON.stringify({ step: "laufzeit-wache", ...ergebnis }));
-    } catch (fehler) {
-      console.error(
-        JSON.stringify({
-          step: "laufzeit-wache",
-          status: "fehler",
-          grund: String(/** @type {Fehler} */ (fehler).message),
-        })
-      );
-    }
+    await mitZeitgrenze(satzGeduldigLesen(), 8000).catch(() => {});
+    /* Auch der unauffaellige Lauf wird protokolliert — sonst laesst sich nicht
+       unterscheiden, ob die Wache "in Ordnung" meldet oder gar nicht lief
+       (KERN 4: ein stiller Ausfall darf nie wie ein Bestehen aussehen). */
+    await tagespruefung("laufzeit-wache", 12000, () => pruefeLaufzeit({ melder: push }));
 
-    /* Zweite Pruefung im selben taeglichen Lauf: Stimmen Code und echte
-       Warteschlange noch ueberein?
+    /* BEWUSST KEINE EIGENEN FUNCTIONS fuer die weiteren Pruefungen. Am 29.08. hat
+       der Infrastruktur-Waechter eine Auslieferung gestoppt, weil die neu
+       angelegte `laufzeitWache` nicht im Filter der Fehler-Alarmierung stand —
+       jede neue Function zieht diese Nacharbeit nach sich.
 
-       BEWUSST KEINE EIGENE FUNCTION. Am 29.08. hat der Infrastruktur-Waechter
-       eine Auslieferung gestoppt, weil die neu angelegte `laufzeitWache` nicht
-       im Filter der Fehler-Alarmierung stand — jede neue Function zieht diese
-       Nacharbeit nach sich. Zwei fachlich verwandte Tagespruefungen in einer
-       Function ersparen sie, und der Zeitpunkt ist ohnehin derselbe.
-
-       Ein Fehler hier darf die Laufzeit-Pruefung nicht nachtraeglich
-       entwerten — sie ist oben bereits gelaufen und protokolliert. */
-    /* Zuerst der Einstellungssatz: Ohne ihn laeuft keine einzige Analyse.
+       Zuerst der Einstellungssatz: Ohne ihn laeuft keine einzige Analyse.
        Die Alarmierung ueber den Analyse-Pfad greift erst, WENN jemand es
        versucht — liegt der Fehler nachts vor, erfaehrt es niemand bis zum
        ersten Nutzer am Morgen. Diese Pruefung um 7:20 findet ihn vorher. */
-    try {
+    await tagespruefung("betriebsprofil-wache", 10000, async () => {
       const { werte, quelle, profil, grund, nichtLesbar } = await satzGeduldigLesen();
-      if (nichtLesbar) {
-        /* Fehlerzeile genuegt (sie kommt per E-Mail und Push): "KEINE Analyse"
-           waere eine Behauptung — die anderen Instanzen haben den Satz noch. */
-        console.error(JSON.stringify({ step: "betriebsprofil-wache", status: "nicht-lesbar", grund }));
-      } else if (!werte) {
-        const text =
+      if (werte && !nichtLesbar) return { status: "ok", quelle, profil };
+      if (!nichtLesbar) {
+        await push(
           `KEIN gueltiger Einstellungssatz — es laeuft derzeit KEINE Analyse. ` +
-          `Grund: ${grund || "unbekannt"}. Firestore-Dokument config/betriebsprofil pruefen.` +
-          hinweisOhneSatz();
-        await push(text);
-        console.error(JSON.stringify({ step: "betriebsprofil-wache", status: "kein-satz", grund }));
-      } else {
-        console.log(JSON.stringify({ step: "betriebsprofil-wache", status: "ok", quelle, profil }));
+            `Grund: ${grund || "unbekannt"}. Firestore-Dokument config/betriebsprofil pruefen.` +
+            hinweisOhneSatz()
+        );
       }
-    } catch (fehler) {
-      console.error(
-        JSON.stringify({
-          step: "betriebsprofil-wache",
-          status: "fehler",
-          grund: String(/** @type {Fehler} */ (fehler).message),
-        })
-      );
-    }
+      /* Nicht lesbar: Die Fehlerzeile genuegt (sie kommt per E-Mail und Push);
+         "KEINE Analyse" waere eine Behauptung — andere Instanzen haben den Satz noch. */
+      const status = nichtLesbar ? "nicht-lesbar" : "kein-satz";
+      console.error(JSON.stringify({ step: "betriebsprofil-wache", status, grund }));
+      return null;
+    });
 
-    try {
+    /* Stimmen Code und echte Warteschlange noch ueberein? */
+    await tagespruefung("kapazitaets-wache", 10000, async () => {
       const kapazitaet = await pruefeKapazitaet();
-      if (kapazitaet.auffaellig && kapazitaet.meldung) {
-        await push(kapazitaet.meldung);
-      }
-      console.log(JSON.stringify({ step: "kapazitaets-wache", ...kapazitaet }));
-    } catch (fehler) {
-      console.error(
-        JSON.stringify({
-          step: "kapazitaets-wache",
-          status: "fehler",
-          grund: String(/** @type {Fehler} */ (fehler).message),
-        })
-      );
-    }
-
-    /* S4-K01: Laeuft der Aufraeumdienst, der alle uebrigen Wachen traegt? */
-    try {
-      console.log(JSON.stringify({ step: "aufraeumdienst-wache", ...(await pruefeAufraeumdienst({ melder: push })) }));
-    } catch (fehler) {
-      console.error(
-        JSON.stringify({
-          step: "aufraeumdienst-wache",
-          status: "fehler",
-          grund: String(/** @type {Fehler} */ (fehler).message),
-        })
-      );
-    }
+      if (kapazitaet.auffaellig && kapazitaet.meldung) await push(kapazitaet.meldung);
+      return kapazitaet;
+    });
 
     /* P5-K03: Bleibt dieser Lauf aus, meldet es der Aufraeumdienst. */
     await schreibeTageswacheLebenszeichen();

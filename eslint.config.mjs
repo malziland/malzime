@@ -58,7 +58,7 @@ export default [
       "no-console": "off",
       /* SPERRKLINKE JE FUNKTION (TEST-2026-10-03-44). Hoechstens 15 Wege, seit
          22.12.2026 ohne Ausnahme (dazu funktionen-hoechstens-15-wege.test.js). Die
-         Laenge ist der Stand der laengsten Funktion im Browser (renderGpsMap):
+         Laenge ist der Stand der laengsten Funktion im Browser (initEchtheitspruefung):
          kein Zielwert, sie verhindert nur, dass es mehr wird. Wer sie kleiner
          macht, zieht die Zahl nach. Gilt nur fuer das Programm, nicht fuer die Tests. */
       complexity: ["error", 15],

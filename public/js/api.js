@@ -248,15 +248,13 @@ const UEBERGABE_PAUSE_MS = 3 * 60 * 1000;
 let seitWannVerborgen = 0;
 
 /** Die Seite wartete auf die Verbindung, und abgeholt wird nichts mehr:
-   Zusage weg, dafuer eine Meldung, was zu tun ist.
-*/
+   Zusage weg. Was zu tun ist, sagt die Meldung des Aufrufers. */
 function wartenAufgeben() {
   state.wartetAufVerbindung = false;
   verbindungsPruefungStoppen();
   liveAbbrechenWegenFehler();
   stopScanAnim(true);
   textSetzen(elements.scanText, "");
-  setStatus(t("error.queueAbandoned"), undefined, "error.queueAbandoned");
 }
 
 export function initHintergrundWiederaufnahme() {
@@ -284,6 +282,7 @@ export function initHintergrundWiederaufnahme() {
          darf dann nicht stehen bleiben: Die Meldung sagt, was zu tun ist. */
       if (state.wartetAufVerbindung) {
         wartenAufgeben();
+        setStatus(t("error.queueAbandoned"), undefined, "error.queueAbandoned");
         meldeSichtbarenFehler("error.queueAbandoned", "uebergabe-pause");
       }
       return;
@@ -767,6 +766,7 @@ export async function resumeQueueJob({ force = false } = {}) {
        22.12.2026, S1-K03). */
     if (state.wartetAufVerbindung) {
       wartenAufgeben();
+      setStatus(t("error.queueAbandoned"), undefined, "error.queueAbandoned");
       meldeSichtbarenFehler("error.queueAbandoned", "zustellfrist");
     }
     return;

@@ -26,6 +26,8 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 - Wer während der Analyse eine fremde Datei auf die Seite zieht, bricht sie nicht mehr ab.
 - Wer einen Sprachwechsel abbricht, während das Foto schon wartet, wartet nicht mehr mit.
 - Wird die Analyse während eines App-Wechsels fertig, tippt der Text trotzdem zu Ende.
+- Die englische Datenschutzseite sagt jetzt wie die deutsche: Unter 14 braucht jedes eigene Foto die
+  Erlaubnis der Eltern, nicht nur eines, auf dem man selbst zu sehen ist.
 - Anonyme Fehlermeldungen nennen Edge, Chrome und Firefox auf Handys mit dem richtigen Namen.
 
 ### Intern
@@ -35,6 +37,8 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 - Die Hinweise der Code-Prüfung von GitHub sind abgearbeitet: Die lokalen Testserver schlagen
   Dateien in einer Liste nach, und die nächtliche Kontrolle prüft das Zertifikat vollständig.
 - Kommt dasselbe Foto zweimal zugleich an und scheitert, gibt es einen Alarm und eine Zählung.
+- Hängt bei der täglichen Selbstprüfung eine Abfrage, laufen die übrigen Prüfungen trotzdem.
+- Ein beim Fehlersuchen vergessener Einzeltest kann die übrigen Tests nicht mehr unbemerkt abschalten.
 - Fehlt auch nach der Nachfrage ein Teil der KI-Antwort, steht das im Protokoll.
 - Scheitert der Versand einer Nachricht der Wachen sofort, bleibt der nächste Alarm möglich.
 

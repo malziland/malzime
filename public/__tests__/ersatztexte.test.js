@@ -22,7 +22,7 @@ const vor = (ms) => vi.advanceTimersByTimeAsync(ms);
 function ersatz() {
   const dok = new window.DOMParser().parseFromString(readFileSync(join(PUBLIC, "index.html"), "utf8"), "text/html");
   const alle = [...dok.getElementById("ersatzTexte").content.children];
-  return Object.fromEntries(alle.map((el) => [el.dataset.ersatz, el.textContent]));
+  return Object.fromEntries(alle.map((el) => [el.dataset.ersatz, el.textContent.trim().replace(/\s+/g, " ")]));
 }
 
 describe("die Texte in der Seite", () => {
@@ -73,9 +73,15 @@ it("Netz ganz weg: verstaendliche Meldung auf Deutsch; mit dem Netz kommt sie au
   expect(alles).toContain(TEXTE.de["error.networkError"]);
   expect(alles).not.toMatch(KUERZEL);
 
+  /* Auch ein Ersatztext ohne eigenen Merker wird uebersetzt, sogar ein in der
+     Seite umbrochener. */
+  const probe = document.body.appendChild(document.createElement("p"));
+  probe.textContent = TEXTE.de["error.readFailed"];
+
   netz = true;
   window.dispatchEvent(new Event("online"));
   await vor(500);
   expect(seite.$("status").textContent).toContain(TEXTE.en["error.networkError"]);
+  expect(probe.textContent).toBe(TEXTE.en["error.readFailed"]);
   expect(document.body.textContent).not.toContain(TEXTE.de["scan.verbindungWackelt"]);
 });

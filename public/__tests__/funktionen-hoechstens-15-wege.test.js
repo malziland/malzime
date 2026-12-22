@@ -22,6 +22,28 @@ const GRENZE = 15;
 const HOECHSTENS_AUSNAHMEN = 0;
 const AUSNAHMEN = JSON.parse(readFileSync(join(WURZEL, "scripts", "funktionen-ausnahmen.json"), "utf8"));
 
+/** Die laengste Funktion der Programmdateien, gezaehlt wie in der Stil-Pruefung. */
+async function laengsteFunktion(muster, sourceType) {
+  const regel = ["error", { max: 1, skipBlankLines: false, skipComments: false }];
+  const eslint = new ESLint({
+    cwd: WURZEL,
+    overrideConfigFile: true,
+    allowInlineConfig: false,
+    overrideConfig: [
+      { ignores: ["**/__tests__/**", "public/lib/**"] },
+      {
+        files: ["**/*.{js,mjs,cjs}"],
+        languageOptions: { ecmaVersion: 2024, sourceType },
+        rules: { "max-lines-per-function": regel },
+      },
+    ],
+  });
+  const laengen = (await eslint.lintFiles(muster))
+    .flatMap((datei) => datei.messages)
+    .map((m) => Number(/too many lines \((\d+)\)/.exec(m.message)?.[1]));
+  return Math.max(...laengen);
+}
+
 async function messe(muster, sourceType, text) {
   const eslint = new ESLint({
     cwd: WURZEL,
@@ -99,6 +121,16 @@ describe("Funktionen haben hoechstens 15 Wege", () => {
 
   it("die Liste der Ausnahmen wird nur kuerzer", () => {
     expect(Object.keys(AUSNAHMEN)).toHaveLength(HOECHSTENS_AUSNAHMEN);
+  });
+
+  /* Schluss-Audit 22.12.2026, S5-K02: Nach dem Umbau stand die Grenze des Servers
+     96 Zeilen ueber der laengsten Funktion, und niemand merkte es. */
+  it.each([
+    ["eslint.config.mjs", "public/**/*.{js,mjs,cjs}", "module"],
+    ["functions/eslint.config.js", "functions/src/**/*.{js,mjs,cjs}", "commonjs"],
+  ])("die Laengengrenze in %s ist die laengste Funktion von heute", async (datei, muster, art) => {
+    const grenze = /"max-lines-per-function": \["error", \{ max: (\d+)/.exec(readFileSync(join(WURZEL, datei), "utf8"));
+    expect(Number(grenze?.[1])).toBe(await laengsteFunktion([muster], art));
   });
 
   it("erkennt eine Funktion mit 16 Wegen und laesst eine mit 15 durch", async () => {

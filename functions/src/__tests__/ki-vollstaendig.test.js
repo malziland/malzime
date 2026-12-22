@@ -344,6 +344,11 @@ describe("die Grenzen der Absage-Erkennung", () => {
     expect(gilt(`Leider nein. ${fuell(300 - 12)}`)).toBe(false);
   });
 
+  test("ohne Karten genuegt eine Absage, die nur der weite Wortlaut kennt", () => {
+    expect(gilt("Darauf kann hier keine Antwort gegeben werden.")).toBe(true);
+    expect(gilt("Sorry.")).toBe(true);
+  });
+
   test("gesucht wird am Anfang: Ein spaeter Satz macht aus einem Fazit keine Absage", async () => {
     const spaet = `Dein Foto verrät viel. ${"Man sieht es. ".repeat(11)}Leider kann ich nicht helfen.`;
     const a = vorlage();

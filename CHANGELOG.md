@@ -4,6 +4,19 @@ Alle relevanten Aenderungen an malziME werden hier dokumentiert.
 
 Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [Unveröffentlicht]
+
+### Behoben
+
+- **Ein leeres Teil in der Antwort der KI lässt die Analyse nicht mehr scheitern.** Es wird
+  übersprungen, der Rest zählt.
+
+### Intern
+
+- **Der Aufruf der KI ist in benannte Schritte zerlegt.** Neun Funktionen hatten bis zu 43
+  Verzweigungen, jetzt hat keine mehr als 14. 135 neue Tests halten jeden Ausgang samt
+  Reihenfolge fest.
+
 ## [5.10.2] — 2026-12-22
 
 ### Intern

@@ -20,6 +20,7 @@
  */
 
 const { alsZahl } = require("./sicherheit");
+const { isLikelyTruncated, tryParseTruncated } = require("./json-abgeschnitten");
 let json5;
 try {
   json5 = require("json5");
@@ -200,158 +201,60 @@ function tryParseLenient(cleanedText) {
   }
 }
 
-/* ── Stufe 4: Truncation-Recovery ──────────────────────────────────── */
-
-/* Kommas und Leerraum am Textende abschneiden — von hinten gezaehlt: Das
-   Suchmuster `/[,\s]+$/` setzt an jeder Stelle einer Leerraum-Folge neu an und
-   rechnet bei langen Folgen quadratisch (BUG-2026-10-03-04). Gleiches Ergebnis. */
-function ohneKommaUndLeerraumAmEnde(text) {
-  let ende = text.length;
-  while (ende > 0 && (text[ende - 1] === "," || /\s/.test(text[ende - 1]))) ende--;
-  return text.slice(0, ende);
-}
-
-/* Schnelltest: hat der Text unbalancierte Klammern oder endet er mitten in einem
-   String? Wenn ja, ist Stufe 4 vor Stufe 2 sinnvoll, weil Stufe 2 sonst durch
-   ihren "slice bis zum letzten }" wertvolle Daten vor dem Truncation-Punkt
-   wegschneidet. */
-function isLikelyTruncated(text) {
-  let depth = 0;
-  let inString = false;
-  let escape = false;
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i];
-    if (escape) {
-      escape = false;
-      continue;
-    }
-    if (ch === "\\" && inString) {
-      escape = true;
-      continue;
-    }
-    if (ch === '"') {
-      inString = !inString;
-      continue;
-    }
-    if (inString) continue;
-    if (ch === "{" || ch === "[") depth++;
-    else if (ch === "}" || ch === "]") depth--;
-  }
-  return depth > 0 || inString;
-}
-
-/* Wenn der Output mitten im Wert abbricht: das letzte vollständig geschlossene
-   Konstrukt (Object, Array oder String-Value) finden, alles danach abschneiden,
-   dann alle offenen Klammern aus dem verbleibenden Stack in umgekehrter
-   Reihenfolge anhängen.
-
-   Stack-basiert: wir tracken offene Klammern und merken uns nach jedem Close
-   und nach jedem fertigen String die Position als möglichen Cut-Point. */
-function tryParseTruncated(cleanedText) {
-  if (!cleanedText || !cleanedText.startsWith("{")) {
-    return { parsed: null, error: new Error("not an object literal") };
-  }
-
-  const stack = []; /* '{' oder '[' */
-  let inString = false;
-  let escape = false;
-  let lastCleanEnd = -1; /* Position NACH dem letzten sauber geschlossenen Wert */
-  let stackAtCut = []; /* Snapshot des Stacks ZUM ZEITPUNKT von lastCleanEnd */
-
-  for (let i = 0; i < cleanedText.length; i++) {
-    const ch = cleanedText[i];
-
-    if (escape) {
-      escape = false;
-      continue;
-    }
-    if (ch === "\\" && inString) {
-      escape = true;
-      continue;
-    }
-    if (ch === '"') {
-      /* String-Open und String-Close — wir markieren KEINEN cleanEnd hier,
-         weil Strings sowohl Keys als auch Values sein können. Cut-Punkte
-         sind nur sicher nach geschlossenen Containern oder Primitives. */
-      inString = !inString;
-      continue;
-    }
-    if (inString) continue;
-
-    if (ch === "{" || ch === "[") {
-      stack.push(ch);
-    } else if (ch === "}" || ch === "]") {
-      stack.pop();
-      lastCleanEnd = i + 1;
-      stackAtCut = stack.slice();
-    } else if (/[\d.-]/.test(ch)) {
-      /* Sind wir gerade in einem Number-Token? Lese bis zum nicht-Zahl-Char. */
-      let j = i;
-      while (j < cleanedText.length && /[\d.eE\-+]/.test(cleanedText[j])) j++;
-      /* Steht nichts mehr dahinter, kann die Zahl halb sein ("0." oder "0" von
-         "0.85"): Sie zaehlt dann nicht als fertig (P3-K02). */
-      if (j < cleanedText.length) {
-        lastCleanEnd = j;
-        stackAtCut = stack.slice();
-      }
-      i = j - 1;
-    } else if (ch === "t" || ch === "f" || ch === "n") {
-      /* Literal-Tokens: true/false/null */
-      const literal =
-        ch === "t" && cleanedText.slice(i, i + 4) === "true"
-          ? 4
-          : ch === "f" && cleanedText.slice(i, i + 5) === "false"
-            ? 5
-            : ch === "n" && cleanedText.slice(i, i + 4) === "null"
-              ? 4
-              : 0;
-      if (literal > 0) {
-        lastCleanEnd = i + literal;
-        stackAtCut = stack.slice();
-        i += literal - 1;
-      }
-    }
-  }
-
-  if (lastCleanEnd === -1) {
-    return { parsed: null, error: new Error("no safe cut point found") };
-  }
-
-  /* Slice bis zum letzten sauberen Ende */
-  let truncated = cleanedText.slice(0, lastCleanEnd);
-
-  /* Trailing Whitespace und Komma weg (zwischen letzter Value und Cut-Tail) */
-  truncated = ohneKommaUndLeerraumAmEnde(truncated);
-
-  /* Falls wir mitten in einem "key":value-Paar abgeschnitten haben (Stack zeigt
-     `{` an, aber wir enden gerade nach einem String der ein KEY war, nicht
-     value), müssen wir auch das halbfertige Pair entfernen. Pattern: enden
-     mit `"...":` oder mit `"..."` ohne folgendes `:`. */
-  /* Trim trailing `"...":` (key gefolgt von Doppelpunkt, kein value) */
-  truncated = truncated.replace(/"[^"\\]*(?:\\.[^"\\]*)*"\s*:\s*$/, "");
-  /* Trim verbleibendes Komma nach so einer Entfernung */
-  truncated = ohneKommaUndLeerraumAmEnde(truncated);
-
-  /* Stack ZUM ZEITPUNKT DES CUTS in umgekehrter Reihenfolge schließen
-     (nicht den finalen Stack — der gilt für den vollen text, der hier
-     bereits abgeschnitten wurde). */
-  for (let i = stackAtCut.length - 1; i >= 0; i--) {
-    truncated += stackAtCut[i] === "{" ? "}" : "]";
-  }
-
-  try {
-    const parsed = JSON.parse(truncated);
-    return { parsed, stage: "truncation-recovery" };
-  } catch (e) {
-    return { parsed: null, error: e };
-  }
-}
+/* ── Stufe 4 (Truncation-Recovery): json-abgeschnitten.js ──────────── */
 
 /* ── Output-Bounds (Schutz vor übergroßen Werten, identisch zu SEC-004) ── */
 
-/* Begrenzt EINE Profil-Ebene. Die Antwort des Analyse-Aufrufs traegt Felder
-   ganz oben (etwa ad_targeting) und je ein Profil unter "standard" und
-   "beast" — applyBounds ruft das deshalb für jede vorhandene Ebene auf.
+/* SEC-02: Kategorie-Keys landen im Frontend in einem HTML-Attribut
+   (render.js: data-key="..."). Keys mit Sonderzeichen (etwa aus einem
+   eingeschleusten Text im Foto) werden verworfen — zusaetzlich zum
+   escapeHtml im Frontend. */
+const SAFE_CATEGORY_KEY = /^[a-zA-Z0-9_]{1,50}$/;
+
+function begrenzeKarte(key, cat) {
+  return {
+    label: typeof cat.label === "string" ? cat.label.slice(0, 200) : String(key),
+    value: typeof cat.value === "string" ? cat.value.slice(0, STRING_BOUND_CATEGORY) : "",
+    confidence: alsZahl(cat.confidence),
+  };
+}
+
+/* Karten, die kein Objekt sind (etwa ein Fliesstext), sind keine Karten. */
+function begrenzeKarten(categories) {
+  if (!categories || typeof categories !== "object") return {};
+  const bounded = {};
+  const catKeys = Object.keys(categories)
+    .filter((key) => SAFE_CATEGORY_KEY.test(key))
+    .slice(0, 20);
+  for (const key of catKeys) {
+    const cat = categories[key];
+    if (cat && typeof cat === "object") bounded[key] = begrenzeKarte(key, cat);
+  }
+  return bounded;
+}
+
+const begrenzeListe = (liste, zeichen, eintraege) =>
+  Array.isArray(liste)
+    ? liste
+        .filter((s) => typeof s === "string")
+        .map((s) => s.slice(0, zeichen))
+        .slice(0, eintraege)
+    : [];
+
+const begrenzeText = (text, zeichen) => (typeof text === "string" ? text.slice(0, zeichen) : "");
+
+/* Je Feld einer Profil-Ebene seine Grenze. */
+const GRENZEN_JE_FELD = {
+  categories: begrenzeKarten,
+  ad_targeting: (liste) => begrenzeListe(liste, STRING_BOUND_AD_TARGETING, 20),
+  manipulation_triggers: (liste) => begrenzeListe(liste, STRING_BOUND_MANIPULATION, 10),
+  profileText: (text) => begrenzeText(text, STRING_BOUND_PROFILE_TEXT),
+};
+
+/* Begrenzt EINE Profil-Ebene; ein Feld, das fehlt, bleibt weg. Die Antwort des
+   Analyse-Aufrufs traegt Felder ganz oben (etwa ad_targeting) und je ein Profil
+   unter "standard" und "beast" — applyBounds ruft das deshalb für jede
+   vorhandene Ebene auf.
 
    Vorher griffen die Bounds im Single-Large-Pfad NUR fuer das obere
    ad_targeting; Kartentexte, profileText und confidence aus standard/beast
@@ -359,55 +262,8 @@ function tryParseTruncated(cleanedText) {
    obwohl SECURITY.md sie als serverseitig begrenzt zusagt. */
 function boundProfileLevel(level) {
   if (!level || typeof level !== "object") return;
-
-  if (level.categories && typeof level.categories === "object") {
-    /* SEC-02: Kategorie-Keys landen im Frontend in einem HTML-Attribut
-       (render.js: data-key="..."). Keys mit Sonderzeichen (etwa aus einem
-       eingeschleusten Text im Foto) werden verworfen — zusaetzlich zum
-       escapeHtml im Frontend. */
-    const SAFE_CATEGORY_KEY = /^[a-zA-Z0-9_]{1,50}$/;
-    const catKeys = Object.keys(level.categories)
-      .filter((key) => SAFE_CATEGORY_KEY.test(key))
-      .slice(0, 20);
-    const bounded = {};
-    for (const key of catKeys) {
-      const cat = level.categories[key];
-      if (cat && typeof cat === "object") {
-        bounded[key] = {
-          label: typeof cat.label === "string" ? cat.label.slice(0, 200) : String(key),
-          value: typeof cat.value === "string" ? cat.value.slice(0, STRING_BOUND_CATEGORY) : "",
-          confidence: alsZahl(cat.confidence),
-        };
-      }
-    }
-    level.categories = bounded;
-  } else if (level.categories !== undefined) {
-    /* Karten, die kein Objekt sind (etwa ein Fliesstext), sind keine Karten. */
-    level.categories = {};
-  }
-
-  if (!Array.isArray(level.ad_targeting)) {
-    if (level.ad_targeting !== undefined) level.ad_targeting = [];
-  } else {
-    level.ad_targeting = level.ad_targeting
-      .filter((s) => typeof s === "string")
-      .map((s) => s.slice(0, STRING_BOUND_AD_TARGETING))
-      .slice(0, 20);
-  }
-
-  if (!Array.isArray(level.manipulation_triggers)) {
-    if (level.manipulation_triggers !== undefined) level.manipulation_triggers = [];
-  } else {
-    level.manipulation_triggers = level.manipulation_triggers
-      .filter((s) => typeof s === "string")
-      .map((s) => s.slice(0, STRING_BOUND_MANIPULATION))
-      .slice(0, 10);
-  }
-
-  if (typeof level.profileText === "string") {
-    level.profileText = level.profileText.slice(0, STRING_BOUND_PROFILE_TEXT);
-  } else if (level.profileText !== undefined) {
-    level.profileText = "";
+  for (const [feld, begrenze] of Object.entries(GRENZEN_JE_FELD)) {
+    if (level[feld] !== undefined) level[feld] = begrenze(level[feld]);
   }
 }
 
@@ -447,6 +303,19 @@ function applyBounds(parsed) {
    abgeschnittenen Antwort nicht verhindern. */
 const ohneVorsatz = (text) => (text.includes("{") ? text.slice(text.indexOf("{")) : text);
 
+/* Was eine Stufe geliefert hat: das gelesene Objekt, wenn es brauchbar ist,
+   sonst null. Erfolg und Fehlschlag werden gemeldet; fehlt nur das verlangte
+   Schema, bleibt die Stufe still. */
+function uebernimm({ parsed, error }, stufe, requireSchema, onRepair) {
+  if (parsed == null) {
+    onRepair(`${stufe}-failed`, error);
+    return null;
+  }
+  if (requireSchema && !parsed.categories) return null;
+  onRepair(stufe);
+  return parsed;
+}
+
 /* Stufen 2 bis 4. Gibt das gelesene Objekt zurueck oder null. */
 function repariere(text, tauschen, requireSchema, onRepair) {
   /* Wenn der Text offensichtlich abgeschnitten ist (unbalancierte Klammern oder
@@ -454,56 +323,32 @@ function repariere(text, tauschen, requireSchema, onRepair) {
      "slice bis zum letzten }" den Truncation-Tail zerstören und ad_targeting etc.
      gingen verloren. */
   const cleanedPreserved = ohneVorsatz(cleanLight(text, tauschen));
-  if (isLikelyTruncated(cleanedPreserved)) {
-    const truncated = tryParseTruncated(cleanedPreserved);
-    if (truncated.parsed != null) {
-      if (!requireSchema || (truncated.parsed && truncated.parsed.categories)) {
-        onRepair("truncation-recovery");
-        return truncated.parsed;
-      }
-    } else {
-      onRepair("truncation-recovery-failed", truncated.error);
-    }
+  const abgeschnitten = isLikelyTruncated(cleanedPreserved);
+  if (abgeschnitten) {
+    const gerettet = uebernimm(tryParseTruncated(cleanedPreserved), "truncation-recovery", requireSchema, onRepair);
+    if (gerettet != null) return gerettet;
   }
 
   /* Stufe 2: heuristisch (slice bis zum letzten `}`) */
   const heuristic = tryParseHeuristic(text, tauschen);
-  if (heuristic.parsed != null) {
-    if (!requireSchema || (heuristic.parsed && heuristic.parsed.categories)) {
-      onRepair("heuristic");
-      return heuristic.parsed;
-    }
-  } else {
-    onRepair("heuristic-failed", heuristic.error);
-  }
+  const geputzt = uebernimm(heuristic, "heuristic", requireSchema, onRepair);
+  if (geputzt != null) return geputzt;
 
   /* Stufe 3: json5 (tolerant) — operiert auf der heuristisch geslicten Variante,
      weil json5 nur Syntax-Toleranz bringt, kein Truncation-Healing. */
-  const cleanedAggressive = heuristic.cleaned || cleanHeuristic(text, tauschen);
   if (json5) {
-    const lenient = tryParseLenient(cleanedAggressive);
-    if (lenient.parsed != null) {
-      if (!requireSchema || (lenient.parsed && lenient.parsed.categories)) {
-        onRepair("lenient");
-        return lenient.parsed;
-      }
-    } else {
-      onRepair("lenient-failed", lenient.error);
-    }
+    const cleanedAggressive = heuristic.cleaned || cleanHeuristic(text, tauschen);
+    const tolerant = uebernimm(tryParseLenient(cleanedAggressive), "lenient", requireSchema, onRepair);
+    if (tolerant != null) return tolerant;
   }
 
   /* Stufe 4 als letzte Bremse — falls oben "looksTruncated" einen False-Negative
-     hatte und wir bis hierhin sind, probieren wir's nochmal. */
-  if (!isLikelyTruncated(cleanedPreserved)) {
-    const truncated = tryParseTruncated(cleanedPreserved);
-    if (truncated.parsed != null) {
-      if (!requireSchema || (truncated.parsed && truncated.parsed.categories)) {
-        onRepair("truncation-recovery");
-        return truncated.parsed;
-      }
-    }
-  }
-  return null;
+     hatte und wir bis hierhin sind, probieren wir's nochmal. Ein Fehlschlag wird
+     hier nicht gemeldet. */
+  if (abgeschnitten) return null;
+  return uebernimm(tryParseTruncated(cleanedPreserved), "truncation-recovery", requireSchema, (stufe) => {
+    if (stufe === "truncation-recovery") onRepair(stufe);
+  });
 }
 
 /* parseSafely(text, options?)
@@ -526,15 +371,8 @@ function parseSafely(text, options = {}) {
   }
 
   /* Stufe 1: direkt versuchen */
-  const direct = tryParseDirect(text);
-  if (direct.parsed != null) {
-    if (!requireSchema || (direct.parsed && direct.parsed.categories)) {
-      onRepair("direct");
-      return applyBounds(direct.parsed);
-    }
-  } else {
-    onRepair("direct-failed", direct.error);
-  }
+  const direkt = uebernimm(tryParseDirect(text), "direct", requireSchema, onRepair);
+  if (direkt != null) return applyBounds(direkt);
 
   /* Zuerst mit dem Text, wie er ist: „Nein“ in einem Kartentext ist gueltig,
      und getauscht wuerde das Schlusszeichen vor Komma oder Doppelpunkt den Text

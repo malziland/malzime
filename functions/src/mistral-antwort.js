@@ -181,37 +181,43 @@ const STANDARD_SCHLUESSEL = '"standard"';
 
 const BEAST_SCHLUESSEL = '"beast"';
 
-function extrahiereKarten(jsonPraefix, vonIdx, bisIdx, alterVerbergen = () => false) {
-  if (typeof jsonPraefix !== "string" || vonIdx < 0) return [];
+/* Ein Wert unter dem Kartenschluessel, sobald er ganz da und nicht leer ist. */
+function fertigerWert(bereich, abIdx, schluessel) {
+  const fund = findeProfileTextWert(bereich, abIdx, schluessel);
+  return fund && fund.abgeschlossen && fund.text ? fund : null;
+}
+
+/* Eine Karte aus dem angefangenen JSON, oder null, solange sie nicht fertig ist. */
+function leseKarte(bereich, vonIdx, schluessel) {
+  const marke = `"${schluessel}"`;
+  const idx = bereich.indexOf(marke, vonIdx);
+  if (idx < 0) return null;
+  /* Das Schema legt `label` VOR `value` — beide muessen komplett sein, sonst
+     stuende eine Karte ohne Beschriftung oder mit halbem Satz da. */
+  const bezeichnung = fertigerWert(bereich, idx, KARTEN_LABEL_SCHLUESSEL);
+  const wert = fertigerWert(bereich, idx, KARTEN_WERT_SCHLUESSEL);
+  if (!bezeichnung || !wert) return null;
+  /* Liegt zwischen dem Kartenschluessel und dem gefundenen `"value"` ein
+     ANDERER Kartenschluessel, gehoert der Wert zur naechsten Karte — diese
+     hier hat dann selbst noch keinen. Dieselbe Verankerung wie bei
+     standard/beast, nur eine Ebene tiefer. */
+  const dazwischen = bereich.slice(idx + marke.length, wert.schluesselIdx);
+  if (REQUIRED_CARDS.some((k) => k !== schluessel && dazwischen.includes(`"${k}"`))) return null;
+  return { schluessel, bezeichnung: bezeichnung.text, wert: wert.text };
+}
+
+function extrahiereKarten(jsonPraefix, vonIdx, bisIdx, alterVerbergen) {
+  if (vonIdx < 0) return [];
   const bereich = bisIdx > vonIdx ? jsonPraefix.slice(0, bisIdx) : jsonPraefix;
-  const fertige = [];
-  for (const schluessel of REQUIRED_CARDS) {
-    const marke = `"${schluessel}"`;
-    const idx = bereich.indexOf(marke, vonIdx);
-    if (idx < 0) continue;
-    /* Das Schema legt `label` VOR `value` — beide muessen komplett sein, sonst
-       stuende eine Karte ohne Beschriftung oder mit halbem Satz da. */
-    const bezeichnung = findeProfileTextWert(bereich, idx, KARTEN_LABEL_SCHLUESSEL);
-    if (!bezeichnung || !bezeichnung.abgeschlossen || !bezeichnung.text) continue;
-    const wert = findeProfileTextWert(bereich, idx, KARTEN_WERT_SCHLUESSEL);
-    if (!wert || !wert.abgeschlossen || !wert.text) continue;
-    /* Liegt zwischen dem Kartenschluessel und dem gefundenen `"value"` ein
-       ANDERER Kartenschluessel, gehoert der Wert zur naechsten Karte — diese
-       hier hat dann selbst noch keinen. Dieselbe Verankerung wie bei
-       standard/beast, nur eine Ebene tiefer. */
-    const dazwischen = bereich.slice(idx + marke.length, wert.schluesselIdx);
-    if (REQUIRED_CARDS.some((k) => k !== schluessel && dazwischen.includes(`"${k}"`))) continue;
-    /* Die Alterskarte erscheint live nur, wenn sie am Ende auch so stehen
-       bleibt; sonst bekommt die fertige Karte den festen Satz (mistral.js).
-       Bewusste Ausnahme (SECURITY-MODEL, 17.09.2026, Punkt 3): Was erst NACH
-       dieser Karte ankommt, ist hier noch nicht da. Bringt erst die
-       Beast-Karte — oder ein Anker, der entgegen dem Schema hinter den
-       Profilen steht — einen Altersversuch ohne lesbares Alter, steht die
-       Standard-Karte schon da und wechselt am Ende auf den festen Satz. */
-    if (schluessel === "alter_geschlecht" && alterVerbergen(wert.text)) continue;
-    fertige.push({ schluessel, bezeichnung: bezeichnung.text, wert: wert.text });
-  }
-  return fertige;
+  /* Die Alterskarte erscheint live nur, wenn sie am Ende auch so stehen
+     bleibt; sonst bekommt die fertige Karte den festen Satz (mistral-ergebnis.js).
+     Bewusste Ausnahme (SECURITY-MODEL, 17.09.2026, Punkt 3): Was erst NACH
+     dieser Karte ankommt, ist hier noch nicht da. Bringt erst die
+     Beast-Karte — oder ein Anker, der entgegen dem Schema hinter den
+     Profilen steht — einen Altersversuch ohne lesbares Alter, steht die
+     Standard-Karte schon da und wechselt am Ende auf den festen Satz. */
+  const zeigbar = (karte) => karte && !(karte.schluessel === "alter_geschlecht" && alterVerbergen(karte.wert));
+  return REQUIRED_CARDS.map((schluessel) => leseKarte(bereich, vonIdx, schluessel)).filter(zeigbar);
 }
 
 /* Was sagt der Altersanker aus hard_facts (steht im Schema VOR den Profilen)?

@@ -105,7 +105,10 @@ ZEILEN_GRENZEN = {
     # ANGEHOBEN 16.10.2026 auf 480 (gemessen 466): Jede Ablehnungsstelle zaehlt
     # ihren Grund in die dauerhaften Zaehler, VOR der Antwort. Der Aufruf gehoert
     # an die Stelle der Antwort; Zaehlen und Sammeln selbst liegen in statistik.js.
-    "functions/src/json-repair.js": 585,
+    # GESENKT 22.12.2026 von 585: Die Rettung abgeschnittener Antworten steht
+    # in json-abgeschnitten.js.
+    "functions/src/json-repair.js": 422,
+    "functions/src/json-abgeschnitten.js": 154,
     "functions/src/mistral-mock.js": 465,
     # Der grosse Brocken. Nach drei Schnitten (Antwort-Parser, Live-Text,
     # HTTP-Schicht) von 1681 auf 1090 Zeilen gefallen. Die Grenze sinkt mit
@@ -211,8 +214,8 @@ ZEILEN_GRENZEN = {
     # 13.10.2026: +20 fuer drei neue Dateien (Vorlagen in zwei Sprachen,
     # auftrag-wechsel.js) samt Begruendung — Daten, keine Logik.
     # 16.10.2026: +20 fuer die Grenzen und Begruendungen der dauerhaften Zaehler.
-    # ANGEHOBEN 01.11.2026: Die Liste der Grenzen waechst mit ihren Begruendungen.
-    "scripts/pruefe-kopplung.py": 620,
+    # ANGEHOBEN 01.11.2026, 22.12.2026 auf 640: Die Liste der Grenzen waechst mit ihren Begruendungen.
+    "scripts/pruefe-kopplung.py": 640,
     # 07.10.2026: Die Aufteilungen der Behebung nach dem Audit vom 03.10.2026
     # haben neue Dateien erzeugt, die in keiner Grenze standen — genau das
     # Schlupfloch, das der Kommentar oben beschreibt (aus einer grossen Datei

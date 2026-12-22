@@ -271,6 +271,65 @@ declare global {
     alterUnlesbar?: boolean;
   }
 
+  /** Kinderschutz-Filter (minor-safety.js): die zwei Ansichten und die zwei Listen darin. */
+  type Modus = "normal" | "boost";
+  type Listenfeld = "ad_targeting" | "manipulation_triggers";
+  type Profilpaar = { [ansicht in Modus]?: Profil | null };
+
+  /** Eine Wortliste samt ihren Suchmustern. */
+  interface Sperrliste {
+    ueberall: string[];
+    nurAlsWerbung: string[];
+    harmlos: RegExp;
+    satz: RegExp;
+    werbung: RegExp;
+  }
+
+  interface Schutzangaben {
+    lang?: string;
+    alterText?: string;
+    alterUnlesbar?: boolean;
+    /** Zahlen von 0 bis unter 1; nur Tests geben ihn vor. */
+    zufall?: () => number;
+  }
+
+  interface Schutzstufen {
+    minderjaehrig: boolean;
+    kind: boolean;
+  }
+
+  interface Schutzperson {
+    minderjaehrig: boolean;
+    lang?: string;
+  }
+
+  interface Verstoss {
+    grund: "immer" | "minor";
+    stichwort: string;
+  }
+
+  /** Was der Filter getan hat: nur Feldnamen, Listenwoerter und Zahlen. */
+  interface Kinderschutzbericht {
+    applied: boolean;
+    alter: number | null;
+    alterBis: number | null;
+    alterUnlesbar?: boolean;
+    minderjaehrig?: boolean;
+    entfernt: Array<Verstoss & { modus: Modus; feld: Listenfeld; eintrag: string }>;
+    durchgerutscht: Array<Verstoss & { modus: Modus; feld: string }>;
+    satzEntfernt: Array<{ modus: Modus; feld: string }>;
+    werbung: { [ansicht in Modus]?: number | null };
+    gekappt: Array<{ modus: Modus; feld: Listenfeld; von: number; auf: number }>;
+    lang: string | null;
+  }
+
+  /** Die Wortpruefungen, die minor-safety.js an minor-safety-fliesstext.js gibt. */
+  interface Wortpruefungen {
+    hartesWort(text: string): string | null;
+    wortDerStufe2(text: string): string | null;
+    ohneHarteSaetze(text: string): string;
+  }
+
   interface Altersangabe {
     alterText?: string;
     alterUnlesbar?: boolean;
@@ -415,27 +474,9 @@ declare global {
   }
 
   /** Was fliesstexte() aus einem Profil liefert (profil-texte.js). */
-  interface Fliesstext {
-    feld: string;
-    schluessel?: string;
-    art: "fazit" | "ueberschrift" | "karte";
-    text: string;
-  }
-
-  /** Bericht des Kinderschutz-Filters (minor-safety.js). */
-  interface Kinderschutzbericht {
-    applied: boolean;
-    alter: number | null;
-    alterBis: number | null;
-    alterUnlesbar?: boolean;
-    minderjaehrig?: boolean;
-    entfernt: Array<{ modus: string; feld: string; grund: string; stichwort: string; eintrag: string }>;
-    durchgerutscht: Array<{ modus: string; feld: string; grund: string; stichwort: string }>;
-    satzEntfernt: Array<{ modus: string; feld: string }>;
-    werbung: Record<string, number | null>;
-    gekappt: Array<{ modus: string; feld: string; von: number; auf: number }>;
-    lang: string | null;
-  }
+  type Fliesstext =
+    | { art: "fazit"; feld: string; text: string }
+    | { art: "ueberschrift" | "karte"; feld: string; text: string; schluessel: string };
 
   /** Sendet einen Text aufs Handy; true, wenn er zugestellt ist. */
   type Melder = (text: string) => Promise<unknown>;

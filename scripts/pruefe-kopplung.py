@@ -88,6 +88,7 @@ ZEILEN_GRENZEN = {
     "functions/src/locales/de/muster.js": 470,
     "functions/src/locales/en/muster.js": 445,
     "public/js/exif.js": 445,  # neu 22.12.2026, vorher knapp unter 400 Zeilen
+    "functions/src/minor-safety.js": 450,  # neu 22.12.2026, vorher 395 Zeilen; dazu kamen nur Typangaben als Kommentare
     "public/js/realitaets-check.js": 505,
     "public/js/sprachumschalter.js": 680,
     # BEFUND 31.08.2026 (Runde 3): Diese vier standen in KEINER Grenze und

@@ -14,21 +14,37 @@
 
 const { fliesstexte, festeUeberschrift } = require("./profil-texte");
 
+/** @param {Profil} p
+   @param {string} schluessel
+   @param {string} [lang] */
 function ersetzeUeberschrift(p, schluessel, lang) {
   const fest = festeUeberschrift(schluessel, lang);
-  if (fest) p.categories[schluessel].label = fest;
+  if (fest) /** @type {Karte} */ (p.categories[schluessel]).label = fest;
   else delete p.categories[schluessel];
 }
 
-/* Bleibt vom Kartentext nichts uebrig, faellt die Karte weg — nie eine leere.
-   Die Karte kann schon mit ihrer Ueberschrift weggefallen sein. */
-function schreibeGekuerzt(p, { art, schluessel }, neu) {
-  if (art === "fazit") p.profileText = neu;
-  else if (neu && p.categories[schluessel]) p.categories[schluessel].value = neu;
-  else delete p.categories[schluessel];
+/** Bleibt vom Kartentext nichts uebrig, faellt die Karte weg — nie eine leere.
+   Die Karte kann schon mit ihrer Ueberschrift weggefallen sein.
+   @param {Profil} p
+   @param {Fliesstext} stelle
+   @param {string} neu */
+function schreibeGekuerzt(p, stelle, neu) {
+  if (stelle.art === "fazit") {
+    p.profileText = neu;
+    return;
+  }
+  const karte = p.categories[stelle.schluessel];
+  if (neu && karte) karte.value = neu;
+  else delete p.categories[stelle.schluessel];
 }
 
+/** @param {Wortpruefungen} pruefungen */
 module.exports = function fliesstextPruefung({ hartesWort, wortDerStufe2, ohneHarteSaetze }) {
+  /** @param {Profil} p
+     @param {Modus} modus
+     @param {Fliesstext} stelle
+     @param {Schutzperson} person
+     @param {Kinderschutzbericht} bericht */
   function behandleHartenTreffer(p, modus, stelle, { minderjaehrig, lang }, bericht) {
     if (stelle.art === "ueberschrift") {
       ersetzeUeberschrift(p, stelle.schluessel, lang);
@@ -38,6 +54,10 @@ module.exports = function fliesstextPruefung({ hartesWort, wortDerStufe2, ohneHa
     }
   }
 
+  /** @param {Profil} p
+     @param {Modus} modus
+     @param {Schutzperson} person
+     @param {Kinderschutzbericht} bericht */
   return function pruefeFliesstexte(p, modus, person, bericht) {
     for (const stelle of fliesstexte(p)) {
       const { feld, text } = stelle;

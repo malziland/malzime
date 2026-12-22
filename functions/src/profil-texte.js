@@ -44,7 +44,7 @@ function fliesstexte(profil) {
 /** Die feste Ueberschrift einer Karte aus der Formvorlage der Sprache;
    `undefined` bei einer Karte, die es dort nicht gibt.
    @param {string} schluessel
-   @param {string} lang */
+   @param {string} [lang] */
 function festeUeberschrift(schluessel, lang) {
   const karten = loadMuster(lang || "de")[0].standard.categories;
   return Object.hasOwn(karten, schluessel) ? /** @type {Karte} */ (karten[schluessel]).label : undefined;

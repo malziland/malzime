@@ -59,6 +59,206 @@ function kennzahlenAus(messung, kiMs) {
   };
 }
 
+/* Die geltenden Werte; ohne sie laeuft keine Analyse. */
+async function werteOderFehler() {
+  const { werte, grund } = await geltendeWerte();
+  if (werte) return werte;
+  const fehler = new Error(`Betriebswerte fehlen: ${grund || "unbekannt"}`);
+  fehler.code = "config_missing";
+  throw fehler;
+}
+
+/* Schreibvorgaenge NACHEINANDER: Zwei gleichzeitige update-Aufrufe kommen in
+   Firestore in beliebiger Reihenfolge an, und eine spaete Welle des ersten
+   Versuchs koennte die leere des zweiten ueberschreiben. Hoechstens einer ist
+   unterwegs, dahinter wartet nur der JUENGSTE Stand — bei langsamer Datenbank
+   staut sich nichts (jede Welle traegt den ganzen Stand). setLiveText wirft nie. */
+function einerNachDemAnderen(jobId) {
+  let schreibtGerade = false;
+  let wartend = null;
+  return function schreibe(texte) {
+    if (schreibtGerade) {
+      wartend = texte;
+      return;
+    }
+    schreibtGerade = true;
+    Promise.resolve(setLiveText(jobId, texte)).then(() => {
+      schreibtGerade = false;
+      const naechste = wartend;
+      wartend = null;
+      if (naechste) schreibe(naechste);
+    });
+  };
+}
+
+/* Live-Text-Strom (v3.0, fest eingebaut seit 10.09.2026, vorher Flag
+   `useLiveText`): Der Mistral-Aufruf bekommt einen Callback, der die bereits
+   angekommenen Profiltexte ({ standard, beast }) ins Job-Dokument legt — der
+   pollende Client sieht schon Text, waehrend das Modell noch schreibt. Den
+   Prompt-Zwischenspeicher nutzt mistral.js seit demselben Tag immer.
+
+   Zusaetzliche Drossel VOR dem Firestore-Schreiben: mistral.js ruft den
+   Callback zwar selbst nur ~alle 2 s, aber dieser Riegel gehoert dem
+   Schreiber — er schuetzt das Job-Dokument auch dann noch, wenn sich die
+   Aufruf-Frequenz in mistral.js einmal aendert. EIN Schreibvorgang traegt
+   beide Felder (Standard + Beast, jobs.js). setLiveText selbst schluckt
+   jeden Firestore-Fehler. Die erste Welle eines NEUEN Versuchs (Neuversuch
+   nach Verbindungsabriss, mistral.js) geht sofort durch — sie setzt den
+   Bildschirm zurueck und darf nicht bis zu 2 s hinter dem alten Text haengen. */
+function liveTextSchreiber(jobId) {
+  const schreibe = einerNachDemAnderen(jobId);
+  let letzterSchreibMs = 0;
+  let letzterVersuch = 1;
+  return (texte) => {
+    const jetzt = Date.now();
+    const versuch = (texte && texte.versuch) || 1;
+    if (versuch === letzterVersuch && jetzt - letzterSchreibMs < 2000) return;
+    letzterSchreibMs = jetzt;
+    letzterVersuch = versuch;
+    schreibe(texte);
+  };
+}
+
+/* Was der Mensch sieht, wenn der KI-Aufruf scheiterte. Konfigurationsfehler
+   zuerst: Ein fehlender oder ungueltiger Einstellungssatz sieht aus wie ein
+   Serverfehler, ist aber einer, den NUR wir beheben koennen — und er dauert
+   an, bis das jemand tut. Wer das nicht unterscheidet, schickt Nutzer in ein
+   sinnloses "gleich nochmal versuchen". */
+function sperrgrundAus(err) {
+  if (err && err.code === "config_missing") return "blocked.configMissing";
+  return istUeberlast(err) ? "blocked.overloaded" : "blocked.apiError";
+}
+
+/* DER EINE AUFRUF: Beschreibung und beide Profile aus dem Foto. Scheitert er,
+   gibt es leere Profile und den Sperrgrund. Die gemessene Zeit steht danach in
+   `lauf.kiMs`. */
+async function frageKi(mistral, foto, restbudget, lang, lauf) {
+  const { messung } = lauf;
+  const kiStart = Date.now();
+  let antwort;
+  try {
+    const opts = { messung, onLiveText: liveTextSchreiber(lauf.jobId) };
+    const profiles = await mistral.runSingleLargeCall(foto.buffer, foto.mimeType, restbudget, lang, opts);
+    antwort = { profiles, sperrgrund: null };
+  } catch (err) {
+    antwort = { profiles: { normal: null, boost: null }, sperrgrund: sperrgrundAus(err) };
+    messung.kiFehler = err;
+  }
+  /* Guthaben leer (402)? Dann Push ueber den Aufraeumdienst. Auch, wenn nur die
+     Nachfrage nach fehlenden Karten daran scheiterte. Wirft nie. */
+  await vermerkeAblehnung(messung.kiFehler);
+  lauf.kiMs += Date.now() - kiStart;
+  return antwort;
+}
+
+/* Der Analyse-Aufruf liefert subject + visible_text als Felder im JSON. Beide
+   werden als FELDER ausgewertet (BUG-2026-10-03-05): Das Motiv entscheidet
+   sich am Wert von subject, die Datenschutz-Warnung ("das hast du ungewollt
+   verraten") am Wert von visible_text. Der zusammengesetzte Text aus Profil
+   und Karten dient nur der Auswahl der Tierart und der Kennzeichen-Suche —
+   eine Zeile darin entscheidet nichts. Fehlen die Felder, gilt: Mensch,
+   kein sichtbarer Text. */
+function motivUndRisiken(profiles) {
+  const pseudoDescription = buildPseudoDescription(profiles.normal);
+  const visibleText = typeof profiles.visibleText === "string" ? profiles.visibleText.trim() : "";
+  const beschreibung = [pseudoDescription, visibleText].filter(Boolean).join("\n");
+  const motiv = classifySubject(profiles.subject, beschreibung);
+  const privacyRisks = buildPrivacyRisks({ visibleText, fullDescription: pseudoDescription });
+  return { motiv, privacyRisks };
+}
+
+/* Was die KI zum Alter sagte — fuer den Werbe-Auftrag wie fuer den Filter. */
+const altersAngaben = (profiles) => ({
+  alterText: profiles.alterAnker || undefined,
+  alterUnlesbar: profiles.alterUnlesbar === true,
+});
+
+/* v2.8: Beast-Werbung in einem zweiten, kleinen Aufruf ohne Bild erzeugen.
+   Im gemeinsamen Aufruf klebt sie an der Produktwelt des Fotos statt an der
+   Schwachstelle (gemessen ueber fuenf A/B-Runden). Faellt der Aufruf aus,
+   bleibt die Liste aus dem Hauptaufruf stehen — die Analyse scheitert nie
+   daran. */
+async function ersetzeBeastWerbung(mistral, profiles, lang, lauf) {
+  if (!hasCategories(profiles.boost) || typeof mistral.generateBeastAds !== "function") return;
+  if (!(await isBeastAdsCallEnabledSafe())) return;
+  const { messung } = lauf;
+  const werbeStart = Date.now();
+  try {
+    const liste = profiles.normal?.ad_targeting;
+    const neueAds = await mistral.generateBeastAds(profiles.boost, liste, lang, messung, altersAngaben(profiles));
+    if (neueAds) profiles.boost.ad_targeting = neueAds;
+    /* Geht das Guthaben genau hier aus, scheitert nur die Werbung. */
+    await vermerkeAblehnung(messung.werbeFehler);
+  } catch (err) {
+    /* Nie die Analyse daran scheitern lassen — die Liste aus dem
+       Hauptaufruf bleibt als Rueckfall stehen. */
+    console.log(JSON.stringify({ step: "beast-ads-skip", error: err.message }));
+  }
+  lauf.kiMs += Date.now() - werbeStart;
+}
+
+/* Ein Profil, wie der Browser es bekommt: nur diese vier Felder, nie `undefined`. */
+function fuerDieAnzeige(profil) {
+  const p = profil || {};
+  return {
+    categories: p.categories || {},
+    ad_targeting: p.ad_targeting || [],
+    manipulation_triggers: p.manipulation_triggers || [],
+    profileText: p.profileText || "",
+  };
+}
+
+/* Tier-Easter-Egg: Nur reines Tier-Bild → vordefinierte Profile.
+   Die frueher hier stehende Widerspruchspruefung ist mit dem Audit
+   2026-08-10 entfernt — sie pruefte nicht die Bildbeschreibung, sondern
+   den erzeugten Profiltext (siehe animal.js). */
+function tierErgebnis(animalType, lang, { privacyRisks, exif }) {
+  const { normalProfile, boostProfile } = buildAnimalProfiles(animalType || "generic", lang);
+  return {
+    profiles: { normal: normalProfile, boost: boostProfile },
+    privacyRisks,
+    exif,
+    meta: { mode: "animal" },
+  };
+}
+
+async function profilErgebnis(mistral, profiles, lang, lauf, { subject, privacyRisks, exif }) {
+  await ersetzeBeastWerbung(mistral, profiles, lang, lauf);
+  /* Serverseitiges Netz, bevor irgendetwas ausgeliefert wird: Pornografie,
+     Waffen und Extremismus fliegen immer raus, Gluecksspiel/Kredit/Alkohol
+     zusaetzlich bei moeglicherweise Minderjaehrigen (Schwelle mit Puffer,
+     siehe minor-safety.js). Ein Modell KANN die Prompt-Regel ignorieren —
+     im Modellvergleich ist genau das passiert. */
+  const safety = applyMinorSafety(profiles, { lang, ...altersAngaben(profiles) });
+  loggeMinorSafety(safety, lang);
+  return {
+    profiles: { normal: fuerDieAnzeige(profiles.normal), boost: fuerDieAnzeige(profiles.boost) },
+    privacyRisks,
+    exif,
+    /* alterUnlesbar (17.09.2026): Die Alterskarte zeigt dann einen festen
+       Satz; der Realitaets-Check fragt das Alter nicht ab. Nur Ja/Nein. */
+    meta: {
+      mode: "multimodal",
+      subject,
+      alterUnlesbar: safety.alterUnlesbar === true,
+    },
+  };
+}
+
+/* Kein Profil. "zu sensibel" steht nur da, wenn die KI wirklich
+   abgelehnt hat (istAbsage, mistral-nachfrage.js); eine leere oder kaputte
+   Antwort ist ein Fehler (P3-K05). */
+function gesperrtesErgebnis(sperrgrund, profiles, { privacyRisks, exif }) {
+  const ohneFehler = profiles.absage === true ? "blocked.profileBlocked" : "blocked.apiError";
+  return {
+    profiles: null,
+    blockedReason: sperrgrund || ohneFehler,
+    privacyRisks,
+    exif,
+    meta: { mode: "blocked" },
+  };
+}
+
 /**
  * Führt die Analyse für einen Job aus.
  * @returns {Promise<{result: object, success: boolean, kennzahlen: object}>}
@@ -69,221 +269,28 @@ function kennzahlenAus(messung, kiMs) {
 async function runPipeline(job) {
   const mistral = getMistral();
   const start = Date.now();
-  const { werte, grund } = await geltendeWerte();
-  if (!werte) {
-    const fehler = new Error(`Betriebswerte fehlen: ${grund || "unbekannt"}`);
-    fehler.code = "config_missing";
-    throw fehler;
-  }
-  const budgetMs = werte.requestBudgetMs;
   /* Das Zeitbudget kommt aus dem Einstellungssatz. Frueher stand hier der
      Code-Wert — wer das Budget umstellte, aenderte damit NICHT, wie lange
      dieser Lauf sich tatsaechlich Zeit liess. */
-  const remainingBudget = () => Math.max(0, budgetMs - (Date.now() - start));
+  const { requestBudgetMs } = await werteOderFehler();
+  const remainingBudget = () => Math.max(0, requestBudgetMs - (Date.now() - start));
   const lang = job.lang || "de";
   const exif = job.exif || {};
+  const lauf = { jobId: job.id, messung: {}, kiMs: 0 };
+  const fertig = (result, success) => ({ result, success, kennzahlen: kennzahlenAus(lauf.messung, lauf.kiMs) });
 
   const { buffer, mimeType } = await loadImage(job.imagePath);
+  const { profiles, sperrgrund } = await frageKi(mistral, { buffer, mimeType }, remainingBudget, lang, lauf);
+  const { motiv, privacyRisks } = motivUndRisiken(profiles);
 
-  let profiles = { normal: null, boost: null };
-  let quotaError = false;
-  /* Fehlender oder ungueltiger Einstellungssatz — unser Fehler, nicht der des
-     Nutzers, und er besteht fort, bis ihn jemand behebt. */
-  let configMissing = false;
-  let pipelineError = false;
-  /* Live-Text-Strom (v3.0, fest eingebaut seit 10.09.2026, vorher Flag
-     `useLiveText`): Der Mistral-Aufruf bekommt einen Callback, der die bereits
-     angekommenen Profiltexte ({ standard, beast }) ins Job-Dokument legt — der
-     pollende Client sieht schon Text, waehrend das Modell noch schreibt. Den
-     Prompt-Zwischenspeicher nutzt mistral.js seit demselben Tag immer.
-
-     Zusaetzliche Drossel VOR dem Firestore-Schreiben: mistral.js ruft den
-     Callback zwar selbst nur ~alle 2 s, aber dieser Riegel gehoert dem
-     Schreiber — er schuetzt das Job-Dokument auch dann noch, wenn sich die
-     Aufruf-Frequenz in mistral.js einmal aendert. EIN Schreibvorgang traegt
-     beide Felder (Standard + Beast, jobs.js). setLiveText selbst schluckt
-     jeden Firestore-Fehler. Die erste Welle eines NEUEN Versuchs (Neuversuch
-     nach Verbindungsabriss, mistral.js) geht sofort durch — sie setzt den
-     Bildschirm zurueck und darf nicht bis zu 2 s hinter dem alten Text haengen.
-     Die Schreibvorgaenge laufen NACHEINANDER: Zwei gleichzeitige
-     update-Aufrufe kommen in Firestore in beliebiger Reihenfolge an, und eine
-     spaete Welle des ersten Versuchs koennte die leere des zweiten
-     ueberschreiben. Hoechstens einer ist unterwegs, dahinter wartet nur der
-     JUENGSTE Stand — bei langsamer Datenbank staut sich nichts (jede Welle
-     traegt den ganzen Stand). setLiveText wirft nie. */
-  let letzterSchreibMs = 0;
-  let letzterVersuch = 1;
-  let schreibtGerade = false;
-  let wartend = null;
-  const schreibe = (texte) => {
-    if (schreibtGerade) {
-      wartend = texte;
-      return;
-    }
-    schreibtGerade = true;
-    Promise.resolve(setLiveText(job.id, texte)).then(() => {
-      schreibtGerade = false;
-      const naechste = wartend;
-      wartend = null;
-      if (naechste) schreibe(naechste);
-    });
-  };
-  const messung = {};
-  let kiMs = 0;
-  const opts = {
-    messung,
-    onLiveText: (texte) => {
-      const jetzt = Date.now();
-      const versuch = (texte && texte.versuch) || 1;
-      if (versuch === letzterVersuch && jetzt - letzterSchreibMs < 2000) return;
-      letzterSchreibMs = jetzt;
-      letzterVersuch = versuch;
-      schreibe(texte);
-    },
-  };
-  const kiStart = Date.now();
-  try {
-    profiles = await mistral.runSingleLargeCall(buffer, mimeType, remainingBudget, lang, opts);
-  } catch (err) {
-    if (err && err.code === "config_missing") configMissing = true;
-    if (istUeberlast(err)) quotaError = true;
-    else pipelineError = true;
-    messung.kiFehler = err;
+  if (!motiv.hasPerson && motiv.hasAnimal) {
+    return fertig(tierErgebnis(motiv.animalType, lang, { privacyRisks, exif }), true);
   }
-  /* Guthaben leer (402)? Dann Push ueber den Aufraeumdienst. Auch, wenn nur die
-     Nachfrage nach fehlenden Karten daran scheiterte. Wirft nie. */
-  await vermerkeAblehnung(messung.kiFehler);
-  kiMs += Date.now() - kiStart;
-
-  /* Der Analyse-Aufruf liefert subject + visible_text als Felder im JSON. Beide
-     werden als FELDER ausgewertet (BUG-2026-10-03-05): Das Motiv entscheidet
-     sich am Wert von subject, die Datenschutz-Warnung ("das hast du ungewollt
-     verraten") am Wert von visible_text. Der zusammengesetzte Text aus Profil
-     und Karten dient nur der Auswahl der Tierart und der Kennzeichen-Suche —
-     eine Zeile darin entscheidet nichts. Fehlen die Felder, gilt: Mensch,
-     kein sichtbarer Text. */
-  const pseudoDescription = buildPseudoDescription(profiles.normal);
-  const visibleText = typeof profiles.visibleText === "string" ? profiles.visibleText.trim() : "";
-  const beschreibung = [pseudoDescription, visibleText].filter(Boolean).join("\n");
-  const { subject, hasPerson, hasAnimal, animalType } = classifySubject(profiles.subject, beschreibung);
-  const privacyRisks = buildPrivacyRisks({ visibleText, fullDescription: pseudoDescription });
-
-  /* Tier-Easter-Egg: Nur reines Tier-Bild → vordefinierte Profile.
-     Die frueher hier stehende Widerspruchspruefung ist mit dem Audit
-     2026-08-10 entfernt — sie pruefte nicht die Bildbeschreibung, sondern
-     den erzeugten Profiltext (siehe animal.js). */
-  if (!hasPerson && hasAnimal) {
-    const { normalProfile, boostProfile } = buildAnimalProfiles(animalType || "generic", lang);
-    return {
-      result: {
-        profiles: { normal: normalProfile, boost: boostProfile },
-        privacyRisks,
-        exif,
-        meta: { mode: "animal" },
-      },
-      success: true,
-      kennzahlen: kennzahlenAus(messung, kiMs),
-    };
+  if (hasCategories(profiles.normal) || hasCategories(profiles.boost)) {
+    const { subject } = motiv;
+    return fertig(await profilErgebnis(mistral, profiles, lang, lauf, { subject, privacyRisks, exif }), true);
   }
-
-  const hasAnyProfile = hasCategories(profiles.normal) || hasCategories(profiles.boost);
-  if (hasAnyProfile) {
-    /* v2.8: Beast-Werbung in einem zweiten, kleinen Aufruf ohne Bild erzeugen.
-       Im gemeinsamen Aufruf klebt sie an der Produktwelt des Fotos statt an der
-       Schwachstelle (gemessen ueber fuenf A/B-Runden). Faellt der Aufruf aus,
-       bleibt die Liste aus dem Hauptaufruf stehen — die Analyse scheitert nie
-       daran. */
-    if (
-      profiles.boost &&
-      hasCategories(profiles.boost) &&
-      typeof mistral.generateBeastAds === "function" &&
-      (await isBeastAdsCallEnabledSafe())
-    ) {
-      const werbeStart = Date.now();
-      try {
-        const neueAds = await mistral.generateBeastAds(profiles.boost, profiles.normal?.ad_targeting, lang, messung, {
-          alterText: profiles.alterAnker || undefined,
-          alterUnlesbar: profiles.alterUnlesbar === true,
-        });
-        if (neueAds) profiles.boost.ad_targeting = neueAds;
-        /* Geht das Guthaben genau hier aus, scheitert nur die Werbung. */
-        await vermerkeAblehnung(messung.werbeFehler);
-      } catch (err) {
-        /* Nie die Analyse daran scheitern lassen — die Liste aus dem
-           Hauptaufruf bleibt als Rueckfall stehen. */
-        console.log(JSON.stringify({ step: "beast-ads-skip", error: err.message }));
-      }
-      kiMs += Date.now() - werbeStart;
-    }
-
-    /* Serverseitiges Netz, bevor irgendetwas ausgeliefert wird: Pornografie,
-       Waffen und Extremismus fliegen immer raus, Gluecksspiel/Kredit/Alkohol
-       zusaetzlich bei moeglicherweise Minderjaehrigen (Schwelle mit Puffer,
-       siehe minor-safety.js). Ein Modell KANN die Prompt-Regel ignorieren —
-       im Modellvergleich ist genau das passiert. */
-    const safety = applyMinorSafety(profiles, {
-      lang,
-      alterText: profiles.alterAnker || undefined,
-      alterUnlesbar: profiles.alterUnlesbar === true,
-    });
-    loggeMinorSafety(safety, lang);
-    const n = profiles.normal || {};
-    const b = profiles.boost || {};
-    return {
-      result: {
-        profiles: {
-          normal: {
-            categories: n.categories || {},
-            ad_targeting: n.ad_targeting || [],
-            manipulation_triggers: n.manipulation_triggers || [],
-            profileText: n.profileText || "",
-          },
-          boost: {
-            categories: b.categories || {},
-            ad_targeting: b.ad_targeting || [],
-            manipulation_triggers: b.manipulation_triggers || [],
-            profileText: b.profileText || "",
-          },
-        },
-        privacyRisks,
-        exif,
-        /* alterUnlesbar (17.09.2026): Die Alterskarte zeigt dann einen festen
-           Satz; der Realitaets-Check fragt das Alter nicht ab. Nur Ja/Nein. */
-        meta: {
-          mode: "multimodal",
-          subject,
-          alterUnlesbar: safety.alterUnlesbar === true,
-        },
-      },
-      success: true,
-      kennzahlen: kennzahlenAus(messung, kiMs),
-    };
-  }
-
-  let blockedReason;
-  /* Konfigurationsfehler zuerst: Er sieht aus wie ein Serverfehler, ist aber
-     einer, den NUR wir beheben koennen — und er dauert an, bis das jemand tut.
-     Wer das nicht unterscheidet, schickt Nutzer in ein sinnloses "gleich
-     nochmal versuchen". Und "zu sensibel" steht nur da, wenn die KI wirklich
-     abgelehnt hat (istAbsage, mistral-nachfrage.js); eine leere oder kaputte
-     Antwort ist ein Fehler (P3-K05). */
-  if (configMissing) blockedReason = "blocked.configMissing";
-  else if (quotaError) blockedReason = "blocked.overloaded";
-  else if (pipelineError) blockedReason = "blocked.apiError";
-  else if (profiles.absage === true) blockedReason = "blocked.profileBlocked";
-  else blockedReason = "blocked.apiError";
-
-  return {
-    result: {
-      profiles: null,
-      blockedReason,
-      privacyRisks,
-      exif,
-      meta: { mode: "blocked" },
-    },
-    success: false,
-    kennzahlen: kennzahlenAus(messung, kiMs),
-  };
+  return fertig(gesperrtesErgebnis(sperrgrund, profiles, { privacyRisks, exif }), false);
 }
 
 module.exports = { runPipeline };

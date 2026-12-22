@@ -5,7 +5,6 @@
   "functions/src/guthaben-wache.js#pruefeGuthaben": 17,
   "functions/src/kapazitaets-wache.js#pruefeKapazitaet": 16,
   "functions/src/laufzeit-wache.js#pruefeLaufzeit": 23,
-  "functions/src/minor-safety.js#applyMinorSafety": 45,
   "functions/src/mistral-mock.js#runSingleLargeCall": 19,
   "functions/src/statistik.js#beitragEinesAuftrags": 19,
   "functions/src/wartezeit-wache.js#pruefeWartezeit": 17,

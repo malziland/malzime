@@ -187,6 +187,37 @@ describe("Ablegen und zweites Foto", () => {
   });
 });
 
+it("waehrend der Analyse: eigene Rueckfrage mit Text und Kreuz", async () => {
+  seite = await ladeSeite();
+  seite.waehle(foto("x"));
+  await bald(() => expect(seite.uploads()).toHaveLength(1));
+  sprache("de").click();
+  const fenster = document.querySelector(".sw-modal--laeuft");
+  await bald(() => expect(fenster.closest(".sw-grund").classList.contains("sichtbar")).toBe(true));
+  const probe = document.createElement("p");
+  probe.innerHTML = TEXTE.en["sprache.laeuft.text"];
+  expect(fenster.querySelector("p").innerHTML).toBe(probe.innerHTML);
+  expect(fenster.querySelector(".sw-schliessen").textContent.trim()).not.toBe("");
+});
+
+describe("Messfelder zum Lesefehler (Samsung)", () => {
+  it.each([true, false])("Auswahlzeit und Vergleich mit der vorigen Wahl, lesbar: %s", async (lesbar) => {
+    seite = await ladeSeite();
+    const vorher = Date.now();
+    const wahl = (name, zeit) => {
+      const f = new File(["x"], name, { type: "image/jpeg", lastModified: zeit });
+      if (!lesbar) f.arrayBuffer = () => Promise.reject(new DOMException("weg", "NotReadableError"));
+      return f;
+    };
+    seite.waehle(wahl("a.jpg", 1000));
+    await bald(() => expect(seite.state.vorigeAuswahl).toEqual({ name: "a.jpg", size: 1, lastModified: 1000 }));
+    expect(seite.state.auswahlZeit).toBeGreaterThanOrEqual(vorher);
+    seite.waehle(wahl("a.jpg", 9000));
+    await bald(() => expect(seite.state.vorigeAuswahl.lastModified).toBe(9000));
+    expect(seite.state.zeitsprung).toBe("anders");
+  });
+});
+
 describe("Warten auf den naechsten Takt", () => {
   it("raeumt hinter sich auf: ein Wecker, danach keine Lauscher mehr", async () => {
     vi.resetModules();

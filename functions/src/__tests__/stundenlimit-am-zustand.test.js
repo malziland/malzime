@@ -117,7 +117,14 @@ describe("der Boost rechnet mit dem wirksamen Limit (P2-K06)", () => {
 describe("„Stundenlimit erreicht“ wird genau einmal gemeldet (P5-K05)", () => {
   async function uploads(n) {
     const alle = [];
-    for (let i = 0; i < n; i++) alle.push(await counter.checkAndIncrement());
+    for (let i = 0; i < n; i++) {
+      /* Jeder Upload kommt eine Millisekunde spaeter. Bei stehender Uhr zogen
+         in rund 0,5 % der Laeufe zwei dieselbe Marke (je Millisekunde gibt es
+         nur 4096), und der zweite galt als der erste: rot ohne Fehler im
+         Programm (22.12.2026). */
+      jest.advanceTimersByTime(1);
+      alle.push(await counter.checkAndIncrement());
+    }
     return { alle, meldungen: alle.filter((e) => e.justReached).length };
   }
 
@@ -146,10 +153,11 @@ describe("„Stundenlimit erreicht“ wird genau einmal gemeldet (P5-K05)", () =
   test("Versand nie bestaetigt: nach einer Minute meldet die naechste Abweisung, vorher nicht", async () => {
     lege(500);
     expect((await uploads(1)).meldungen).toBe(1);
-    jest.advanceTimersByTime(MINUTE - 1);
+    /* Jeder Upload rueckt die Uhr um 1 ms vor: Der dritte trifft genau MINUTE - 1,
+       der naechste genau MINUTE. */
+    jest.advanceTimersByTime(MINUTE - 1 - 3);
     expect((await uploads(3)).meldungen).toBe(0);
-    jest.advanceTimersByTime(1);
-    expect((await uploads(3)).meldungen).toBe(1);
+    expect((await uploads(3)).alle.map((e) => Boolean(e.justReached))).toEqual([true, false, false]);
   });
 
   test("bestaetigt: im selben Zeitfenster keine zweite, auch wenn zwischendurch Platz frei wird", async () => {

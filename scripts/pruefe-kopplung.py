@@ -105,7 +105,10 @@ ZEILEN_GRENZEN = {
     # ANGEHOBEN 16.10.2026 auf 480 (gemessen 466): Jede Ablehnungsstelle zaehlt
     # ihren Grund in die dauerhaften Zaehler, VOR der Antwort. Der Aufruf gehoert
     # an die Stelle der Antwort; Zaehlen und Sammeln selbst liegen in statistik.js.
-    "functions/src/json-repair.js": 585,
+    # GESENKT 22.12.2026 von 585: Die Rettung abgeschnittener Antworten steht
+    # in json-abgeschnitten.js.
+    "functions/src/json-repair.js": 422,
+    "functions/src/json-abgeschnitten.js": 154,
     "functions/src/mistral-mock.js": 465,
     # Der grosse Brocken. Nach drei Schnitten (Antwort-Parser, Live-Text,
     # HTTP-Schicht) von 1681 auf 1090 Zeilen gefallen. Die Grenze sinkt mit
@@ -126,7 +129,10 @@ ZEILEN_GRENZEN = {
     # ANGEHOBEN 19.11.2026 auf 850 fuer den Modellschalter: Analyse, Neuversuch,
     # Nachfrage und Werbe-Aufruf halten das Modell des ersten Aufrufs fest —
     # das gehoert in den Ablauf des Aufrufs, nicht in eine Hilfsdatei.
-    "functions/src/mistral.js": 850,
+    # GESENKT 22.12.2026 von 850: Alter, Karten und Profile entstehen in
+    # mistral-ergebnis.js, der Datenstrom wird in mistral-strom.js gelesen.
+    "functions/src/mistral.js": 615,
+    "functions/src/mistral-ergebnis.js": 205,
     # Abgetrennt 13.10.2026: was am Auftrag je Analyse wechselt (Marken-Sperre,
     # Formvorlage). mistral.js waere mit der Vorlagenwahl auf 814 gewachsen.
     "functions/src/auftrag-wechsel.js": 95,
@@ -137,8 +143,10 @@ ZEILEN_GRENZEN = {
     # ANGEHOBEN 01.11.2026 fuer den Wechsel auf Large 4: zwei kurze Entscheidungen zum zweiten
     # Versuch, gleiche Aufgabe wie der Rest der Datei.
     "functions/src/verbindungsfehler.js": 190,
-    # Der Netzzugriff, dritter Schnitt.
-    "functions/src/mistral-http.js": 450,
+    # Der Netzzugriff, dritter Schnitt. GESENKT 22.12.2026 von 450: Das Lesen
+    # des Datenstroms steht in mistral-strom.js.
+    "functions/src/mistral-http.js": 392,
+    "functions/src/mistral-strom.js": 150,
     # Die abgetrennte Haelfte — sonst waere die Grenze oben umgehbar.
     #
     # ANGEHOBEN 31.08.2026 von 260 auf 340, zweiter Schnitt: Die Live-Text- und
@@ -152,7 +160,9 @@ ZEILEN_GRENZEN = {
     # von 1681 auf 1438 Zeilen gefallen.
     # ANGEHOBEN 01.11.2026 fuer den Wechsel auf Large 4: Erkennung von KI-Absagen, reine Funktionen
     # wie der Rest der Datei.
-    "functions/src/mistral-antwort.js": 360,
+    # ANGEHOBEN 22.12.2026 von 360: Die Begruendungen zu Live-Text und Karten
+    # standen noch in mistral.js und liegen jetzt bei ihren Funktionen.
+    "functions/src/mistral-antwort.js": 415,
     # 1410 seit 01.11.2026: Der Schlusstext fuer Large 4 gehoert zur Tipp-Schleife.
     "public/js/live-anzeige.js": 1410,
     # Der Netzzugriff des Frontends. 10.09.2026: Wake-Lock und
@@ -211,8 +221,8 @@ ZEILEN_GRENZEN = {
     # 13.10.2026: +20 fuer drei neue Dateien (Vorlagen in zwei Sprachen,
     # auftrag-wechsel.js) samt Begruendung — Daten, keine Logik.
     # 16.10.2026: +20 fuer die Grenzen und Begruendungen der dauerhaften Zaehler.
-    # ANGEHOBEN 01.11.2026: Die Liste der Grenzen waechst mit ihren Begruendungen.
-    "scripts/pruefe-kopplung.py": 620,
+    # ANGEHOBEN 01.11.2026, 22.12.2026 auf 640: Die Liste der Grenzen waechst mit ihren Begruendungen.
+    "scripts/pruefe-kopplung.py": 640,
     # 07.10.2026: Die Aufteilungen der Behebung nach dem Audit vom 03.10.2026
     # haben neue Dateien erzeugt, die in keiner Grenze standen — genau das
     # Schlupfloch, das der Kommentar oben beschreibt (aus einer grossen Datei

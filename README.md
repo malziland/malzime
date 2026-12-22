@@ -86,8 +86,10 @@ functions/src/              Firebase Cloud Functions (2nd Gen, Node 24, europe-w
   lokale-schalter.js        Schalter nur fuer lokale Laeufe (Attrappe, lokale Warteschlange, stumme Benachrichtigung): wirken nie in der Produktion
   mistral-mock.js           Mistral-Mock fuer Emulator-Lasttests (QUEUE_LOCAL)
   mistral.js                Mistral AI: ein Aufruf an Large erstellt Beschreibung + beide Profile (je Analyse mit einer von mehreren Formvorlagen), ein zweiter ohne Bild die Beast-Werbung
-  mistral-http.js           Netzschicht zu Mistral: Zeitgrenzen, Wiederholung bei Ueberlast, Antwort als Strom
+  mistral-http.js           Netzschicht zu Mistral: Anfrage, Zeitgrenzen, Wiederholung bei Ueberlast
+  mistral-strom.js          Den Datenstrom einer Antwort lesen und den Live-Text weitergeben (durch den Kinderschutz)
   mistral-antwort.js        Auswertung der KI-Antwort: Live-Text, fehlende Karten, Maskierung
+  mistral-ergebnis.js       Aus der gelesenen Antwort das Ergebnis bauen: Alter bestimmen, Karten und Profile zusammensetzen
   mistral-fehler.js         Fehlerantworten der KI in einen Fehler uebersetzen: nur Status und Code, nie Antworttext
   mistral-nachfrage.js      Fehlende Teile einer Antwort erkennen und nachtragen; hat die KI abgelehnt?
   kurzauftrag.js            Auftrag und festes Antwortschema fuer Mistral 5 Nano (vorbereitet), aus dem normalen Auftrag abgeleitet
@@ -96,6 +98,7 @@ functions/src/              Firebase Cloud Functions (2nd Gen, Node 24, europe-w
   ueberlast.js              Wartezeiten und Wiederholung bei 429/502/503/504; kurzer Aussetzer beim Werbe-Aufruf
   verbindungsfehler.js      Verbindungsabriss zu einem fremden Dienst: einmal neu versuchen, Teiltext retten, Grund ohne Adressen protokollieren
   json-repair.js            Defensiver JSON-Parser fuer LLM-Outputs (4-Stufen-Repair)
+  json-abgeschnitten.js     Eine mitten im Text abgebrochene Antwort retten (letzte Stufe von json-repair.js)
   throttle.js               In-Memory-Semaphore gegen Mistral-Bursts (aktiv: jeder Mistral-Call laeuft durch die Drossel)
   job-pipelines.js          Der Analyseweg: KI-Aufruf, Tier-Easter-Egg, Beast-Werbung, Kinderschutz
   job-helfer.js             Kleine Entscheidungen im Analyseablauf (Schalter, Fehlerarten)

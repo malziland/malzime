@@ -177,41 +177,63 @@ const {
    wird gelesen, was schon lesbar ist — waehrend die KI noch schreibt. Die
    Aufrufer stehen in der HTTP-Schicht, aber die Arbeit gehoert hierher. */
 
+/* KA-11: Die Modus-Schluessel, an denen die beiden profileText-Werte verankert
+   werden. In gueltigem JSON koennen diese Zeichenfolgen INNERHALB eines
+   String-Werts nie roh auftauchen (die Anfuehrungszeichen waeren dort `\"`) —
+   dieselbe Escape-Garantie, auf der schon der profileText-Scanner beruht. */
 const STANDARD_SCHLUESSEL = '"standard"';
 
 const BEAST_SCHLUESSEL = '"beast"';
 
-function extrahiereKarten(jsonPraefix, vonIdx, bisIdx, alterVerbergen = () => false) {
-  if (typeof jsonPraefix !== "string" || vonIdx < 0) return [];
+/* Ein Wert unter dem Kartenschluessel, sobald er ganz da und nicht leer ist. */
+function fertigerWert(bereich, abIdx, schluessel) {
+  const fund = findeProfileTextWert(bereich, abIdx, schluessel);
+  return fund && fund.abgeschlossen && fund.text ? fund : null;
+}
+
+/* Eine Karte aus dem angefangenen JSON, oder null, solange sie nicht fertig ist. */
+function leseKarte(bereich, vonIdx, schluessel) {
+  const marke = `"${schluessel}"`;
+  const idx = bereich.indexOf(marke, vonIdx);
+  if (idx < 0) return null;
+  /* Das Schema legt `label` VOR `value` — beide muessen komplett sein, sonst
+     stuende eine Karte ohne Beschriftung oder mit halbem Satz da. */
+  const bezeichnung = fertigerWert(bereich, idx, KARTEN_LABEL_SCHLUESSEL);
+  const wert = fertigerWert(bereich, idx, KARTEN_WERT_SCHLUESSEL);
+  if (!bezeichnung || !wert) return null;
+  /* Liegt zwischen dem Kartenschluessel und dem gefundenen `"value"` ein
+     ANDERER Kartenschluessel, gehoert der Wert zur naechsten Karte — diese
+     hier hat dann selbst noch keinen. Dieselbe Verankerung wie bei
+     standard/beast, nur eine Ebene tiefer. */
+  const dazwischen = bereich.slice(idx + marke.length, wert.schluesselIdx);
+  if (REQUIRED_CARDS.some((k) => k !== schluessel && dazwischen.includes(`"${k}"`))) return null;
+  return { schluessel, bezeichnung: bezeichnung.text, wert: wert.text };
+}
+
+/* FEATURE-2026-08-29-01: Fertige Kategorie-Karten aus dem laufenden Strom lesen.
+
+   WARUM: Ein Profil besteht aus `profileText` UND 13 Karten; der Prompt verlangte
+   damals den Text ZUERST (seit 01.11.2026 im Standard-Teil zuletzt). Bis hierher wanderte nur der Text in die Live-
+   Anzeige — die Karten entstanden unsichtbar. Gemessen am 28.08.: Standard-Text
+   nach 34,6 s fertig, Beast-Text ab ~85 s. Dazwischen 50 Sekunden, in denen der
+   Bildschirm stillsteht, obwohl die Hälfte der Arbeit genau dort passiert. Der
+   Nutzer haelt das fuer das Ende ("es wirkt fertig, das liest ja keiner mehr").
+
+   Zurueckgegeben werden NUR abgeschlossene Werte. Eine halb angekommene Karte
+   zu zeigen waere schlechter als keine — sie wuerde sich beim naechsten Poll
+   veraendern und wirkte wie ein Fehler. */
+function extrahiereKarten(jsonPraefix, vonIdx, bisIdx, alterVerbergen) {
+  if (vonIdx < 0) return [];
   const bereich = bisIdx > vonIdx ? jsonPraefix.slice(0, bisIdx) : jsonPraefix;
-  const fertige = [];
-  for (const schluessel of REQUIRED_CARDS) {
-    const marke = `"${schluessel}"`;
-    const idx = bereich.indexOf(marke, vonIdx);
-    if (idx < 0) continue;
-    /* Das Schema legt `label` VOR `value` — beide muessen komplett sein, sonst
-       stuende eine Karte ohne Beschriftung oder mit halbem Satz da. */
-    const bezeichnung = findeProfileTextWert(bereich, idx, KARTEN_LABEL_SCHLUESSEL);
-    if (!bezeichnung || !bezeichnung.abgeschlossen || !bezeichnung.text) continue;
-    const wert = findeProfileTextWert(bereich, idx, KARTEN_WERT_SCHLUESSEL);
-    if (!wert || !wert.abgeschlossen || !wert.text) continue;
-    /* Liegt zwischen dem Kartenschluessel und dem gefundenen `"value"` ein
-       ANDERER Kartenschluessel, gehoert der Wert zur naechsten Karte — diese
-       hier hat dann selbst noch keinen. Dieselbe Verankerung wie bei
-       standard/beast, nur eine Ebene tiefer. */
-    const dazwischen = bereich.slice(idx + marke.length, wert.schluesselIdx);
-    if (REQUIRED_CARDS.some((k) => k !== schluessel && dazwischen.includes(`"${k}"`))) continue;
-    /* Die Alterskarte erscheint live nur, wenn sie am Ende auch so stehen
-       bleibt; sonst bekommt die fertige Karte den festen Satz (mistral.js).
-       Bewusste Ausnahme (SECURITY-MODEL, 17.09.2026, Punkt 3): Was erst NACH
-       dieser Karte ankommt, ist hier noch nicht da. Bringt erst die
-       Beast-Karte — oder ein Anker, der entgegen dem Schema hinter den
-       Profilen steht — einen Altersversuch ohne lesbares Alter, steht die
-       Standard-Karte schon da und wechselt am Ende auf den festen Satz. */
-    if (schluessel === "alter_geschlecht" && alterVerbergen(wert.text)) continue;
-    fertige.push({ schluessel, bezeichnung: bezeichnung.text, wert: wert.text });
-  }
-  return fertige;
+  /* Die Alterskarte erscheint live nur, wenn sie am Ende auch so stehen
+     bleibt; sonst bekommt die fertige Karte den festen Satz (mistral-ergebnis.js).
+     Bewusste Ausnahme (SECURITY-MODEL, 17.09.2026, Punkt 3): Was erst NACH
+     dieser Karte ankommt, ist hier noch nicht da. Bringt erst die
+     Beast-Karte — oder ein Anker, der entgegen dem Schema hinter den
+     Profilen steht — einen Altersversuch ohne lesbares Alter, steht die
+     Standard-Karte schon da und wechselt am Ende auf den festen Satz. */
+  const zeigbar = (karte) => karte && !(karte.schluessel === "alter_geschlecht" && alterVerbergen(karte.wert));
+  return REQUIRED_CARDS.map((schluessel) => leseKarte(bereich, vonIdx, schluessel)).filter(zeigbar);
 }
 
 /* Was sagt der Altersanker aus hard_facts (steht im Schema VOR den Profilen)?
@@ -234,7 +256,7 @@ function liveAnker(jsonPraefix, standardIdx) {
   return hatAltersversuch(anker.text) ? "versuch" : null;
 }
 
-/* Dieselbe Regel wie beim Endergebnis (mistral.js): Es zaehlt der Anker, sonst
+/* Dieselbe Regel wie beim Endergebnis (mistral-ergebnis.js): Es zaehlt der Anker, sonst
    der erste Satz einer Karte. Ohne lesbares Alter an diesen Stellen macht ein
    Altersversuch im Anker oder in einer Karte das Alter "nicht lesbar" — die
    Karte erscheint dann live nicht, statt erst mit einer Zahl aus dem Beleg-Satz
@@ -250,8 +272,28 @@ function alterskarteVerbergen(anker, karte, vorher = "") {
   return versuch && !karten.some((k) => hatLesbaresAlter(ersterSatz(k)));
 }
 
-/* `halbfertig` bekommt jeden Profiltext, an dem die KI noch schreibt; der
-   Aufrufer haelt damit das angefangene Ende zurueck (P3-K10, mistral-http.js). */
+/**
+ * Extrahiert aus einem JSON-PRAEFIX (der noch mitten im Satz abbrechen kann)
+ * die bereits vollstaendig angekommenen Teile BEIDER `profileText`-Werte.
+ *
+ * KA-11 (Kurzaudit 2026-08-12): Frueher galt schlicht „erstes Vorkommen =
+ * Standard, zweites = Beast" — das hing allein am BEISPIEL-Schema im Prompt
+ * (keine Garantie durch response_format). Haette das Modell die Bloecke je
+ * vertauscht, waere der harte Beast-Text kurz als Standard-Profil erschienen.
+ * Jetzt wird jeder Wert an seinem Modus-Schluessel VERANKERT: Der
+ * Standard-Text zaehlt nur, wenn zwischen `"standard"` und dem Fund kein
+ * `"beast"` liegt (und umgekehrt). Dreht das Modell die Reihenfolge, zeigt
+ * der Live-Weg schlicht nichts Falsches — schlimmstenfalls bleibt das
+ * Warte-Auge stehen; das Endergebnis parst ohnehin das komplette JSON.
+ * Fuer die gemessene Normal-Reihenfolge ist das Ergebnis byte-identisch
+ * zum bisherigen Verhalten.
+ *
+ * Rueckgabe: `{ standard, beast }` — jeweils der DEKODIERTE Klartext, oder
+ * `null`, solange der jeweilige Wert noch nicht begonnen hat.
+ *
+ * `halbfertig` bekommt jeden Profiltext, an dem die KI noch schreibt; der
+ * Aufrufer haelt damit das angefangene Ende zurueck (P3-K10, mistral-strom.js).
+ */
 function extrahiereLiveText(jsonPraefix, halbfertig = (text) => text) {
   /* Dieselbe Form wie im Normalfall — ein Aufrufer, der `kartenStandard.length`
      liest, darf hier nicht ueber `undefined` stolpern. */
@@ -301,6 +343,11 @@ function extrahiereLiveText(jsonPraefix, halbfertig = (text) => text) {
 /* HERGEZOGEN 31.08.2026: Welche Karten in einer Antwort fehlen — das ist
    Auswertung (genutzt vom Analyse-Aufruf in mistral.js fuer die
    Nachforderung fehlender Karten). */
+/* v2.1: Vollständigkeits-Check. Mistral hat sich in Live-Tests trotz Schema-
+   Pflicht "alle 13 Karten" gelegentlich entschieden, früh aufzuhören —
+   `finishReason: "stop"`, aber categories enthielt nur 7 von 13. Wir prüfen
+   das selbst und triggern einen Retry mit explizitem Hinweis auf die
+   fehlenden Karten. */
 function findMissingCards(parsed) {
   if (!parsed || !parsed.categories || typeof parsed.categories !== "object") {
     return REQUIRED_CARDS.slice();

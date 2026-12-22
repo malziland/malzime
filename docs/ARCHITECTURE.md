@@ -248,6 +248,7 @@ Für Google Cloud Tasks gibt es keinen Emulator. Im Lokal-Modus (`QUEUE_LOCAL=1`
 | `ueberlast.js` | Was ein Mistral-Aufruf tut, wenn Mistral ablehnt (429) oder kurz weg ist (502, 503, 504); was beim Werbe-Aufruf als kurzer Aussetzer gilt |
 | `verbindungsfehler.js` | Verbindungsabriss zu einem fremden Dienst: erkennen, einmal neu versuchen, schon gelesenen Text retten, Grund protokollieren — nur Code und Kurztext, nie Adressen |
 | `json-repair.js` | Defensiver JSON-Parser (direkt → heuristisch → json5 → Truncation-Recovery) |
+| `json-abgeschnitten.js` | Letzte Stufe davon: eine mitten im Text abgebrochene Antwort retten |
 | `throttle.js` | In-Memory-Semaphore + Token-Bucket gegen Mistral-Bursts (seit v1.7.0 in `mistral.js` aktiv) |
 | `counter.js` | Firestore-Zaehler: Stundenlimit (rollend), Totals, Stats, Boost, Reset, Maintenance |
 | `limit-meldung.js` | Wann die Nachricht „Stundenlimit erreicht“ fällig ist: bei vollem Limit genau eine je Zeitfenster und Limit |
@@ -259,8 +260,10 @@ Für Google Cloud Tasks gibt es keinen Emulator. Im Lokal-Modus (`QUEUE_LOCAL=1`
 | `notify.js` | ntfy-Push (Stundenlimit, Wachen, Erinnerung); Fehlerzeile, wenn einer nicht zugestellt wird |
 | `domains.js` | Zentrale CORS-Whitelist |
 | `i18n.js` | Backend-Locale-Loader |
-| `mistral-http.js` | Netzschicht zu Mistral: Zeitgrenzen, Wiederholung bei Überlast, Antwort als Strom |
+| `mistral-http.js` | Netzschicht zu Mistral: Anfrage, Zeitgrenzen, Wiederholung bei Überlast |
+| `mistral-strom.js` | Den Datenstrom einer Antwort lesen, während sie entsteht, und den Live-Text weitergeben (vorher durch den Kinderschutz) |
 | `mistral-antwort.js` | Auswertung der KI-Antwort: Live-Text, fehlende Karten, Maskierung (`escapeXml`) |
+| `mistral-ergebnis.js` | Aus der gelesenen Antwort das Ergebnis bauen: Alter bestimmen (lesbar oder nicht), verbindliche Angaben auf die Karten schreiben, beide Profile zusammensetzen |
 | `mistral-fehler.js` | Fehlerantworten von Mistral in einen Fehler übersetzen, auch mit HTTP 200 oder mitten im Strom; nur Status und Fehlercode, nie Antworttext |
 | `mistral-nachfrage.js` | Fehlende Teile einer Antwort erkennen und aus der Nachfrage nachtragen (eine Regel für „fehlt“); ob die KI abgelehnt hat (`istAbsage`) |
 | `kurzauftrag.js` | Auftrag und festes Antwortschema für Mistral 5 Nano (vorbereitet, nicht in Betrieb), aus dem normalen Auftrag abgeleitet; Unterschiede in `locales/*/kurzauftrag.js` |

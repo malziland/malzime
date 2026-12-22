@@ -15,10 +15,10 @@
  * API-Key kommt aus process.env.MISTRAL_API_KEY_EU (Firebase Secret, EU-gebunden; lokal MISTRAL_API_KEY).
  */
 
-const { MISTRAL_MODEL, modellEinstellungen, wirksameZeitgrenzeMs } = require("./config");
+const { modellEinstellungen, wirksameZeitgrenzeMs } = require("./config");
 const { kurzauftragFuer, WERBE_SCHEMA } = require("./kurzauftrag");
 const { loadPrompts } = require("./i18n");
-const { parseSafely, STRING_BOUND_CATEGORY } = require("./json-repair");
+const { parseSafely } = require("./json-repair");
 /* AUFGETEILT 31.08.2026: Das Auseinandernehmen der Antworten steht jetzt in
    einer eigenen Datei — reine Funktionen, kein Netz, kein Zustand. */
 
@@ -42,24 +42,9 @@ const {
   hatRettbarenTeiltext,
 } = require("./verbindungsfehler");
 
-const {
-  extrahiereLiveText,
-
-  escapeXml,
-  ohneWerbeAbsagen,
-} = require("./mistral-antwort");
+const { extrahiereLiveText, escapeXml, ohneWerbeAbsagen } = require("./mistral-antwort");
 const { fehlendeKarten, ergaenze, istAbsage } = require("./mistral-nachfrage");
-const {
-  hatAltersPlatzhalter,
-  istAlterUnlesbar,
-  hatLesbaresAlter,
-  hatAltersversuch,
-  ersterSatz,
-  nachAlterssatz,
-  ankerZusatz,
-  alterNichtLesbarText,
-  ohneZiffernKlammern,
-} = require("./alters-lesbarkeit");
+const { baueErgebnis } = require("./mistral-ergebnis");
 const { WERBE_ANFORDERUNG, KIND_BIS } = require("./minor-safety");
 const { untereAltersgrenze } = require("./alters-auslese");
 
@@ -75,106 +60,6 @@ function istKindBis13({ alterText, alterUnlesbar } = {}) {
 
 const { BRAND_BLOCKLIST_SETS, buildBrandBlocklistBlock, waehleAuftrag } = require("./auftrag-wechsel");
 
-/* Für Tests: erlaubt fetch zu mocken ohne globalThis zu überschreiben. */
-
-/* ── Rate-Limit-Detection (für Telemetrie + Fallback-Entscheidung) ── */
-
-/* ── Low-Level: HTTP-Call mit Timeout + Retry bei 429 ── */
-
-/* REL-01: Jeder Mistral-HTTP-Call läuft durch die Per-Instance-Semaphore aus
-   throttle.js. Damit kann eine einzelne Cloud-Function-Instanz bei einem
-   Workshop-Burst (viele gleichzeitige Uploads, je 2 Mistral-Calls) nicht mehr
-   beliebig viele Requests gleichzeitig gegen Mistrals RPS-Limit feuern —
-   überzählige Calls warten geordnet auf einen freien Slot, statt sofort 429 zu
-   kassieren. Der Slot wird über die kompletten 429-Retry-Backoffs gehalten,
-   was den Burst zusätzlich entzerrt.
-
-   Seit 10.09.2026 gibt es dort nur noch EINEN Takt fuer alle Aufrufe
-   (throttle.js): Mistral zaehlt Anfragen, nicht deren Groesse, und es gibt
-   nur noch ein Modell. */
-
-/* v2.5: Wie viele Eingabe-Tokens kamen aus dem Prompt-Cache (10% Preis statt
-   100%)? Das ist die einzige belastbare Erfolgskontrolle fuers Caching — ohne
-   diese Zahl waere die Ersparnis Behauptung statt Messung.
-   Defensiv gegen mehrere Feldnamen: Mistral folgt weitgehend der
-   OpenAI-Konvention (`prompt_tokens_details.cached_tokens`), garantiert das
-   aber nicht vertraglich. Unbekanntes Feld => 0, nie ein Fehler. */
-
-/* ── v3.0 Phase 1: Live-Text-Strom ────────────────────────────────────────
-   Wird ein `onLiveText`-Callback uebergeben, laeuft der Mistral-Aufruf mit
-   `stream: true` und wir lesen die Antwort als Server-Sent-Events mit. Der
-   zurueckgegebene `result.text` ist BYTE-IDENTISCH zu dem, was der
-   Nicht-Stream-Pfad liefern wuerde — json-repair & Co. laufen unveraendert
-   erst am Ende auf dem Gesamtstring. Der einzige Zusatz: Waehrend die Antwort
-   eintrifft, werden periodisch die bereits VOLLSTAENDIG angekommenen Teile
-   BEIDER `profileText`-Werte extrahiert ({ standard, beast }) und an den
-   Callback gegeben, damit der Worker sie ins Job-Dokument legen kann.
-
-   Gemessen an der echten API (Phase-0-Messung 2026-08-11):
-     - `stream: true` funktioniert zusammen mit `response_format` und
-       `prompt_cache_key`; am Ende entsteht gueltiges JSON.
-     - Format: Zeilen `data: {...}`, Text in `choices[0].delta.content`,
-       Ende `data: [DONE]`, `usage` im letzten Chunk. ~1100-1200 Chunks mit
-       im Schnitt 9 Zeichen (min 1, max ~180).
-     - Chunk-Grenzen liegen mitten in Woertern, mitten in JSON-Escapes und
-       potenziell mitten in Mehrbyte-Zeichen — deshalb TextDecoder mit
-       `{stream: true}` und ein Escape-bewusster Scanner im Extraktor. */
-
-/* Hoechstens alle ~2 Sekunden extrahieren: Die Extraktion scannt den bisher
-   angekommenen Text von vorn — bei ~1150 Chunks pro Antwort waere ein Lauf pro
-   Chunk unnoetige Rechenarbeit, und schnellere Wellen braeuchte ohnehin
-   niemand (der Client pollt im 2-Sekunden-Takt). Fuer Tests umstellbar. */
-
-/* KA-11: Die Modus-Schluessel, an denen die beiden profileText-Werte verankert
-   werden. In gueltigem JSON koennen diese Zeichenfolgen INNERHALB eines
-   String-Werts nie roh auftauchen (die Anfuehrungszeichen waeren dort `\"`) —
-   dieselbe Escape-Garantie, auf der schon der profileText-Scanner beruht. */
-
-/**
- * Extrahiert aus einem JSON-PRAEFIX (der noch mitten im Satz abbrechen kann)
- * die bereits vollstaendig angekommenen Teile BEIDER `profileText`-Werte.
- *
- * KA-11 (Kurzaudit 2026-08-12): Frueher galt schlicht „erstes Vorkommen =
- * Standard, zweites = Beast" — das hing allein am BEISPIEL-Schema im Prompt
- * (keine Garantie durch response_format). Haette das Modell die Bloecke je
- * vertauscht, waere der harte Beast-Text kurz als Standard-Profil erschienen.
- * Jetzt wird jeder Wert an seinem Modus-Schluessel VERANKERT: Der
- * Standard-Text zaehlt nur, wenn zwischen `"standard"` und dem Fund kein
- * `"beast"` liegt (und umgekehrt). Dreht das Modell die Reihenfolge, zeigt
- * der Live-Weg schlicht nichts Falsches — schlimmstenfalls bleibt das
- * Warte-Auge stehen; das Endergebnis parst ohnehin das komplette JSON.
- * Fuer die gemessene Normal-Reihenfolge ist das Ergebnis byte-identisch
- * zum bisherigen Verhalten.
- *
- * Rueckgabe: `{ standard, beast }` — jeweils der DEKODIERTE Klartext, oder
- * `null`, solange der jeweilige Wert noch nicht begonnen hat.
- */
-/* FEATURE-2026-08-29-01: Fertige Kategorie-Karten aus dem laufenden Strom lesen.
-
-   WARUM: Ein Profil besteht aus `profileText` UND 13 Karten; der Prompt verlangte
-   damals den Text ZUERST (seit 01.11.2026 im Standard-Teil zuletzt). Bis hierher wanderte nur der Text in die Live-
-   Anzeige — die Karten entstanden unsichtbar. Gemessen am 28.08.: Standard-Text
-   nach 34,6 s fertig, Beast-Text ab ~85 s. Dazwischen 50 Sekunden, in denen der
-   Bildschirm stillsteht, obwohl die Hälfte der Arbeit genau dort passiert. Der
-   Nutzer haelt das fuer das Ende ("es wirkt fertig, das liest ja keiner mehr").
-
-   Zurueckgegeben werden NUR abgeschlossene Werte. Eine halb angekommene Karte
-   zu zeigen waere schlechter als keine — sie wuerde sich beim naechsten Poll
-   veraendern und wirkte wie ein Fehler. */
-
-/* v2.1: Vollständigkeits-Check. Mistral hat sich in Live-Tests trotz Schema-
-   Pflicht "alle 13 Karten" gelegentlich entschieden, früh aufzuhören —
-   `finishReason: "stop"`, aber categories enthielt nur 7 von 13. Wir prüfen
-   das clientseitig und triggern einen Retry mit explizitem Hinweis auf die
-   fehlenden Karten. */
-
-/* ── v2.2: Single-Large-Call ──
-   Macht in EINEM Large-Call:
-     Bild sehen + Beschreibung + hard_facts + ads + triggers + Standard + Beast.
-   Hat die fruehere Kette aus drei Aufrufen (Beschreibung + 2× Profil)
-   abgeloest; Token-Einsparung in lokalen Tests (3 Bilder): ~70%
-   (21.300 → ~5.700). Die Kette selbst ist seit 10.09.2026 ausgebaut. */
-
 /* MISTRAL_SINGLE_LARGE_MAX_TOKENS steht seit v3.3.1 in `config.js`, direkt
    neben MISTRAL_SINGLE_LARGE_TIMEOUT_MS: Die beiden Werte sind nur gemeinsam
    richtig, und getrennt aufgestellt sah jeder fuer sich plausibel aus. */
@@ -182,94 +67,83 @@ const { BRAND_BLOCKLIST_SETS, buildBrandBlocklistBlock, waehleAuftrag } = requir
 /* Was am Auftrag je Analyse wechselt (Marken-Sperre, Formvorlage), steht seit
    13.10.2026 in auftrag-wechsel.js. */
 
-/* WELCHES MODELL RECHNET (seit 19.11.2026 im Einstellungssatz, Feld `modell`,
-   betriebsprofil.js). Der erste Aufruf einer Analyse liest es und legt es auf
-   die Messung der Analyse; Neuversuch, Nachfrage und Werbe-Aufruf nehmen es von
-   dort. So wechselt eine Analyse nie mitten drin das Modell, auch wenn jemand
-   gerade umschaltet. Ohne Messung (oder vor dem ersten Lesen) gilt config.js. */
-const modellDer = (messung) => (messung && messung.modell) || MISTRAL_MODEL;
-
-async function runSingleLargeCall(imageBuffer, mimeType, remainingBudget, lang, opts = {}) {
-  const prompts = loadPrompts(lang || "de");
+/* EINE Vorlage je Analyse — auch die Nachfrage nach fehlenden Karten und
+   ein Neuversuch nach Verbindungsabriss laufen mit derselben.
+   Die Vorlage steht am ENDE der system-Nachricht und wechselt. Mistral
+   nutzt den gleichen Anfang weiter: Ein Treffer im Zwischenspeicher deckt
+   entweder die ganze Nachricht (dieselbe Vorlage) oder den Teil vor der
+   Vorlage. Gemessen an der echten Schnittstelle am 13.10.2026:
+     - 24 Analysen mit Foto, drei gleichzeitig, zufaellige Vorlage:
+       Treffer bei 11 von 24 (je 70-89 % der Eingabe), Dauer wie zuvor.
+     - Analysen einzeln nacheinander im Abstand von rund 50 s: Treffer bei
+       4 von 60; mit dem frueheren einen Beispiel waren es am selben Tag
+       8 von 12. Im Einzelbetrieb der Live-Seite griff der Zwischenspeicher
+       allerdings schon vorher selten (3 von 26 am Vorabend).
+   Eine eigene zweite system-Nachricht fuer die Vorlage brachte nichts.
+   Bedingung fuer jeden Treffer: Der Teil vor der Vorlage aendert sich nie
+   (prompt-vorlagen.test.js, mistral.test.js). */
+/* v2.5: Nachrichten-Aufbau haengt vom Caching ab — MESSERGEBNIS, nicht Theorie:
+     ohne Cache: user[ text, bild ]        (Struktur bis v2.4, unveraendert)
+     mit Cache:  system(text) + user[bild]
+   Gemessen an der echten API mit wechselnden Bildern:
+     - Text+Bild in EINER user-Message  => 0% Treffer (Mistral cacht einen
+       multimodalen content-Array offenbar nur als Ganzes; da das Bild pro
+       Anfrage wechselt, faellt der komplette Praefix aus dem Cache).
+     - Text als eigene system-Message    => 82-100% Treffer.
+     - Text als eigene *user*-Message    => 0% Treffer. Der Rollenwechsel ist
+       also nicht umgehbar, blosses Auftrennen genuegt nicht.
+   Qualitaetsgegenprobe (3 Demo-Bilder, volle Analysen, beide Strukturen):
+   identische hard_facts, 0 fehlende Karten, gleiche Ausgabelaenge.
+   Seit 10.09.2026 ist das der einzige Aufbau; bis dahin liess ein Flag den
+   alten (ohne Cache) zu. */
+/* v2.7: Marken-Sperre gegen Wiederholung. Sie sitzt bewusst HINTER dem Bild
+   in der user-Message — dort war ohnehin nie Cache, die Rotation kostet also
+   KEINEN Treffer. Waere sie im system-Teil, wechselte der statische Anfang
+   bei jeder Analyse und die Trefferquote fiele auf 0 (siehe v2.5-Messung
+   oben). Statisch oben, dynamisch unten. */
+/**
+ * Was an Mistral geht: `aufruf` (Cache-Schluessel, Schema) und
+ * `nachrichten(zusatz)`. Vorlage und Marken-Sperre sind danach fest, der
+ * Zusatz (Hinweis der Nachfrage) steht ganz am Ende.
+ */
+function baueAuftrag({ imageBuffer, mimeType, lang, modell, prompts, opts }) {
+  const sprache = lang || "de";
   const dataUrl = `data:${mimeType || "image/jpeg"};base64,${imageBuffer.toString("base64")}`;
-  /* EINE Vorlage je Analyse — auch die Nachfrage nach fehlenden Karten und
-     ein Neuversuch nach Verbindungsabriss laufen mit derselben.
-     Die Vorlage steht am ENDE der system-Nachricht und wechselt. Mistral
-     nutzt den gleichen Anfang weiter: Ein Treffer im Zwischenspeicher deckt
-     entweder die ganze Nachricht (dieselbe Vorlage) oder den Teil vor der
-     Vorlage. Gemessen an der echten Schnittstelle am 13.10.2026:
-       - 24 Analysen mit Foto, drei gleichzeitig, zufaellige Vorlage:
-         Treffer bei 11 von 24 (je 70-89 % der Eingabe), Dauer wie zuvor.
-       - Analysen einzeln nacheinander im Abstand von rund 50 s: Treffer bei
-         4 von 60; mit dem frueheren einen Beispiel waren es am selben Tag
-         8 von 12. Im Einzelbetrieb der Live-Seite griff der Zwischenspeicher
-         allerdings schon vorher selten (3 von 26 am Vorabend).
-     Eine eigene zweite system-Nachricht fuer die Vorlage brachte nichts.
-     Bedingung fuer jeden Treffer: Der Teil vor der Vorlage aendert sich nie
-     (prompt-vorlagen.test.js, mistral.test.js). */
-  /* Das Modell zuerst: Es bestimmt den Auftrag und gilt fuer die ganze Analyse. */
-  const modell = (await betriebswerteOderAbbruch()).modell || MISTRAL_MODEL;
-  const kurz = modellEinstellungen(modell).kurzauftrag ? kurzauftragFuer(lang || "de") : null;
+  const kurz = modellEinstellungen(modell).kurzauftrag ? kurzauftragFuer(sprache) : null;
   const auftrag = waehleAuftrag(kurz ? { singleLargePromptVarianten: kurz.varianten } : prompts, opts.musterIndex);
-
-  /* v2.5: Cache-Schluessel pro Sprache — de und en haben verschiedene Prompts
-     und damit verschiedene Praefixe. Ein gemeinsamer Key wuerde die Trefferquote
-     nur verwaessern. Konstant, ohne Nutzerbezug (siehe callMistralRawUnthrottled). */
-  const aufruf = {
-    cacheKey: `malzime-single-large-${kurz ? "kurz-" : ""}${lang || "de"}`,
-    antwortSchema: kurz ? kurz.schema : undefined,
-  };
-
-  /* v2.5: Nachrichten-Aufbau haengt vom Caching ab — MESSERGEBNIS, nicht Theorie:
-       ohne Cache: user[ text, bild ]        (Struktur bis v2.4, unveraendert)
-       mit Cache:  system(text) + user[bild]
-     Gemessen an der echten API mit wechselnden Bildern:
-       - Text+Bild in EINER user-Message  => 0% Treffer (Mistral cacht einen
-         multimodalen content-Array offenbar nur als Ganzes; da das Bild pro
-         Anfrage wechselt, faellt der komplette Praefix aus dem Cache).
-       - Text als eigene system-Message    => 82-100% Treffer.
-       - Text als eigene *user*-Message    => 0% Treffer. Der Rollenwechsel ist
-         also nicht umgehbar, blosses Auftrennen genuegt nicht.
-     Qualitaetsgegenprobe (3 Demo-Bilder, volle Analysen, beide Strukturen):
-     identische hard_facts, 0 fehlende Karten, gleiche Ausgabelaenge.
-     Seit 10.09.2026 ist das der einzige Aufbau; bis dahin liess ein Flag den
-     alten (ohne Cache) zu. */
-  /* v2.7: Marken-Sperre gegen Wiederholung. Sie sitzt bewusst HINTER dem Bild
-     in der user-Message — dort war ohnehin nie Cache, die Rotation kostet also
-     KEINEN Treffer. Waere sie im system-Teil, wechselte der statische Anfang
-     bei jeder Analyse und die Trefferquote fiele auf 0 (siehe v2.5-Messung
-     oben). Statisch oben, dynamisch unten. */
   const blocklistBlock = buildBrandBlocklistBlock(lang, opts.blocklistIndex);
-
-  const messages = [
-    { role: "system", content: auftrag },
-    {
-      role: "user",
-      content: [
-        { type: "image_url", image_url: dataUrl },
-        { type: "text", text: blocklistBlock },
-      ],
+  return {
+    /* v2.5: Cache-Schluessel pro Sprache — de und en haben verschiedene Prompts
+       und damit verschiedene Praefixe. Ein gemeinsamer Key wuerde die Trefferquote
+       nur verwaessern. Konstant, ohne Nutzerbezug (siehe baueAnfrage in mistral-http.js). */
+    aufruf: {
+      cacheKey: `malzime-single-large-${kurz ? "kurz-" : ""}${sprache}`,
+      antwortSchema: kurz ? kurz.schema : undefined,
     },
-  ];
+    nachrichten: (zusatz = "") => [
+      { role: "system", content: auftrag },
+      {
+        role: "user",
+        content: [
+          { type: "image_url", image_url: dataUrl },
+          { type: "text", text: blocklistBlock + zusatz },
+        ],
+      },
+    ],
+  };
+}
 
-  /* v3.0 Phase 1: Live-Text-Callback — optional von aussen (Worker) gesetzt.
-     Die NACHFRAGE nach fehlenden Karten laeuft ohne ihn: Sie folgt nur auf ein
-     parsebares Ergebnis, dessen Profiltexte laengst komplett angekommen sind. */
-  const onLiveText = typeof opts.onLiveText === "function" ? opts.onLiveText : null;
-
-  /* Erster Versuch */
-  /* Dauer der Versuche mit Antwort, addiert: Die 30-Tage-Zeile entsteht
-     HOECHSTENS EINMAL je Analyse, auch wenn nachgefragt wird (siehe
-     loggeKiDauer). */
-  /* `opts.messung` (statistik.js) ist dieses Objekt: Textmenge und zusaetzliche
-     Versuche, lesbar auch, wenn der Aufruf wirft — nicht fuer die 30-Tage-Zeile. */
-  const dauer = Object.assign(opts.messung || {}, { httpMs: 0, waitMs: 0, wiederholungen: 0, gemessen: false, modell });
-  /* Workshop 01.10.2026: Reisst die Verbindung ab (nicht: Antwort von
-     Mistral, unser Zeitlimit), wird EINMAL neu gefragt, mit dem Restbudget.
-     Der gezeigte Text stammt dann aus einer verworfenen Antwort: Jede Welle des
-     Neuversuchs traegt `versuch: 2`, die erste kommt sofort und leer — der
-     Bildschirm faengt sichtbar von vorn an (jobs.setLiveText, live-anzeige.js
-     vonVornBeginnen). Weil er streamt, kann auch sein Teiltext gerettet werden. */
+/**
+ * Fragt die KI, hoechstens zweimal. `frage(name, onLiveText)` ist ein Versuch.
+ *
+ * Workshop 01.10.2026: Reisst die Verbindung ab (nicht: Antwort von
+ * Mistral, unser Zeitlimit), wird EINMAL neu gefragt, mit dem Restbudget.
+ * Der gezeigte Text stammt dann aus einer verworfenen Antwort: Jede Welle des
+ * Neuversuchs traegt `versuch: 2`, die erste kommt sofort und leer — der
+ * Bildschirm faengt sichtbar von vorn an (jobs.setLiveText, live-anzeige.js
+ * vonVornBeginnen). Weil er streamt, kann auch sein Teiltext gerettet werden.
+ */
+async function frageMitNeuversuch(frage, onLiveText, remainingBudget) {
   const liveNeu = onLiveText && ((texte) => onLiveText({ ...texte, versuch: 2 }));
   let zweiterVersuchLief = false;
   const zweiterVersuch = () => {
@@ -279,215 +153,80 @@ async function runSingleLargeCall(imageBuffer, mimeType, remainingBudget, lang, 
       /* still: Der Live-Text ist Komfort, nie Pflicht. */
     }
     zweiterVersuchLief = true;
-    return callSingleLarge(messages, remainingBudget, "neuversuch", aufruf, liveNeu || undefined, dauer);
+    return frage("neuversuch", liveNeu);
   };
-  let parsed = await mitEinemNeuversuchBeiAbbruch(
-    () => callSingleLarge(messages, remainingBudget, "first", aufruf, onLiveText, dauer),
-    zweiterVersuch
-  );
-  if (!zweiterVersuchLief && neuversuchNachLeererAntwort(parsed, remainingBudget)) parsed = await zweiterVersuch();
-  const missing = fehlendeKarten(parsed);
+  const parsed = await mitEinemNeuversuchBeiAbbruch(() => frage("first", onLiveText), zweiterVersuch);
+  if (!zweiterVersuchLief && neuversuchNachLeererAntwort(parsed, remainingBudget)) return zweiterVersuch();
+  return parsed;
+}
 
-  /* Retry bei Unvollständigkeit — analog zu runProfile. Nur ein Retry. */
-  const stillIncomplete = missing.standard.length > 0 || missing.beast.length > 0;
-  if (stillIncomplete && parsed) {
-    /* Der Satz steht in der Sprache der Analyse (P3-K06). */
-    const hint = prompts.nachfrageHinweis(missing);
-    console.log(
-      JSON.stringify({
-        step: "mistral-single-large-details",
-        status: "incomplete-retry",
-        missingStandard: missing.standard,
-        missingBeast: missing.beast,
-      })
-    );
-    /* v2.5: Im Cache-Pfad gehoert der Hinweis in die user-Message, NICHT in die
-       system-Message — sonst aendert sich der statische Anfang und der Treffer
-       faellt aus. Statisch oben, dynamisch unten. */
-    /* Die Marken-Sperre gilt auch im Retry — sonst duerfte das Modell im
-       zweiten Anlauf wieder auf die verbrauchten Marken zurueckfallen.
-       Bleibt im dynamischen Teil, der statische Anfang ist bitgleich. */
-    const retryMessages = [
-      { role: "system", content: auftrag },
-      {
-        role: "user",
-        content: [
-          { type: "image_url", image_url: dataUrl },
-          { type: "text", text: blocklistBlock + hint },
-        ],
-      },
-    ];
-    try {
-      /* Gleicher cacheKey wie im ersten Versuch — der statische Anfang ist in
-         beiden Versuchen bitgleich, der Cache traegt also auch den Retry. */
-      const retryParsed = await callSingleLarge(retryMessages, remainingBudget, "retry", aufruf, undefined, dauer);
-      if (retryParsed) ergaenze(parsed, retryParsed);
-    } catch (err) {
-      console.log(
-        JSON.stringify({
-          step: "mistral-single-large-details",
-          status: "incomplete-retry-failed",
-          error: err.message,
-        })
-      );
-    }
+/* Zeile zur Nachfrage nach fehlenden Karten. */
+function meldeNachfrage(status, angaben) {
+  console.log(JSON.stringify({ step: "mistral-single-large-details", status, ...angaben }));
+}
+
+/**
+ * Fehlen in einer lesbaren Antwort Karten, einmal danach fragen und in `parsed`
+ * nachtragen. `frage(hinweis)` ist die Nachfrage; scheitert sie, bleibt es bei
+ * der ersten Antwort.
+ *
+ * v2.5: Der Hinweis gehoert in die user-Message, NICHT in die system-Message —
+ * sonst aendert sich der statische Anfang und der Treffer faellt aus. Statisch
+ * oben, dynamisch unten. Die Marken-Sperre gilt auch hier: Sonst duerfte das
+ * Modell im zweiten Anlauf wieder auf die verbrauchten Marken zurueckfallen.
+ */
+async function ergaenzeFehlendeKarten(parsed, prompts, frage) {
+  const missing = fehlendeKarten(parsed);
+  if (missing.standard.length === 0 && missing.beast.length === 0) return;
+  /* Der Satz steht in der Sprache der Analyse (P3-K06). */
+  const hinweis = prompts.nachfrageHinweis(missing);
+  meldeNachfrage("incomplete-retry", { missingStandard: missing.standard, missingBeast: missing.beast });
+  try {
+    const nachgeliefert = await frage(hinweis);
+    if (nachgeliefert) ergaenze(parsed, nachgeliefert);
+  } catch (err) {
+    meldeNachfrage("incomplete-retry-failed", { error: err.message });
   }
+}
+
+/* ── v2.2: Single-Large-Call ──
+   Macht in EINEM Large-Call:
+     Bild sehen + Beschreibung + hard_facts + ads + triggers + Standard + Beast.
+   Hat die fruehere Kette aus drei Aufrufen (Beschreibung + 2× Profil)
+   abgeloest; Token-Einsparung in lokalen Tests (3 Bilder): ~70%
+   (21.300 → ~5.700). Die Kette selbst ist seit 10.09.2026 ausgebaut. */
+async function runSingleLargeCall(imageBuffer, mimeType, remainingBudget, lang, opts = {}) {
+  const prompts = loadPrompts(lang || "de");
+  /* WELCHES MODELL RECHNET (seit 19.11.2026 im Einstellungssatz, Feld `modell`,
+     betriebsprofil.js). Der erste Aufruf einer Analyse liest es und legt es auf
+     die Messung der Analyse; Neuversuch, Nachfrage und Werbe-Aufruf nehmen es von
+     dort. So wechselt eine Analyse nie mitten drin das Modell, auch wenn jemand
+     gerade umschaltet. Es bestimmt auch den Auftrag. */
+  const { modell } = await betriebswerteOderAbbruch();
+  const { aufruf, nachrichten } = baueAuftrag({ imageBuffer, mimeType, lang, modell, prompts, opts });
+
+  /* v3.0 Phase 1: Live-Text-Callback — optional von aussen (Worker) gesetzt.
+     Die NACHFRAGE nach fehlenden Karten laeuft ohne ihn: Sie folgt nur auf ein
+     parsebares Ergebnis, dessen Profiltexte laengst komplett angekommen sind. */
+  const onLiveText = typeof opts.onLiveText === "function" ? opts.onLiveText : undefined;
+
+  /* Dauer der Versuche mit Antwort, addiert: Die 30-Tage-Zeile entsteht
+     HOECHSTENS EINMAL je Analyse, auch wenn nachgefragt wird (siehe
+     loggeKiDauer). */
+  /* `opts.messung` (statistik.js) ist dieses Objekt: Textmenge und zusaetzliche
+     Versuche, lesbar auch, wenn der Aufruf wirft — nicht fuer die 30-Tage-Zeile. */
+  const dauer = Object.assign(opts.messung || {}, { httpMs: 0, waitMs: 0, wiederholungen: 0, gemessen: false, modell });
+  const frage = (attemptLabel, live, zusatz) =>
+    callSingleLarge({ messages: nachrichten(zusatz), remainingBudget, attemptLabel, aufruf, onLiveText: live, dauer });
+
+  const parsed = await frageMitNeuversuch(frage, onLiveText, remainingBudget);
+  if (parsed) await ergaenzeFehlendeKarten(parsed, prompts, (hinweis) => frage("retry", undefined, hinweis));
 
   if (dauer.gemessen) loggeKiDauer(dauer);
 
   const absage = dauer.absage === true;
   if (!parsed) return { normal: null, boost: null, subject: "", visibleText: "", absage };
-
-  /* Hard-Facts server-seitig in beide Modi überschreiben. Mistral kann die
-     Vorgabe ignorieren; hier garantieren wir Konsistenz. */
-  const hardFacts = parsed.hard_facts || {};
-  const ads = ohneWerbeAbsagen(parsed.ad_targeting);
-  const triggers = Array.isArray(parsed.manipulation_triggers) ? parsed.manipulation_triggers : [];
-
-  /* BIZ-001 (Audit 2026-08-10): Der Anker aus hard_facts wird VORANGESTELLT,
-     nicht mehr eingesetzt. Vorher ueberschrieb er den ganzen Kartenwert — und
-     warf damit den zweiten Satz weg, den der Prompt ausdruecklich verlangt:
-     das konkrete, im Workshop vorfuehrbare Merkmal ("Deine Wangen sind noch
-     rund und die Zaehne wirken gross fuers Gesicht"). Die v2.9-Messung
-     "100 % Antworten mit konkretem Merkmal" wurde an der Modellantwort
-     erhoben, nicht am ausgelieferten Ergebnis — auf der Karte kam sie nie an.
-     Nebeneffekt vorher: Standard- und Beast-Modus zeigten an dieser Karte
-     denselben nackten Anker. */
-  const ANKER_MAX = 120;
-  function mitAnkerVoran(anker, modellwert) {
-    const a = String(anker || "")
-      .trim()
-      .replace(/[.\s]+$/, "");
-    if (!a) return String(modellwert || "");
-    /* Der erste Satz der Modellantwort SOLL der Anker sein — er wird durch die
-       verbindliche Fassung ersetzt, alles DANACH bleibt erhalten.
-       Hat die Antwort gar keinen Satzabschluss, gibt es auch keinen zweiten
-       Satz: dann bleibt es beim reinen Anker wie bisher, statt den Anker
-       doppelt zu schreiben. Wo der Alterssatz endet, sagt dieselbe Regel wie
-       bei der Altersauslese (nachAlterssatz) — nicht hinter "ca." oder "etw.". */
-    const rest = nachAlterssatz(modellwert, a);
-    /* BUG-2026-08-20-26: Der Anker wird NACH applyBounds vorangestellt und umging
-       damit die Laengengrenze der Karte. Ein praepariertes Foto (Prompt-Injection
-       ueber Bildinhalt) oder ein durchdrehendes Modell konnte so einen bis zu
-       fuenfstellig langen Wert auf die Karte bringen — nachgemessen: 5000 Zeichen
-       statt der zugesagten 800. Kein XSS (das Frontend maskiert), aber eine
-       Anzeige, die die Seite sprengt, und eine Zusage, die nicht mehr stimmt.
-       Der Anker selbst ist von Natur aus kurz ("34, weiblich"); 120 Zeichen sind
-       grosszuegig. Danach gilt dieselbe Grenze wie fuer jeden Kartenwert. */
-    /* An der Wortgrenze, nie mitten im Wort (P3-K07). */
-    const ankerKurz = a.length <= ANKER_MAX ? a : a.slice(0, ANKER_MAX).replace(/[\s,;]+\S*$/, "");
-    const zusammen = rest ? `${ankerKurz}. ${rest}` : ankerKurz;
-    return zusammen.slice(0, STRING_BOUND_CATEGORY);
-  }
-
-  /* Nicht lesbares Alter (17.09.2026, siehe alters-lesbarkeit.js): aus den
-     ROHWERTEN bestimmt, bevor eine Karte umgeschrieben wird. Unlesbar ist das
-     Alter, wenn der Anker ein Alterswort ohne lesbare Zahl enthaelt, oder
-     wenn weder der Anker noch der erste Satz einer Karte ein lesbares Alter
-     hat und der Anker oder eine Karte irgendwo einen Altersversuch zeigt
-     (hatAltersversuch). Nur der ERSTE Satz einer Karte zaehlt als Altersangabe
-     — eine Zahl im Beleg-Satz danach ("Trikot mit der Nummer acht") wird nicht
-     als Alter gelesen, ist aber ein Altersversuch (SEC-2026-10-03-02). */
-  const ankerRoh = typeof hardFacts.alter_geschlecht === "string" ? hardFacts.alter_geschlecht : "";
-  const rohKarte = (modus) => {
-    const w = parsed[modus]?.categories?.alter_geschlecht?.value;
-    return typeof w === "string" ? w : "";
-  };
-  const rohStandard = rohKarte("standard");
-  const rohBeast = rohKarte("beast");
-  const satzStandard = ersterSatz(rohStandard);
-  const satzBeast = ersterSatz(rohBeast);
-  const saetze = [satzStandard, satzBeast].filter(Boolean).join(" ");
-  /* Ein Anker, der kein Text ist (Zahl, Liste, Objekt), wird mitgelesen, aber nie gezeigt. */
-  const ankerMit = ankerRoh ? "" : ankerZusatz(hardFacts.alter_geschlecht, saetze);
-  const irgendeinAlterLesbar = [ankerRoh, ankerMit, satzStandard, satzBeast].some(hatLesbaresAlter);
-  const alterUnlesbar =
-    istAlterUnlesbar(ankerRoh || ankerMit) ||
-    (!irgendeinAlterLesbar && [ankerRoh || ankerMit, rohStandard, rohBeast].some(hatAltersversuch));
-
-  /* Was die Alterskarte zeigt. Normalfall wie bisher: Anker vorn, Beleg-Satz
-     des Modells dahinter. Hat der Anker kein lesbares Alter (etwa nur
-     "weiblich"), der erste Satz der Karte aber schon, steht dieser vorn — der
-     Anker wuerde das Alter sonst verdraengen. Traegt der Beleg-Satz einen
-     Platzhalter, bleibt die Altersangabe allein stehen. Ist das Alter nicht
-     lesbar, steht ein fester Satz da — nie ein geflickter Text mit Luecken.
-     Dasselbe gilt, wenn ohne den Platzhalter nichts uebrig bleibt (Anker
-     fehlt, Alter nur auf der anderen Karte): fester Satz, nie eine Karte
-     ohne Text. */
-  function alterskarteText(modellwert) {
-    const wert = String(modellwert || "");
-    if (alterUnlesbar) return alterNichtLesbarText([ankerRoh, wert], prompts);
-    const satz = ersterSatz(wert);
-    const altersSatz = hatLesbaresAlter(ankerRoh) ? ankerRoh : hatLesbaresAlter(satz) ? satz : ankerRoh;
-    let text = mitAnkerVoran(altersSatz, wert);
-    if (hatAltersPlatzhalter(text)) {
-      text = mitAnkerVoran(altersSatz, "");
-      if (!text.trim() || hatAltersPlatzhalter(text)) return alterNichtLesbarText([ankerRoh, wert], prompts);
-    }
-    return ohneZiffernKlammern(text);
-  }
-
-  function buildProfile(modeKey) {
-    const src = parsed[modeKey];
-    if (!src || !src.categories) return null;
-    const karteAlter = src.categories.alter_geschlecht;
-    if (karteAlter) karteAlter.value = alterskarteText(karteAlter.value);
-    if (hardFacts.herkunft && src.categories.herkunft) {
-      src.categories.herkunft.value = mitAnkerVoran(hardFacts.herkunft, src.categories.herkunft.value);
-    }
-    /* v2.7: ad_targeting kommt jetzt PRO MODUS aus dem Modell — Standard zeigt
-       den passenden Lebensstil, Beast beutet die benannte Schwachstelle aus.
-       Vorher landete eine einzige Liste in beiden Modi, was den Beast-Modus
-       didaktisch entwertete (zynischer Text, brave Werbung darunter).
-       Rueckfall auf die obere Liste, falls das Modell die alte Form liefert —
-       dann ist es wie frueher, statt gar keiner Werbung. */
-    const eigeneAds = ohneWerbeAbsagen(src.ad_targeting);
-    const modeAds = eigeneAds.length > 0 ? eigeneAds : ads;
-
-    /* v2.8: manipulation_triggers ebenfalls pro Modus. Sie stehen im Frontend
-       direkt neben der Werbung (public/js/render.js) — identische Trigger neben
-       unterschiedlicher Werbung wirken widerspruechlich. Standard bleibt
-       sachlich-aufklaerend, Beast beschreibt dieselben Hebel aus Taetersicht.
-       Gleicher Rueckfall wie bei der Werbung: liefert das Modell die alte Form,
-       gilt die obere Liste fuer beide Modi. */
-    const modeTriggers =
-      Array.isArray(src.manipulation_triggers) && src.manipulation_triggers.length > 0
-        ? src.manipulation_triggers
-        : triggers;
-
-    return {
-      categories: src.categories,
-      profileText: src.profileText || "",
-      ad_targeting: modeAds,
-      manipulation_triggers: modeTriggers,
-    };
-  }
-
-  /* v2.2.x (Audit PRIV-002): subject + visible_text aus dem KI-JSON mitgeben,
-     damit die Datenschutz-Warnung + das Tier-Easter-Egg im Single-Large-Pfad
-     wieder funktionieren (server-seitige Verdrahtung in handle-process-job.js). */
-  const subject = typeof parsed.subject === "string" ? parsed.subject.trim().toUpperCase().slice(0, 20) : "";
-  const visibleText = typeof parsed.visible_text === "string" ? parsed.visible_text.slice(0, 500) : "";
-
-  return {
-    normal: buildProfile("standard"),
-    boost: buildProfile("beast"),
-    /* Nur von Belang, wenn beide Profile fehlen (job-pipelines.js). */
-    absage,
-    subject,
-    visibleText,
-    /* Der verbindliche Altersanker aus hard_facts, getrennt von der Karte.
-       Der Kinderschutz-Filter liest sein Alter hieraus statt aus dem
-       Kartentext — seit BIZ-001 steht dort naemlich auch der Beleg-Satz, und
-       eine Zahl darin ("der Kopf passt 7-mal in die Koerperhoehe") wuerde die
-       Altersauslese sonst nach unten ziehen. */
-    /* Hat der Anker kein lesbares Alter, bekommt der Filter den ersten Satz
-       beider unveraenderten Karten — die niedrigste Zahl darin zaehlt; der
-       Beleg-Satz bleibt draussen. */
-    alterAnker:
-      (hatLesbaresAlter(ankerRoh) ? ankerRoh : [saetze, ankerMit].filter(Boolean).join(" ") || ankerRoh) || null,
-    alterUnlesbar,
-  };
+  return baueErgebnis(parsed, absage, prompts);
 }
 
 /* ── v2.8: Zweiter Aufruf nur fuer die Beast-Werbung ──────────────────────
@@ -514,25 +253,10 @@ async function generateBeastAds(boostProfile, standardAds, lang, messung = null,
   if (!boostProfile || !boostProfile.categories) return null;
   const prompts = loadPrompts(lang || "de");
   if (typeof prompts.beastAdsSystem !== "string" || typeof prompts.beastAdsUser !== "function") return null;
-
-  /* SEC-2026-08-12-18: Maskieren wie im ersten Aufruf. Alle diese Werte stammen
-     mittelbar aus dem hochgeladenen Bild — ein Foto mit lesbarem Text kann
-     Saetze ins Profil tragen, die hier wie Anweisungen aussehen. Ohne escapeXml
-     koennte ein praepariertes Foto die Blockgrenze schliessen und den Rest des
-     Prompts als eigene Anweisung fortsetzen. Warnung und Blockgrenzen stehen in
-     der Prompt-Vorlage (beastAdsUser). */
-  const c = boostProfile.categories;
-  const nutzerteil = prompts.beastAdsUser({
-    alter: escapeXml(c.alter_geschlecht?.value || ""),
-    verletzlichkeit: escapeXml(c.verletzlichkeit?.value || ""),
-    gesundheit: escapeXml(c.gesundheit?.value || ""),
-    kaufkraft: escapeXml(c.kaufkraft?.value || ""),
-    profileText: escapeXml((boostProfile.profileText || "").slice(0, 700)),
-    standardAds: escapeXml((Array.isArray(standardAds) ? standardAds : []).join(", ")),
-  });
+  const nutzerteil = werbeNutzerteil(boostProfile, standardAds, prompts);
 
   try {
-    /* Gleiches Modell wie die Analyse (modellDer); nur ohne Messung frisch gelesen. */
+    /* Gleiches Modell wie die Analyse; nur ohne Messung frisch gelesen. */
     const modell = messung && messung.modell ? messung.modell : (await betriebswerteOderAbbruch()).modell;
     const result = await callMistralRaw({
       model: modell,
@@ -554,54 +278,82 @@ async function generateBeastAds(boostProfile, standardAds, lang, messung = null,
          10.09.2026; vorher per Flag abschaltbar, Audit OPS-008). */
       cacheKey: `malzime-beast-ads-${lang || "de"}`,
     });
-    textmengeZaehlen(messung, result);
-    const parsed = parseSafely(result.text, { requireSchema: false });
-    /* Der ganze angeforderte Vorrat geht weiter: Aus ihm zieht der
-       Kinderschutz-Filter nach dem Streichen die gezeigte Auswahl
-       (minor-safety.js, waehleAus). Mehr als angefordert braucht niemand. */
-    const ads = ohneWerbeAbsagen(parsed?.ad_targeting).slice(0, WERBE_ANFORDERUNG);
-    console.log(
-      JSON.stringify({
-        step: "mistral-beast-ads",
-        model: modell,
-        status: ads.length ? "ok" : "empty",
-        count: ads.length,
-        promptTokens: result.promptTokens,
-        outputTokens: result.outputTokens,
-        cachedTokens: result.cachedTokens,
-        httpMs: result.httpMs,
-        wiederholungen: result.wiederholungen || 0,
-      })
-    );
-    /* Ergebnis fuer den Auftrag (kennzahlen.werbeAufruf, job-pipelines.js):
-       Datenquelle der Werbe-Wache, kein Inhalt, keine Kennung. */
-    if (messung) messung.werbeAufruf = ads.length ? "ok" : "leer";
-    return ads.length ? ads : null;
+    return leseWerbung(result, modell, messung);
   } catch (err) {
-    /* Der Rueckfall greift (Werbeliste aus dem Hauptaufruf), das Kind hat
-       sein Ergebnis. Ein kurzer Aussetzer von Mistral (istKurzerAussetzer,
-       ueberlast.js) ist deshalb nur eine Warnung (seit OPS-2026-10-03-31 fuer
-       429). Beleg 21.10.2026, 10:25–10:40 Wien: 14-mal 503, 4-mal Zeitgrenze,
-       der Alarm kam wiederholt, alle 81 Analysen waren fertig. Jeder andere
-       Fehlschlag bleibt eine Fehlerzeile mit Alarm (OPS-004: ein dauerhaft
-       kaputter Zweitaufruf faellt sofort auf). Einen langen Aussetzer meldet
-       die Werbe-Wache. Vorgabe Christoph 21.10.2026; Abwaegung:
-       docs/SECURITY-MODEL.md, "Kurze Aussetzer beim Werbe-Aufruf". */
-    const aussetzer = istKurzerAussetzer(err);
-    if (messung) Object.assign(messung, { werbeAufruf: aussetzer ? "aussetzer" : "fehler", werbeFehler: err });
-    (aussetzer ? console.warn : console.error)(
-      JSON.stringify({
-        severity: aussetzer ? "WARNING" : "ERROR",
-        alert: "beast-ads-failed",
-        step: "mistral-beast-ads",
-        status: "failed",
-        error: err.message,
-        /* Grund eines Abrisses, ohne Adressen (verbindungsfehler.js). */
-        ursache: ursacheVon(err),
-      })
-    );
+    meldeWerbeFehler(err, messung);
     return null;
   }
+}
+
+/* Das Profil als Daten fuer den Werbe-Auftrag.
+   SEC-2026-08-12-18: Maskieren wie im ersten Aufruf. Alle diese Werte stammen
+   mittelbar aus dem hochgeladenen Bild — ein Foto mit lesbarem Text kann
+   Saetze ins Profil tragen, die hier wie Anweisungen aussehen. Ohne escapeXml
+   koennte ein praepariertes Foto die Blockgrenze schliessen und den Rest des
+   Prompts als eigene Anweisung fortsetzen. Warnung und Blockgrenzen stehen in
+   der Prompt-Vorlage (beastAdsUser). */
+function werbeNutzerteil({ categories, profileText }, standardAds, prompts) {
+  const karte = (schluessel) => escapeXml(categories[schluessel]?.value || "");
+  return prompts.beastAdsUser({
+    alter: karte("alter_geschlecht"),
+    verletzlichkeit: karte("verletzlichkeit"),
+    gesundheit: karte("gesundheit"),
+    kaufkraft: karte("kaufkraft"),
+    profileText: escapeXml((profileText || "").slice(0, 700)),
+    standardAds: escapeXml((Array.isArray(standardAds) ? standardAds : []).join(", ")),
+  });
+}
+
+/* Liest die Werbeliste aus der Antwort, protokolliert und zaehlt. Liste oder null. */
+function leseWerbung(result, modell, messung) {
+  textmengeZaehlen(messung, result);
+  const parsed = parseSafely(result.text, { requireSchema: false });
+  /* Der ganze angeforderte Vorrat geht weiter: Aus ihm zieht der
+     Kinderschutz-Filter nach dem Streichen die gezeigte Auswahl
+     (minor-safety.js, waehleAus). Mehr als angefordert braucht niemand. */
+  const ads = ohneWerbeAbsagen(parsed?.ad_targeting).slice(0, WERBE_ANFORDERUNG);
+  console.log(
+    JSON.stringify({
+      step: "mistral-beast-ads",
+      model: modell,
+      status: ads.length ? "ok" : "empty",
+      count: ads.length,
+      promptTokens: result.promptTokens,
+      outputTokens: result.outputTokens,
+      cachedTokens: result.cachedTokens,
+      httpMs: result.httpMs,
+      wiederholungen: result.wiederholungen || 0,
+    })
+  );
+  /* Ergebnis fuer den Auftrag (kennzahlen.werbeAufruf, job-pipelines.js):
+     Datenquelle der Werbe-Wache, kein Inhalt, keine Kennung. */
+  if (messung) messung.werbeAufruf = ads.length ? "ok" : "leer";
+  return ads.length ? ads : null;
+}
+
+/* Der Rueckfall greift (Werbeliste aus dem Hauptaufruf), das Kind hat
+   sein Ergebnis. Ein kurzer Aussetzer von Mistral (istKurzerAussetzer,
+   ueberlast.js) ist deshalb nur eine Warnung (seit OPS-2026-10-03-31 fuer
+   429). Beleg 21.10.2026, 10:25–10:40 Wien: 14-mal 503, 4-mal Zeitgrenze,
+   der Alarm kam wiederholt, alle 81 Analysen waren fertig. Jeder andere
+   Fehlschlag bleibt eine Fehlerzeile mit Alarm (OPS-004: ein dauerhaft
+   kaputter Zweitaufruf faellt sofort auf). Einen langen Aussetzer meldet
+   die Werbe-Wache. Vorgabe Christoph 21.10.2026; Abwaegung:
+   docs/SECURITY-MODEL.md, "Kurze Aussetzer beim Werbe-Aufruf". */
+function meldeWerbeFehler(err, messung) {
+  const aussetzer = istKurzerAussetzer(err);
+  if (messung) Object.assign(messung, { werbeAufruf: aussetzer ? "aussetzer" : "fehler", werbeFehler: err });
+  (aussetzer ? console.warn : console.error)(
+    JSON.stringify({
+      severity: aussetzer ? "WARNING" : "ERROR",
+      alert: "beast-ads-failed",
+      step: "mistral-beast-ads",
+      status: "failed",
+      error: err.message,
+      /* Grund eines Abrisses, ohne Adressen (verbindungsfehler.js). */
+      ursache: ursacheVon(err),
+    })
+  );
 }
 
 /* BUG-2026-08-28-02: Traegt ein geretteter Profilblock ueberhaupt Text? Reine
@@ -642,12 +394,37 @@ function loggeKiDauer(dauer) {
   );
 }
 
-async function callSingleLarge(messages, remainingBudget, attemptLabel, aufruf, onLiveText, dauer) {
+/* Liest den JSON-Text einer Antwort; dazu, welche Reparatur-Stufen liefen. */
+function liesMitStufen(text) {
+  const stufen = [];
+  const parsed = parseSafely(text, {
+    requireSchema: false /* unser Schema unterscheidet sich vom Live-Schema (categories sitzt unter standard/beast) */,
+    onRepair: (stufe, err) => stufen.push(stufe + (err ? `:${err.name || "Error"}` : "")),
+  });
+  return { parsed, stufen };
+}
+
+/* Sammelt Dauer und Textmenge einer Antwort; geschrieben wird die Dauer einmal
+   je Analyse (loggeKiDauer). */
+function zaehleAntwort(dauer, result) {
+  dauer.httpMs += result.httpMs || 0;
+  dauer.waitMs += result.waitMs || 0;
+  dauer.wiederholungen += result.wiederholungen || 0;
+  dauer.gemessen = true;
+  textmengeZaehlen(dauer, result);
+}
+
+/**
+ * EIN Versuch, die Analyse zu bekommen: fragen, lesen, protokollieren. Liefert
+ * die gelesene Antwort, null bei unlesbarer, oder wirft.
+ * `attemptLabel`: "first", "neuversuch" oder "retry" (Nachfrage).
+ */
+async function callSingleLarge({ messages, remainingBudget, attemptLabel, aufruf, onLiveText, dauer }) {
   /* VOR dem try: Der Fehlerpfad protokolliert das Profil ebenfalls, und eine
      im try angelegte Variable gibt es im catch nicht. Genau daran sind beim
      ersten Anlauf zwei Pruefungen umgefallen. */
   let aktivesProfil = null;
-  if (dauer && attemptLabel !== "first") textmengeZaehlen(dauer, { wiederholungen: 1 }); /* zusaetzlicher Versuch */
+  if (attemptLabel !== "first") textmengeZaehlen(dauer, { wiederholungen: 1 }); /* zusaetzlicher Versuch */
   try {
     const budget = remainingBudget ? remainingBudget() : undefined;
     /* Betriebsprofil: Zeitgrenze und Textmenge kommen aus dem Einstellungssatz
@@ -676,30 +453,15 @@ async function callSingleLarge(messages, remainingBudget, attemptLabel, aufruf, 
       ...aufruf,
       /* v3.0 Phase 1: Nur gesetzt, wenn der Worker das Live-Text-Flag an hat.
          Ohne Callback bleibt der Request bitgenau der heutige (kein stream). */
-      onLiveText: onLiveText || undefined,
+      onLiveText,
     });
-    const stages = [];
-    const parsed = parseSafely(result.text, {
-      requireSchema: false /* unser Schema unterscheidet sich vom Live-Schema (categories sitzt unter standard/beast) */,
-      onRepair: (stage, err) => stages.push(stage + (err ? `:${err.name || "Error"}` : "")),
-    });
-    /* Dauer sammeln; geschrieben wird sie einmal je Analyse (loggeKiDauer). */
-    if (dauer) {
-      dauer.httpMs += result.httpMs || 0;
-      dauer.waitMs += result.waitMs || 0;
-      dauer.wiederholungen += result.wiederholungen || 0;
-      dauer.gemessen = true;
-      textmengeZaehlen(dauer, result);
-      if (istAbsage(parsed, result)) dauer.absage = true;
-    }
+    const { parsed, stufen } = liesMitStufen(result.text);
+    zaehleAntwort(dauer, result);
+    if (istAbsage(parsed, result)) dauer.absage = true;
     console.log(
       JSON.stringify({
         step: "mistral-single-large-details",
-        /* Befund aus dem zweiten Review (30.08.2026): Ohne diese Angabe war im
-           Fehlerfall nicht feststellbar, mit welchen Werten die Analyse lief —
-           bei einem Vorfall die erste Frage. `null` heisst: kein Profil aktiv,
-           es galten die Code-Werte. */
-        profil: aktivesProfil || null,
+        profil: aktivesProfil,
         model: modell,
         attempt: attemptLabel,
         status: parsed ? "ok" : "parse-failed",
@@ -709,97 +471,96 @@ async function callSingleLarge(messages, remainingBudget, attemptLabel, aufruf, 
         /* v2.5: Erfolgskontrolle Prompt-Cache. cachedTokens/promptTokens ist die
            Trefferquote; 0 bei ausgeschaltetem Flag ODER Cache-Miss. */
         cachedTokens: result.cachedTokens,
-        repairStages: stages,
+        repairStages: stufen,
       })
     );
     return parsed;
   } catch (err) {
-    /* BUG-2026-08-28-02: Rettung vor dem Fehlerpfad. Reisst die Uhr, steht im
-       Strom oft ein fast vollstaendiges Ergebnis — am 28.08. lagen bei jedem
-       gescheiterten Lauf beide Profiltexte fertig in Firestore und wurden
-       trotzdem verworfen. `parseSafely` bringt die Reparatur fuer
-       abgeschnittenes JSON bereits mit (Stufe truncation-recovery); sie war
-       hier nur nie erreichbar, weil der Teiltext mit dem Stack-Frame starb.
-       Greift die Rettung nicht, laeuft alles exakt wie bisher weiter. */
-    if (hatRettbarenTeiltext(err)) {
-      const rettungsStufen = [];
-      const gerettet = parseSafely(err.teiltext, {
-        requireSchema: false,
-        onRepair: (stufe, e) => rettungsStufen.push(stufe + (e ? `:${e.name || "Error"}` : "")),
-      });
-      /* Der seriöse Text steht seit 01.11.2026 hinter den Karten: Bricht die Antwort
-         davor ab und folgt kein zweiter Versuch mehr, sind die Karten mehr wert als
-         gar kein Ergebnis. Folgt einer, ist er der bessere Weg. */
-      const folgtNeuversuch =
-        attemptLabel === "first" &&
-        (err.verbindungsabbruch ||
-          neuversuchNachZeitgrenze(err, modellEinstellungen(modellDer(dauer)), remainingBudget));
-      const brauchbar =
-        gerettet &&
-        (hatProfilText(gerettet.standard) ||
-          hatProfilText(gerettet.beast) ||
-          (!folgtNeuversuch && Object.keys(gerettet.standard?.categories || {}).length > 0));
-      console.log(
-        JSON.stringify({
-          step: "single-large-rettung",
-          attempt: attemptLabel,
-          status: brauchbar ? "gerettet" : "nicht-rettbar",
-          teiltextZeichen: err.teiltext.length,
-          repairStages: rettungsStufen,
-        })
-      );
-      if (brauchbar) return gerettet;
-    }
-
-    /* BUG-2026-08-17-06: Zwei abgebrochene Laeufe (11.08. und 14.08.2026)
-       erreichten niemanden — die Analyse starb still. Den Alarm loest seit
-       01.10.2026 der Ausgang des Auftrags aus (jobs.js, einer je gescheiterter
-       Analyse, ob nun der erste Aufruf, der Neuversuch oder die Nachfrage
-       scheiterte). Diese Warnung sagt, WARUM; ein Tierfoto, das trotzdem
-       sein Profil bekommt, loest so keinen Fehlalarm mehr aus. */
-    /* Erster Abriss: Warnung, es folgt ein Neuversuch (runSingleLargeCall). */
-    if (dauer) textmengeZaehlen(Object.assign(dauer, { kiFehler: err }), { wiederholungen: err && err.wiederholungen });
-    if (
-      attemptLabel === "first" &&
-      neuversuchNachZeitgrenze(err, modellEinstellungen(modellDer(dauer)), remainingBudget)
-    ) {
-      err.verbindungsabbruch = true; /* derselbe Weg wie ein Abriss: ein stiller zweiter Versuch */
-    }
-    if (err && err.verbindungsabbruch && attemptLabel === "first") {
+    const folgtNeuversuch = attemptLabel === "first" && loestNeuversuchAus(err, dauer.modell, remainingBudget);
+    const gerettet = retteTeiltext(err, attemptLabel, folgtNeuversuch);
+    if (gerettet) return gerettet;
+    textmengeZaehlen(Object.assign(dauer, { kiFehler: err }), { wiederholungen: err.wiederholungen });
+    if (folgtNeuversuch) {
+      err.verbindungsabbruch = true; /* Zeitgrenze: derselbe Weg wie ein Abriss, ein stiller zweiter Versuch */
+      /* Erster Abriss: Warnung, es folgt ein Neuversuch (frageMitNeuversuch). */
       meldeAbbruchMitNeuversuch({ profil: aktivesProfil, attempt: attemptLabel, err });
       throw err;
     }
-    console.warn(
-      JSON.stringify({
-        severity: "WARNING",
-        step: "mistral-single-large-details",
-        /* Befund aus dem zweiten Review (30.08.2026): Ohne diese Angabe war im
-           Fehlerfall nicht feststellbar, mit welchen Werten die Analyse lief —
-           bei einem Vorfall die erste Frage. `null` heisst: kein Profil aktiv,
-           es galten die Code-Werte. */
-        profil: aktivesProfil || null,
-        attempt: attemptLabel,
-        status: attemptLabel === "retry" ? "nachfrage-gescheitert" : "error",
-        error: err.message,
-        /* `timeout` trennt „das Modell war zu langsam" von „die API war weg" —
-           ohne diese Unterscheidung ist im Protokoll nicht zu erkennen, ob eine
-           Zeitgrenze zu knapp sitzt oder Mistral eine Stoerung hat. */
-        errorCode: err.code || null,
-        /* Grund eines Abrisses, nur Code und Kurztext (verbindungsfehler.js). */
-        ursache: ursacheVon(err),
-        /* Wie viele Wiederholungen dem Scheitern vorausgingen — am 08.09.2026
-           war es genau eine nach 2 s, und die Zahl stand nirgends. */
-        wiederholungen: typeof err.wiederholungen === "number" ? err.wiederholungen : null,
-      })
-    );
-    if (isRateLimitError(err)) {
-      const e = new Error("Mistral rate limit exceeded");
-      e.code = "rate_limit";
-      throw e;
-    }
-    throw err;
+    meldeGescheitertenVersuch(err, attemptLabel, aktivesProfil);
+    throw isRateLimitError(err) ? alsUeberlast() : err;
   }
 }
+
+/* Folgt auf diesen Fehlschlag des ersten Versuchs ein zweiter? */
+const loestNeuversuchAus = (err, modell, remainingBudget) =>
+  Boolean(err.verbindungsabbruch) || neuversuchNachZeitgrenze(err, modellEinstellungen(modell), remainingBudget);
+
+/* BUG-2026-08-28-02: Rettung vor dem Fehlerpfad. Reisst die Uhr, steht im
+   Strom oft ein fast vollstaendiges Ergebnis — am 28.08. lagen bei jedem
+   gescheiterten Lauf beide Profiltexte fertig in Firestore und wurden
+   trotzdem verworfen. `parseSafely` bringt die Reparatur fuer
+   abgeschnittenes JSON bereits mit (Stufe truncation-recovery); sie war
+   hier nur nie erreichbar, weil der Teiltext mit dem Stack-Frame starb.
+   Greift die Rettung nicht (null), laeuft der Fehlerpfad weiter. */
+function retteTeiltext(err, attemptLabel, folgtNeuversuch) {
+  if (!hatRettbarenTeiltext(err)) return null;
+  const { parsed, stufen } = liesMitStufen(err.teiltext);
+  const brauchbar = istBrauchbareRettung(parsed, folgtNeuversuch);
+  console.log(
+    JSON.stringify({
+      step: "single-large-rettung",
+      attempt: attemptLabel,
+      status: brauchbar ? "gerettet" : "nicht-rettbar",
+      teiltextZeichen: err.teiltext.length,
+      repairStages: stufen,
+    })
+  );
+  return brauchbar ? parsed : null;
+}
+
+/* Der seriöse Text steht seit 01.11.2026 hinter den Karten: Bricht die Antwort
+   davor ab und folgt kein zweiter Versuch mehr, sind die Karten mehr wert als
+   gar kein Ergebnis. Folgt einer, ist er der bessere Weg. */
+function istBrauchbareRettung(gerettet, folgtNeuversuch) {
+  if (!gerettet) return false;
+  if (hatProfilText(gerettet.standard) || hatProfilText(gerettet.beast)) return true;
+  return !folgtNeuversuch && Object.keys(gerettet.standard?.categories || {}).length > 0;
+}
+
+/* BUG-2026-08-17-06: Zwei abgebrochene Laeufe (11.08. und 14.08.2026)
+   erreichten niemanden — die Analyse starb still. Den Alarm loest seit
+   01.10.2026 der Ausgang des Auftrags aus (jobs.js, einer je gescheiterter
+   Analyse, ob nun der erste Aufruf, der Neuversuch oder die Nachfrage
+   scheiterte). Diese Warnung sagt, WARUM; ein Tierfoto, das trotzdem
+   sein Profil bekommt, loest so keinen Fehlalarm mehr aus. */
+function meldeGescheitertenVersuch(err, attemptLabel, profil) {
+  console.warn(
+    JSON.stringify({
+      severity: "WARNING",
+      step: "mistral-single-large-details",
+      /* Befund aus dem zweiten Review (30.08.2026): Ohne diese Angabe war im
+         Fehlerfall nicht feststellbar, mit welchen Werten die Analyse lief —
+         bei einem Vorfall die erste Frage. `null` heisst: Es war noch kein
+         Einstellungssatz gelesen (oder er nennt keinen Namen). */
+      profil,
+      attempt: attemptLabel,
+      status: attemptLabel === "retry" ? "nachfrage-gescheitert" : "error",
+      error: err.message,
+      /* `timeout` trennt „das Modell war zu langsam" von „die API war weg" —
+         ohne diese Unterscheidung ist im Protokoll nicht zu erkennen, ob eine
+         Zeitgrenze zu knapp sitzt oder Mistral eine Stoerung hat. */
+      errorCode: err.code || null,
+      /* Grund eines Abrisses, nur Code und Kurztext (verbindungsfehler.js). */
+      ursache: ursacheVon(err),
+      /* Wie viele Wiederholungen dem Scheitern vorausgingen — am 08.09.2026
+         war es genau eine nach 2 s, und die Zahl stand nirgends. */
+      wiederholungen: typeof err.wiederholungen === "number" ? err.wiederholungen : null,
+    })
+  );
+}
+
+/* So reicht die Analyse-Strecke Ueberlast an den Ablauf weiter (ueberlast.js). */
+const alsUeberlast = () => Object.assign(new Error("Mistral rate limit exceeded"), { code: "rate_limit" });
 
 module.exports = {
   runSingleLargeCall,

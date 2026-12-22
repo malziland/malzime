@@ -5,7 +5,6 @@
   "functions/src/counter.js#ohne-namen": 16,
   "functions/src/guthaben-wache.js#pruefeGuthaben": 17,
   "functions/src/handle-process-job.js#handleProcessJob": 30,
-  "functions/src/handle-reap.js#reapJobs": 45,
   "functions/src/job-pipelines.js#runPipeline": 38,
   "functions/src/kapazitaets-wache.js#pruefeKapazitaet": 16,
   "functions/src/laufzeit-wache.js#pruefeLaufzeit": 23,

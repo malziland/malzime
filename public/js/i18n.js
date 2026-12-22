@@ -219,7 +219,7 @@ export function applyTranslations() {
     const key = /** @type {string} */ (el.getAttribute("data-i18n-src"));
     const pfad = t(key);
     if (pfad !== key) {
-      /* Die Kennung ist eine Zahl (?v=2026122207); nur als solche geht sie weiter. */
+      /* Die Cache-Kennung ist eine Zahl; nur als solche geht sie weiter. */
       const buster = Number((el.getAttribute("src") || "").split("?v=")[1]);
       el.setAttribute("src", buster ? `${pfad}?v=${buster}` : /** @type {string} */ (pfad));
     }

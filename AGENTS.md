@@ -126,6 +126,7 @@ functions/src/       Firebase Cloud Functions 2nd Gen (Node 24, europe-west1) â€
   --- Queue-Architektur (v2.0) â€” der einzige Pfad seit v2.10 ---
   einreichung.js     Die Zufallszahl `einreichung` eines Uploads: Auftragsnummer daraus ableiten, einen schon angelegten Auftrag desselben Fotos zurueckgeben, ihn zu Ende fuehren, wenn der erste Versuch vor dem Einreihen stecken blieb, den Verlierer zweier gleichzeitiger Versuche zuruecknehmen; dazu die zweite Haelfte des Einlasses (Bild in Storage -> Platz bestaetigen -> in Cloud Tasks einreihen -> antworten, oder alles zuruecknehmen; von handle-enqueue.js gerufen)
   handle-enqueue.js  Queue-Annahme: Validierung -> Wiederholung desselben Fotos? (Auftragsnummer aus der Zufallszahl `einreichung`, dann denselben Auftrag zurueck) -> Stundenlimit zaehlen -> Job anlegen -> zweite Haelfte in einreichung.js (speichern, Platz bestaetigen, einreihen)
+  foto-pruefung.js   Was in der Anfrage eines Uploads steht: Rumpf lesen (JSON oder Formular), Groesse, Bildart am Inhalt, Kameradaten nur make/model; liefert Abweisungen, zaehlt und antwortet nie selbst (von handle-enqueue.js gerufen)
   handle-process-job.js  Queue-Worker (nur Cloud Tasks): claimt Job, fuehrt Mistral-Pipeline aus, schreibt Ergebnis
   job-pipelines.js   Der Analyseweg eines Auftrags (runPipeline): KI-Aufruf, Motiv und sichtbarer Text aus den Feldern der Antwort, Tier-Easter-Egg, Beast-Werbung, Kinderschutz
   job-helfer.js      Kleine Entscheidungen im Analyseablauf (Werbe-Schalter, Fehlerarten, Ersatzbeschreibung)

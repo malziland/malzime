@@ -72,6 +72,7 @@ functions/src/              Firebase Cloud Functions (2nd Gen, Node 24, europe-w
   meldungs-annahme.js       Gemeinsame Pruefungen der zwei Annahmestellen fuer Meldungen des Browsers
   einreichung.js            Queue: dasselbe Foto nur einmal annehmen; Bild ablegen, in Cloud Tasks einreihen
   handle-enqueue.js         Queue: Upload pruefen, Stundenlimit zaehlen, Job anlegen
+  foto-pruefung.js          Queue: Rumpf eines Uploads lesen, Groesse und Bildart pruefen
   handle-process-job.js     Queue: Worker — claimt Job, ruft Mistral, schreibt Ergebnis
   handle-job-status.js      Queue: Status-Polling + Liveness-Herzschlag; Abmelden eines wartenden Auftrags
   ergebnis-abholung.js      Queue: fertiges Ergebnis nur mit Abhol-Ticket herausgeben, erstes Abholen festhalten

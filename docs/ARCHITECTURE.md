@@ -35,7 +35,7 @@ Seit v1.6.0 läuft die komplette KI-Analyse über Mistral AI (Paris, EU). Google
 ┌──────────────────────────────────────────────────────────────────┐
 │  Cloud Function "enqueue" (europe-west1, Node 24, 512 MiB)         │
 │                                                                    │
-│  Validation in handle-enqueue.js                                   │
+│  Validation in handle-enqueue.js, Foto in foto-pruefung.js         │
 │     ├─ Maintenance-Mode-Check (Firestore, 30s Cache)              │
 │     ├─ Rate-Limit (IP-basiert, Wert im Einstellungssatz)          │
 │     ├─ Honeypot + MIME + Magic-Byte-Validierung                   │
@@ -233,6 +233,7 @@ Für Google Cloud Tasks gibt es keinen Emulator. Im Lokal-Modus (`QUEUE_LOCAL=1`
 | `handle-telemetry.js` | Anonyme Success-/Performance-Telemetrie (Gegenstück zu `handle-errors.js`, severity INFO, eigener Endpoint; verwirft Geräteangaben und Vorgangsnummer) |
 | `einreichung.js` | Dasselbe Foto bei einem Neu-Versuch nur einmal: Auftragsnummer aus der Zufallszahl `einreichung`, vorhandenen Auftrag zurückgeben oder weiterführen; dazu die zweite Hälfte des Einlasses: Bild in den Bucket, Platz bestätigen, Task einreihen, antworten oder alles zurücknehmen |
 | `handle-enqueue.js` | Queue-Annahme: prüfen, Stundenlimit zählen, Job anlegen, dann weiter in `einreichung.js` |
+| `foto-pruefung.js` | Queue-Annahme: Rumpf eines Uploads lesen, Größe und Bildart am Inhalt prüfen; liefert Abweisungen, zählt und antwortet nie selbst |
 | `handle-process-job.js` | Queue-Worker: claimt den Job, ruft die Mistral-Pipeline, schreibt das Ergebnis |
 | `handle-job-status.js` | Queue: Status-Polling für den Client + Liveness-Herzschlag (`GET`); Abmelden eines noch wartenden Auftrags, nur mit Abhol-Ticket (`DELETE`) |
 | `ergebnis-abholung.js` | Queue: fertiges Ergebnis nur mit Abhol-Ticket herausgeben, erstes Abholen samt Einmal-Ticket des Realitäts-Checks festhalten |

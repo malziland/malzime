@@ -194,13 +194,8 @@ async function ergaenzeFehlendeKarten(parsed, prompts, frage) {
      Bild sehen + Beschreibung + hard_facts + ads + triggers + Standard + Beast.
    Hat die fruehere Kette aus drei Aufrufen (Beschreibung + 2× Profil)
    abgeloest; Token-Einsparung in lokalen Tests (3 Bilder): ~70%
-   (21.300 → ~5.700). Die Kette selbst ist seit 10.09.2026 ausgebaut. */ async function runSingleLargeCall(
-  imageBuffer,
-  mimeType,
-  remainingBudget,
-  lang,
-  opts = {}
-) {
+   (21.300 → ~5.700). Die Kette selbst ist seit 10.09.2026 ausgebaut. */
+async function runSingleLargeCall(imageBuffer, mimeType, remainingBudget, lang, opts = {}) {
   const prompts = loadPrompts(lang || "de");
   /* WELCHES MODELL RECHNET (seit 19.11.2026 im Einstellungssatz, Feld `modell`,
      betriebsprofil.js). Der erste Aufruf einer Analyse liest es und legt es auf

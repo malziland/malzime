@@ -8,6 +8,7 @@
  * extrahiereKarten (mistral-antwort.js).
  */
 const { parseSafely, applyBounds, _tryParseTruncated } = require("../json-repair");
+const { isLikelyTruncated } = require("../json-abgeschnitten");
 const { extrahiereLiveText, REQUIRED_CARDS } = require("../mistral-antwort");
 
 /* Liest und liefert [Ergebnis, gemeldete Stufen]. */
@@ -22,6 +23,16 @@ function lies(text, optionen = {}) {
 }
 const LEER = { categories: {}, ad_targeting: [], manipulation_triggers: [], profileText: "" };
 const SF = "SyntaxError";
+
+describe("Ist die Antwort abgeschnitten?", () => {
+  test.each([
+    ['{"a":1}', false],
+    ['{"a":[1', true],
+    ['{"a":"}', true],
+    ['{"a":1} "offen', true] /* nur der Text ist offen, keine Klammer */,
+    ['{"a":"\\"}"}', false],
+  ])("%s: %s", (text, erwartet) => expect(isLikelyTruncated(text)).toBe(erwartet));
+});
 
 describe("Reihenfolge der Stufen", () => {
   test.each([

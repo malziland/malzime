@@ -286,9 +286,16 @@ describe("Netzschicht: ein Aufruf", () => {
     expect(wert.text).toBe("ja");
   });
 
+  test("ein Rumpf, der nur `null` ist, gilt als leere Antwort", async () => {
+    ki(async () => ({ ok: true, status: 200, json: async () => null }));
+    const { wert, fehler } = await rufe();
+    expect(fehler).toBeUndefined();
+    expect(wert).toMatchObject({ text: "", finishReason: "unknown", promptTokens: 0 });
+  });
+
   test("im Strom zaehlen nur ganze, lesbare Datenzeilen; ein halber Umlaut wartet auf seinen Rest", async () => {
     const bytes = new TextEncoder().encode(
-      ': Kommentar\n\nevent: x\ndata: {kaputt\ndata: null\ndata: 7\ndata: {"choices":[{"delta":{"content":"ü"}}]}\ndata: {"usage":{"prompt_tokens":3}}\ndata: {"choices":[{"delta":{"content":"OHNE ZEILENENDE"}}]}'
+      ': Kommentar\n\nevent: x\ndata: {kaputt\ndata: null\ndata: 7\ndata:{"choices":[{"delta":{"content":"o"}}]}\ndata: {"choices":[{"delta":{"content":"ü"}}]}\ndata: {"usage":{"prompt_tokens":3}}\ndata: {"choices":[{"delta":{"content":"OHNE ZEILENENDE"}}]}'
     );
     const schnitt = bytes.indexOf(0xc3) + 1;
     const stuecke = [bytes.slice(0, schnitt), bytes.slice(schnitt)];
@@ -302,7 +309,7 @@ describe("Netzschicht: ein Aufruf", () => {
       },
     }));
     const { wert } = await rufe({ onLiveText: () => {} });
-    expect(wert).toMatchObject({ text: "ü", finishReason: "unknown", promptTokens: 3, outputTokens: 0 });
+    expect(wert).toMatchObject({ text: "oü", finishReason: "unknown", promptTokens: 3, outputTokens: 0 });
   });
 
   test("jede Wiederholung: Rumpf verwerfen, Zeile schreiben, verdoppelt warten — das Restbudget schrumpft", async () => {
@@ -807,6 +814,14 @@ describe("Analyse-Aufruf", () => {
     test("eine Absage im ersten Versuch gilt weiter, wenn der zweite nichts bringt", async () => {
       ki(rumpf("Das kann ich leider nicht tun."), rumpf(""));
       expect((await analysiere()).wert.absage).toBe(true);
+    });
+
+    /* Am Motiv haengt der Tier-Weg (job-pipelines.js): Er braucht kein Profil. */
+    test("Absage ohne Profile: Motiv und lesbarer Text bleiben erhalten", async () => {
+      const nurMotiv = JSON.stringify({ subject: "animal", visible_text: "REX" });
+      ki(rumpf(nurMotiv), rumpf(nurMotiv));
+      const { wert } = await analysiere();
+      expect(wert).toMatchObject({ absage: true, subject: "ANIMAL", visibleText: "REX" });
     });
   });
 

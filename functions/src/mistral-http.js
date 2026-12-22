@@ -284,11 +284,11 @@ async function leseRumpf(res, uhr) {
     uhr.stoppe();
   }
   pruefeFehlermeldung(json);
-  const choice = json.choices?.[0];
+  const choice = json?.choices?.[0]; /* ein Rumpf `null` ist gueltiges JSON */
   return {
     text: textAusInhalt(choice?.message?.content),
     finishReason: choice?.finish_reason || "unknown",
-    usage: json.usage || {},
+    usage: json?.usage || {},
   };
 }
 

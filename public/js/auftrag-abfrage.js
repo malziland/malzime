@@ -32,7 +32,7 @@ const POLL_TIMEOUT_MS = 30000;
 const AUFTRAG_WEG = Symbol("auftrag-weg");
 
 /* Fragt einmal. Wirft bei allem, was ein Netz-Wackler sein kann: Verbindung
-   weg, Zeitgrenze, anderer Fehlerstatus, abgerissener Antwort-Rumpf. */
+   weg, Zeitgrenze, anderer Fehlerstatus, abgerissener oder leerer Antwort-Rumpf. */
 async function frageStatus(jobId, resultToken) {
   const tokenParam = resultToken ? `&token=${encodeURIComponent(resultToken)}` : "";
   /* PRIV-2026-09-10-06: traegt das Profil — nie zwischenspeichern, auch ohne Server-Kopfzeile. */
@@ -46,6 +46,7 @@ async function frageStatus(jobId, resultToken) {
     throw new Error(`HTTP ${resp.status}`);
   }
   const data = await resp.jsonMitTimeout();
+  if (!data) throw new Error("leerer Antwort-Rumpf");
   /* Zeitstempel des letzten erfolgreichen Polls: Daran erkennt die
      Wiederaufnahme, ob diese Schleife noch lebt oder in einem eingefrorenen
      fetch feststeckt. */

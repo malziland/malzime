@@ -117,6 +117,7 @@ describe("Verbindungsabbruch gegen echten Fehler", () => {
     ["Serverfehler", 500],
     ["zu viele Anfragen", 429],
     ["Antwort-Rumpf bricht ab", { rumpf: () => Promise.reject(new Error("abgerissen")) }],
+    ["Antwort-Rumpf ist leer (null)", { rumpf: () => Promise.resolve(null) }],
   ])("%s: vier Fehlschläge werden ertragen, der fünfte meldet den Abriss", async (_n, stoerung) => {
     expect(await frage([stoerung])).toEqual(ABRISS);
     expect(ablauf).toEqual(Array(5).fill([WARTEN, FRAGE]).flat());

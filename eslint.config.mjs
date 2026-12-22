@@ -46,20 +46,23 @@ export default [
       },
     },
     rules: {
-      "no-unused-vars": ["warn", {
-        argsIgnorePattern: "^_",
-        varsIgnorePattern: "^_",
-        caughtErrorsIgnorePattern: "^_",
-        destructuredArrayIgnorePattern: "^_",
-      }],
+      "no-unused-vars": [
+        "warn",
+        {
+          argsIgnorePattern: "^_",
+          varsIgnorePattern: "^_",
+          caughtErrorsIgnorePattern: "^_",
+          destructuredArrayIgnorePattern: "^_",
+        },
+      ],
       "no-console": "off",
       /* SPERRKLINKE JE FUNKTION (TEST-2026-10-03-44). Die Zahlen sind der Stand
-         vom 22.12.2026: die verzweigteste (logClientError) und die laengste
+         vom 22.12.2026: die verzweigteste (sniffFormat) und die laengste
          Funktion im Browser (renderGpsMap). Neue Funktionen haben hoechstens 15
          Wege (funktionen-hoechstens-15-wege.test.js). Keine Zielwerte — sie verhindern
          nur, dass es mehr wird. Wer eine der beiden kleiner macht, zieht die
          Zahl nach. Gilt nur fuer das Programm, nicht fuer die Tests. */
-      complexity: ["error", 35],
+      complexity: ["error", 21],
       "max-lines-per-function": ["error", { max: 131, skipBlankLines: false, skipComments: false }],
     },
   },
@@ -128,12 +131,15 @@ export default [
       },
     },
     rules: {
-      "no-unused-vars": ["warn", {
-        argsIgnorePattern: "^_",
-        varsIgnorePattern: "^_",
-        caughtErrorsIgnorePattern: "^_",
-        destructuredArrayIgnorePattern: "^_",
-      }],
+      "no-unused-vars": [
+        "warn",
+        {
+          argsIgnorePattern: "^_",
+          varsIgnorePattern: "^_",
+          caughtErrorsIgnorePattern: "^_",
+          destructuredArrayIgnorePattern: "^_",
+        },
+      ],
       "no-console": "off",
     },
   },

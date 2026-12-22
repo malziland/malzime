@@ -98,8 +98,11 @@ function aktionAus(path) {
   return "";
 }
 
-/* SEC-01: Konstantzeitiger Vergleich — kein Timing-Seitenkanal aufs Admin-Secret. */
+/* SEC-01: Konstantzeitiger Vergleich — kein Timing-Seitenkanal aufs Admin-Secret.
+   Nur POST: Ein GET aendert nie etwas (bis 22.12.2026 schaltete es mit
+   gueltigem Schluessel trotzdem). */
 function bearerGueltig(req, geheimnis) {
+  if (req.method !== "POST") return false;
   const auth = req.headers["authorization"] || "";
   const token = auth.startsWith("Bearer ") ? auth.slice(7) : "";
   return Boolean(token && safeCompare(token, geheimnis()));

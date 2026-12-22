@@ -127,6 +127,8 @@ describe("Anmeldung", () => {
     ["Bearer kleingeschrieben", { headers: { authorization: `bearer ${GEHEIM}` } }],
     ["nur das Geheimnis", { headers: { authorization: GEHEIM } }],
     ["leeres Bearer", { headers: { authorization: "Bearer " } }],
+    ["richtiges Bearer, aber GET", { method: "GET", ...PER_BEARER }],
+    ["richtiges Bearer, aber PUT", { method: "PUT", ...PER_BEARER }],
     ["erfundener Link", { method: "GET", query: { hmac: "1.abc" } }],
     ["erfundene Nonce", { body: { nonce: "1.abc" } }],
   ])("%s: 403, nichts geschieht", async (_n, anfrage) => {

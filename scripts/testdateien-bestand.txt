@@ -232,6 +232,7 @@ public/__tests__/a11y.test.js
 public/__tests__/abfolgen-pruefrunde.test.js
 public/__tests__/abloesung.test.js
 public/__tests__/absturz-wache.test.js
+public/__tests__/analyse-abfolge.test.js
 public/__tests__/analyse-ausgaenge.test.js
 public/__tests__/analyse-schritte.test.js
 public/__tests__/api-basis.test.js

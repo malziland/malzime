@@ -137,7 +137,8 @@ functions/src/       Firebase Cloud Functions 2nd Gen (Node 24, europe-west1) â€
   warteschlangen-rechnung.js  Die eine Rechnung fuer Einlassgrenze und Wartezeit-Ansage: die engere von zwei Bremsen (Parallelitaet, Rate)
   durchsatz.js       Gemessene Dauer der letzten Analysen (Grundlage fuer Wartezeit-Ansage und Einlassgrenze)
   cloud-tasks.js     Queue: Wrapper um Google Cloud Tasks (enqueueJob)
-  queue-storage.js   Queue: temporaere Bild-Ablage in Firebase Storage (storeImage/loadImage/deleteImage); loadImage laedt direkt per Speicher-Schnittstelle (Pruefsumme + Wiederholungsregeln der Bibliothek), nicht ueber deren Download-Weg (SECURITY-MODEL 01.10.2026)
+  queue-storage.js   Queue: temporaere Bild-Ablage in Firebase Storage (storeImage/loadImage/deleteImage); das Laden selbst steht in foto-laden.js
+  foto-laden.js      Queue: ein Foto mit EINER Anfrage direkt aus dem Bildspeicher holen (Pruefsumme + Wiederholungsregeln der Bibliothek), nicht ueber deren Download-Weg (SECURITY-MODEL 01.10.2026)
   mistral-mock.js    Mistral-Attrappe fuer kostenlose Tests (Unit-Tests, Emulator-Durchklick, Mock-Lasttest)
   --- Wachen und Erinnerung ---
   kapazitaets-wache.js  Meldet, wenn Einstellungssatz und Warteschlange bei Google auseinanderlaufen

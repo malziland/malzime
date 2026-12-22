@@ -713,7 +713,7 @@ Meldung“ nicht mehr.
 
 ## Foto direkt laden statt über den Download-Weg der Speicher-Bibliothek (01.10.2026)
 
-**Entscheidung.** `queue-storage.js` lädt das Foto mit EINER Anfrage an dieselbe
+**Entscheidung.** `foto-laden.js` lädt das Foto mit EINER Anfrage an dieselbe
 Adresse, die `@google-cloud/storage` benutzt (`…/storage/v1/b/<Fach>/o/<Objekt>?alt=media`),
 mit der Anmeldung der Bibliothek, ihrer Prüfsumme (crc32c aus `x-goog-hash`, mit
 ihrem Prüfsummen-Erzeuger) und ihren Wiederholungsregeln (`retryOptions`;

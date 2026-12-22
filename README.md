@@ -82,6 +82,7 @@ functions/src/              Firebase Cloud Functions (2nd Gen, Node 24, europe-w
   durchsatz.js              Gemessene Analysedauer (Wartezeit-Ansage, Einlassgrenze)
   cloud-tasks.js            Queue: Cloud-Tasks-Anbindung (+ Lokal-Shim fuer Emulator)
   queue-storage.js          Queue: temporaere Bild-Ablage im GCS-Bucket
+  foto-laden.js             Queue: ein Foto direkt aus dem Bucket holen, mit Pruefsumme und Wiederholungen
   feature-flags.js          Laufzeit-Feature-Flags aus Firestore (30s-Cache)
   lokale-schalter.js        Schalter nur fuer lokale Laeufe (Attrappe, lokale Warteschlange, stumme Benachrichtigung): wirken nie in der Produktion
   mistral-mock.js           Mistral-Mock fuer Emulator-Lasttests (QUEUE_LOCAL)

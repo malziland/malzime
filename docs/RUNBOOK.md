@@ -310,7 +310,7 @@ Webseite etwas Unbelegtes, und genau davor schützt der Wächter.
 ## Wächter über den Alarmweg (seit 2026-08-12)
 
 `scripts/verify-infrastructure.sh` prüft seit OPS-2026-08-12-09 vor jedem Deploy mit — seit
-03.10.2026 jede der fünf Alarmregeln einzeln nach ihrem Namen (Liste `ALARM_REGELN` im
+03.10.2026 jede Alarmregel einzeln nach ihrem Namen (Liste `ALARM_REGELN` im
 Skript; beschrieben sind die Regeln in `docs/ERROR-ALERTING.md`, ein Test hält beides
 gegeneinander): Gibt es die Regel, ist sie scharf, hat sie Benachrichtigungskanäle, und ist
 ein eingeschalteter E-Mail-Kanal dabei? Dazu: Sind alle Kanäle eingeschaltet, und gibt es im
@@ -318,11 +318,11 @@ Projekt eine Alarmregel, die nicht auf der Liste steht? Sechs Ausfallarten führ
 Regel fehlt, Regel aus, kein Kanal, kein E-Mail-Kanal, Kanal abgeschaltet, Regel ohne
 Wächter — dazu „nicht geprüft" bei einer gescheiterten Messung.
 
-Drei der fünf Regeln hören auf einzelne Dienste (Liste `ALARM_REGELN_MIT_DIENSTLISTE` im
+Ein Teil der Regeln hört auf einzelne Dienste (Liste `ALARM_REGELN_MIT_DIENSTLISTE` im
 Skript). Für jede davon wird einzeln geprüft, dass ihr Filter jeden Dienst nennt, der nicht
 benannte Ausnahme ist. Führt eine dieser Regeln keine Dienstliste mehr — etwa weil ihr Filter
 auf einen einzelnen Dienst umgestellt wurde —, ist das seit 04.10.2026 rot; vorher erschien
-für sie dann gar keine Zeile. Die zwei übrigen Regeln zählen eine Kennzahl und kommen in
+für sie dann gar keine Zeile. Die übrigen Regeln zählen eine Kennzahl und kommen in
 dieser Prüfung nicht vor.
 
 Kommt eine Alarmregel dazu oder wird eine umbenannt: Namen in `ALARM_REGELN` (und, wenn sie
@@ -464,8 +464,29 @@ jede Minute nach (`erinnerungs-waechter.js`) und schreibt mit `severity: ERROR`:
 | `wartungsmodus-laenger-an` | Der Wartungsmodus ist länger als 60 Minuten an (60 nein, 61 ja). | `sh scripts/wartungsmodus.sh aus` |
 | `lebenszeichen-wiederholt-nicht-lesbar` | Der Wächter kann das genannte Dokument seit fünf Läufen nicht lesen oder beschreiben und ist dafür blind. | Firestore und die Rechte des Aufräumdienstes prüfen |
 
-Die ersten fünf kommen je Störung einmal und, solange sie anhält, nach 24
-Stunden wieder (Merker: `stats/waechter`). Die letzte kommt jede Minute.
+Umgekehrt sieht die tägliche Wache (7:20 Uhr) nach dem Aufräumdienst:
+
+### Aufräumdienst steht
+
+Zeichen: Push „Der Aufraeumdienst ist … nicht mehr vollstaendig gelaufen“ oder die Fehlerzeile
+`aufraeumdienst-lebenszeichen-veraltet` (letzter vollständiger Lauf vor mehr als 60
+Minuten, Merker `stats/aufraeumdienst`). Solange er steht, löschen nur noch die
+Sicherheitsnetze bei Google (Fotos nach einem Tag, Aufträge ab 24 Stunden).
+
+1. Zeitplan `firebase-schedule-reapJobs-europe-west1` ansehen (Befehle unten): Ist er
+   pausiert, wieder einschalten: `gcloud scheduler jobs resume …`.
+2. Läuft er, das Protokoll des Dienstes `reapjobs` lesen. `reap-query-zeitgrenze:<Name>`:
+   Die Datenbank antwortet auf diese Abfrage nicht binnen zehn Sekunden (Störung bei
+   Google: abwarten; nach fünf Läufen kommt `abfragen-wiederholt-ohne-antwort`).
+   `aufraeumen-wiederholt-gescheitert`: Fünf Läufe lang ließ sich mindestens ein Auftrag
+   nicht abräumen; die Zeilen davor (`…-failed`) nennen Zweig und Fehlercode.
+   `reap-query-fehlgeschlagen:<Name>`: Index oder Recht fehlt, der Fehlertext steht dabei.
+
+### Wie oft die Fehlerzeilen kommen
+
+Die ersten fünf der Tabelle kommen je Störung einmal und, solange sie anhält, nach 24
+Stunden wieder (Merker: `stats/waechter`). `lebenszeichen-wiederholt-nicht-lesbar`
+kommt jede Minute.
 
 Zeitpläne ansehen und einen Lauf von Hand auslösen:
 

@@ -54,8 +54,9 @@ function processJobUrl() {
 
 /* Service-Account, mit dem Cloud Tasks das OIDC-Token signiert. Standard ist
    der App-Engine-Default-SA; per QUEUE_INVOKER_SA überschreibbar, falls das
-   Projekt einen anderen Runtime-SA nutzt. Dieser SA braucht die Rolle
-   "Cloud Functions Invoker" auf processJob (IAM-Setup, Deploy-Schritt). */
+   Projekt einen anderen Runtime-SA nutzt. Dieser SA braucht das Recht,
+   processJob aufzurufen (roles/run.invoker; "Editor" im Projekt genuegt). Der
+   Deploy vergibt es nicht, siehe docs/SELF-HOSTING.md. */
 function invokerServiceAccount() {
   return process.env.QUEUE_INVOKER_SA || `${projectId()}@appspot.gserviceaccount.com`;
 }

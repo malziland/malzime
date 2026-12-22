@@ -184,6 +184,7 @@ Ehrlich benannt, damit niemand sich darauf verlässt:
     | Jest-Einstellung nimmt Testdateien heraus | rot | rot, sobald Jest gar keine Tests mehr startet (Probe „die Eichung besteht") | — |
     | Einstellung von Vitest, Playwright, ESLint, der Typprüfung (`tsconfig.json`), `.prettierignore` oder eine `.prettierrc` geändert (mit `requirePragma` prüft Prettier nichts und meldet grün, P6-K03); die Vorbereitungsdatei von Jest geändert (`functions/jest.setup.js` — eine Zeile dort kann jeden Test überspringen lassen) | rot, bis die Summe nachgetragen ist | — | nimmt ESLint den ganzen Ordner heraus, wird der Schritt selbst rot |
     | zweite Einstellungsdatei mit Vorrang (`vitest.config.ts`, `prettier.config.*`, eine `.prettierrc` in einem Unterordner, ein Schlüssel `prettier` in `package.json`), `.npmrc` mit `script-shell` | rot | — | — |
+    | Babel-Einstellung (`.babelrc`, `babel.config.*`, Schlüssel `babel` in `package.json`): Jest wandelt jede Testdatei damit um, sie kann jeden Test überspringen lassen | rot (S5-K01) | — | — |
     | `.gitleaks.toml` oder `.gitleaksignore` nimmt Ordner oder Funde aus der Geheimnis-Suche | rot (P6-K03) | — | — |
     | ein Vermerk `gitleaks:allow` in einer Zeile nimmt sie aus der Geheimnis-Suche | **nein** | **nein** | steht im Diff (nach der Anleitung von gitleaks, nicht gemessen) |
     | `.gitignore` nennt eingecheckte Dateien (Prettier lässt sie aus) | rot; außerhalb eines git-Repositorys „NICHT GEMESSEN" | — | — |

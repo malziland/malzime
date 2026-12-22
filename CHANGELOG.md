@@ -4,6 +4,36 @@ Alle relevanten Aenderungen an malziME werden hier dokumentiert.
 
 Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [Unveröffentlicht]
+
+### Behoben
+
+- **Lädt die Sprachdatei beim Start nicht, versucht es die Seite selbst noch einmal.** Bisher
+  standen dann bis zum Neuladen technische Kürzel statt Texten da. Der Ausfall wird gemeldet.
+- **Ein kurzer Wechsel in eine andere App löscht den Text nicht mehr, der gerade getippt wird.**
+- **Fehlt in der Antwort der KI nur das Fazit, fragt der Server danach,** wie bisher schon bei
+  fehlenden Karten. Steht dort eine Absage der KI, wird sie nie als Fazit gezeigt.
+- **Bricht die Verbindung zur KI zweimal ab, bleiben die schon gelieferten Karten erhalten,**
+  statt dass eine Fehlermeldung erscheint.
+- **Kinderschutz: Nennt die KI nur eine Obergrenze wie „unter 14“ oder „U16“, gelten die Regeln
+  für Kinder bis 13.** Damit gibt es auch dann keine Dating-Werbung.
+- Wer die Sprache umschaltet und sofort ein Foto wählt, bekommt das Profil in der neuen Sprache.
+- Ein auf die Seite gezogenes Foto ohne erkannten Bildtyp, etwa HEIC, wird angenommen. Zu Ordnern
+  und anderen Dateien erscheint eine Meldung. Bisher geschah in beiden Fällen nichts.
+- Fällt nur die Karte aus, bleibt der Aufnahmeort als Text stehen.
+- Verformte Anfragen an den Server enden als Eingabefehler, nicht als Alarm. Ist ein Auftrag nur
+  kurz nicht lesbar, wird sein Foto nicht mehr zurückgenommen.
+
+### Intern
+
+- **Der Aufräumdienst gibt ein Lebenszeichen.** Steht er länger als 60 Minuten, kommt eine
+  Nachricht; jede seiner Abfragen hat eine Zeitgrenze.
+- Neue Tests für die täglichen Zeitpläne, einen Satz der Datenschutzerklärung und Randwege der
+  KI-Antwort. Der Deploy-Riegel erkennt Babel-Einstellungen, die Tests überspringen lassen;
+  die Infrastruktur-Prüfung misst, ob CodeQL eingeschaltet ist.
+- Anleitung für eine eigene Instanz ergänzt: Aufrufrecht für den Verarbeiter, vier weitere Seiten
+  mit eigenem Inhalt, alle Workflows.
+
 ## [5.10.0] — 2026-12-22
 
 ### Behoben

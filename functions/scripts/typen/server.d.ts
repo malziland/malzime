@@ -29,6 +29,8 @@ declare global {
     /** Die Verbindung zu Mistral riss ab (verbindungsfehler.js). */
     verbindungsabbruch?: boolean;
     teiltext?: string;
+    /** Karten des ersten Versuchs, falls der zweite nichts bringt (mistral.js). */
+    geretteteKarten?: KiAntwort | null;
     wiederholungen?: number;
     /** Code der Abrechnung bei 402/403 (guthaben-wache.js). */
     abrechnungsCode?: string | null;
@@ -659,7 +661,15 @@ declare global {
 
   /** Was ein Lauf des Aufraeumdienstes ueber sich weiss (handle-reap.js). */
   interface Aufraeumlauf {
+    /** Bis dahin darf der laufende Abschnitt arbeiten (aufraeum-abfragen.js). */
+    ende: number;
     ohneBetriebswerte?: boolean;
+    /** Mindestens ein Schritt endete mit einem Fehler. */
+    schrittGescheitert?: boolean;
+    /** Mindestens eine Abfrage oder ein Schritt antwortete nicht rechtzeitig. */
+    zeitgrenze?: boolean;
+    /** Etwas blieb liegen: kein Lebenszeichen. */
+    unvollstaendig?: boolean;
     zaehlenGescheitert?: boolean;
     /** Spaetester Zeitpunkt, bis zu dem dieser Lauf noch zaehlt (statistik.js). */
     zaehlenBis?: number;

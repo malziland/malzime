@@ -100,6 +100,7 @@ const ZAEHL_FEHLER_BIS_ALARM = 5;
    beliebig aufblaehen. Eine neue Phase im Browser-Code braucht hier eine
    Zeile; statistik-phasen.test.js haelt beide Listen gleich. */
 const PHASEN = Object.freeze([
+  "ablage-kein-foto",
   "absturz-schleife",
   "analyse-blockiert",
   "auftrag-verworfen",
@@ -123,6 +124,7 @@ const PHASEN = Object.freeze([
   "resume-aus-hintergrund",
   "resume-nach-abriss",
   "resume-verbindung",
+  "sprachdatei",
   "uebergabe-pause",
   "unknown",
 ]);
@@ -436,7 +438,7 @@ async function zaehleTeil(refs, fensterName, beginn) {
  *
  * @param {Auftrag[]} auftraege
  *   die Liste aus der Loeschabfrage
- * @param {Aufraeumlauf} [lauf] gemeinsame Frist des Laufs
+ * @param {Omit<Aufraeumlauf, "ende">} [lauf] gemeinsame Frist des Laufs
  * @returns {Promise<{gezaehlt: number, gescheitert: number}>}
  */
 async function zaehleVorDemLoeschen(auftraege, lauf = {}) {

@@ -1500,7 +1500,9 @@ describe("deploy.sh — Umgebungsdateien und Reste, die git nicht zeigt", () => 
       /* Die Meldung DIESES Riegels: Diese Namen kennt .gitignore nicht, der
          Sauberkeits-Riegel hielte also auch an — nur spaeter und ohne zu
          sagen, worum es geht. */
-      expect(r.ausgabe).toMatch(new RegExp(`Umgebungsdatei im Server-Ordner: functions/${name.replace(/\./g, "\\.")}`));
+      expect(r.ausgabe).toMatch(
+        new RegExp(`Umgebungsdatei im Server-Ordner: functions/${name.replace(/[.\\]/g, "\\$&")}`)
+      );
       expect(firebaseDeploy(r.aufrufe)).toEqual([]);
     }
   );

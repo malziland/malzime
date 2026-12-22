@@ -79,7 +79,8 @@ function rumpfZuGross(req, requestId) {
  * @param {Felder} jsonBody
  * @returns {{ file?: Foto, exif?: Kameradaten, abweisung?: Abweisung }} */
 function fotoAusJson(jsonBody) {
-  const b64 = String(jsonBody.imageBase64);
+  const b64 = jsonBody.imageBase64;
+  if (typeof b64 !== "string") return { abweisung: KEIN_BILD };
   if (/[^A-Za-z0-9+/=\s]/.test(b64.slice(0, 256))) return { abweisung: KEIN_BILD };
   if (Math.ceil((b64.length * 3) / 4) > MAX_UPLOAD_BYTES) return { abweisung: ZU_GROSS };
   const buffer = Buffer.from(b64, "base64");

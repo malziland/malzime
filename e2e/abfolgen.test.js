@@ -392,7 +392,7 @@ test.describe("Netz weg, ohne dass der Browser sich als getrennt meldet", () => 
 test.describe("Tab kurz weg und zurück mitten im Lauf", () => {
   test.use({ reducedMotion: "reduce" });
 
-  test("nach der Rückkehr stehen keine halb gefüllten Merkmal-Karten neben der Wartefigur", async ({
+  test("nach der Rückkehr bleibt der Text stehen, und die Merkmal-Karten füllen sich weiter", async ({
     page,
     context,
   }) => {
@@ -400,6 +400,7 @@ test.describe("Tab kurz weg und zurück mitten im Lauf", () => {
     await grundrouten(page, context);
     await page.route("**/api/enqueue", (r) => json(r, 200, { jobId: "job-1", resultToken: "tok" }));
     let haengen = false;
+    let mehr = 5;
     await page.route("**/api/job-status*", async (r) => {
       if (haengen) {
         haengen = false;
@@ -409,7 +410,7 @@ test.describe("Tab kurz weg und zurück mitten im Lauf", () => {
       return json(r, 200, {
         status: "processing",
         liveText: "Die KI schreibt gerade über dich.",
-        liveKartenStandard: karten("SERIOES", 5),
+        liveKartenStandard: karten("SERIOES", mehr),
         liveTextVersuch: 1,
       });
     });
@@ -430,7 +431,8 @@ test.describe("Tab kurz weg und zurück mitten im Lauf", () => {
         };
       });
     /* Erfolgsweg: Vor dem Tab-Wechsel stehen alle 13 Karten als Gerüst da. */
-    expect((await lesen()).karten).toBe(13);
+    const vorher = await lesen();
+    expect([vorher.liveKarte, vorher.karten]).toEqual([true, 13]);
 
     haengen = true;
     await page.evaluate(() => {
@@ -444,12 +446,19 @@ test.describe("Tab kurz weg und zurück mitten im Lauf", () => {
     });
     await page.waitForTimeout(1500);
 
-    /* Die Wiederaufnahme zeigt die Wartefigur und tippt nicht weiter. Dann
-       dürfen auch keine Karten stehen bleiben, die sich nie mehr füllen. */
+    /* Seit 22.12.2026 (S1-K02) bleibt der getippte Text stehen und tippt weiter:
+       Live-Karte und Geruest gehoeren zusammen. Die Wartefigur steht wie vor dem
+       Wechsel daneben, solange die KI noch nichts Neues geschrieben hat. */
+    expect(await lesen()).toEqual({ ...vorher, wartefigur: true });
+    /* Und das Geruest ist nicht verwaist: Was der Server danach liefert, fuellt es weiter. */
+    mehr = 9;
+    await page.waitForFunction(
+      () => document.querySelectorAll("#facts .cat-card:not(.cat-card--unscharf)").length >= 9,
+      null,
+      { timeout: 60000 }
+    );
     const danach = await lesen();
-    expect(danach.wartefigur).toBe(true);
-    expect(danach.liveKarte).toBe(false);
-    expect(danach.karten).toBe(0);
+    expect([danach.liveKarte, danach.karten]).toEqual([true, 13]);
   });
 });
 

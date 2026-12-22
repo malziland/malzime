@@ -515,6 +515,23 @@ export function kartenAufbauVerwerfen() {
   elements.gpsMap.innerHTML = "";
 }
 
+/* Einmal je Seitenaufruf: Jeder Moduswechsel baut die Karte neu auf, ein
+   Geraet soll die Fehlerzaehlung damit nicht aufblaehen. */
+let kartenAusfallGemeldet = false;
+/** @param {unknown} fehler */
+function meldeKartenAusfall(fehler) {
+  if (kartenAusfallGemeldet) return;
+  kartenAusfallGemeldet = true;
+  try {
+    logClientError(fehler instanceof Error ? fehler : new Error(String(fehler)), {
+      phase: "gps-karte-aufbau",
+      errorDetail: `leaflet=${typeof L === "undefined" ? "fehlt" : "da"}`.slice(0, 60),
+    });
+  } catch (_still) {
+    /* Die Meldung darf die Anzeige nie mit herunterreissen. */
+  }
+}
+
 /** @param {Pick<Anzeigeergebnis,"exif">} data */
 async function renderGpsMap(data) {
   const exif = data.exif || {};
@@ -544,8 +561,6 @@ async function renderGpsMap(data) {
     elements.gpsMap.innerHTML = festerOrtsbereich;
     return;
   }
-
-  if (typeof L === "undefined") return;
 
   try {
     /* Geocoding wurde bereits beim EXIF-Parsen gestartet (parallel zur Analyse).
@@ -588,6 +603,9 @@ async function renderGpsMap(data) {
       </div>
     `;
 
+    /* Erst hier: Der Ort steht auch ohne Karten-Programm da (S1-K05). */
+    if (typeof L === "undefined") throw new Error("Leaflet nicht geladen");
+
     /* Die Karte darf das Scrollen der Seite nicht kapern.
          Mausrad:  aus. Sonst zoomt die Karte, sobald der Zeiger beim Scrollen
                    ueber sie faehrt — die Seite bleibt stehen.
@@ -629,22 +647,13 @@ async function renderGpsMap(data) {
     L.marker([lat, lng], { icon: zeiger, title: t("gps.popup") }).addTo(karte);
   } catch (fehler) {
     /* BUG-015: Leaflet-Fehler abfangen statt Unhandled Promise Rejection.
-       BUG-2026-08-20-17: Der Bereich wurde dabei stumm geleert. Faellt die Karte
-       fuer alle Nutzer aus — kaputtes Leaflet, blockierte Kacheln, Fehler im
-       Kartenaufbau —, verschwindet einfach ein Abschnitt der Seite, und niemand
-       erfaehrt davon: Nutzer melden ein FEHLENDES Stueck erfahrungsgemaess nicht.
-       Genau die sieben Karten-Befunde vom 19.08. sind so lange unentdeckt
-       geblieben. Jetzt geht der Ausfall in die Fehlererfassung (anonym, ohne
-       Koordinaten — die verlassen den Browser nicht). */
-    elements.gpsMap.innerHTML = "";
-    try {
-      logClientError(fehler instanceof Error ? fehler : new Error(String(fehler)), {
-        phase: "gps-karte-aufbau",
-        errorDetail: `leaflet=${typeof L === "undefined" ? "fehlt" : "da"}`.slice(0, 60),
-      });
-    } catch (_still) {
-      /* Die Meldung darf die Anzeige nie mit herunterreissen. */
-    }
+       BUG-2026-08-20-17: Faellt die Karte fuer alle aus (kaputtes Leaflet, Fehler
+       im Aufbau), erfaehrt es sonst niemand: Ein FEHLENDES Stueck melden Nutzer
+       erfahrungsgemaess nicht. Deshalb geht der Ausfall in die Fehlererfassung
+       (anonym, ohne Koordinaten — die verlassen den Browser nicht). Die Zeile
+       mit dem Ort bleibt; weg kommt nur, was ohne Karte leer waere. */
+    elements.gpsMap.querySelectorAll("#gpsMapLeaflet, .gps-hinweis").forEach((el) => el.remove());
+    meldeKartenAusfall(fehler);
   }
 }
 

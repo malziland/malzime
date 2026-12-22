@@ -23,7 +23,7 @@
  * NUR die Erinnerung, bewusst keine harte Bremse in der CI: Die Handpruefung
  * braucht eine gemeinsame Sitzung am Geraet; eine rote Pipeline wuerde an dem
  * Tag auch eine dringende Fehlerbehebung aufhalten. Die Erinnerung kommt
- * deshalb frueher (drei Wochen vorher) und wiederholt sich jeden Montag.
+ * deshalb frueher (drei Wochen vorher) und wiederholt sich jede Woche.
  */
 
 /* Oeffentliches Versprechen: „spaetestens halbjaehrlich". */

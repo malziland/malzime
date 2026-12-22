@@ -90,7 +90,7 @@ ZEILEN_GRENZEN = {
     "public/js/exif.js": 445,  # neu 22.12.2026, vorher knapp unter 400 Zeilen
     "functions/src/minor-safety.js": 450,  # neu 22.12.2026, vorher 395 Zeilen; dazu kamen nur Typangaben als Kommentare
     "public/js/realitaets-check.js": 505,
-    "public/js/sprachumschalter.js": 680,
+    "public/js/sprachumschalter.js": 685,  # 22.12.2026 von 680: Der laufende Wechsel steht in state.sprachwechsel
     # BEFUND 31.08.2026 (Runde 3): Diese vier standen in KEINER Grenze und
     # waren damit von der Sperrklinke nicht erfasst. Die Grenzen sind der
     # gemessene Stand plus rund 5 Prozent Luft — wie bei allen anderen auch.
@@ -195,7 +195,7 @@ ZEILEN_GRENZEN = {
     # Rueckgabewert 0). Die folgenden Grenzen sind der gemessene Stand vom
     # 07.10.2026 plus rund 5 Prozent — eine Sperrklinke, kein Urteil: Lang sind
     # diese Dateien heute, weil sie viel erklaeren.
-    "public/app.js": 455,
+    "public/app.js": 475,  # 22.12.2026, vorher 455: Neuzeichnen, wenn die Sprachdatei spaet kommt
     "public/styles.css": 4960,
     "public/index.html": 620,
     "scripts/deploy.sh": 1410,
@@ -210,7 +210,7 @@ ZEILEN_GRENZEN = {
     # Pipeline-Aenderung nennen — ein eigener Umbau, kein Beiwerk. Er bleibt der
     # naechste Schnitt.
     "scripts/pruefe-deploy-riegel.py": 1700,
-    "scripts/verify-infrastructure.sh": 945,  # 21.12.2026, vorher 915: Diagnose-Speicher, alle Zeitplaene
+    "scripts/verify-infrastructure.sh": 985,  # 22.12.2026, vorher 945: Abschnitt 11, ob CodeQL eingeschaltet ist
     "scripts/selbstpruefung-waechter.sh": 720,
     "scripts/pruefe-fremd-meldungen.mjs": 605,
     "scripts/pruefe-mutationen.mjs": 600,
@@ -239,7 +239,7 @@ ZEILEN_GRENZEN = {
     # gleichzeitig, auf beide wird begrenzt gewartet, samt Begruendung.
     "functions/src/ruecknahme.js": 95,
     "functions/src/index.js": 460,  # 21.12.2026: Einstiege fangen je Pruefung ab, lesen dreimal (P5-K03/K10)
-    "functions/src/handle-reap.js": 326,  # 22.12.2026 von 357: eine Schleife fuer alle fuenf Zweige
+    "functions/src/handle-reap.js": 231,  # 22.12.2026 von 326: Abfragen in aufraeum-abfragen.js
     # GESENKT 22.12.2026 von 354: Das fertige Ergebnis gibt ergebnis-abholung.js heraus.
     "functions/src/handle-job-status.js": 305,
     "functions/src/ergebnis-abholung.js": 110,
@@ -299,12 +299,13 @@ ABHAENGIGKEITS_GRENZEN = {
     # des gewaehlten Modells an den Browser. Auf 17: laufzeit-wache.js misst gegen
     # die wirksame Zeitgrenze des Modells (Abnahme 19.11.2026 P2-3).
     "config": 17,
-    # ANGEHOBEN 16.10.2026 von 10 auf 13, 19.12.2026 auf 14: db.js ist mit Absicht
+    # ANGEHOBEN 16.10.2026 von 10 auf 13, 19.12.2026 auf 14, 22.12.2026 auf 15: db.js ist mit Absicht
     # die EINZIGE Stelle, an der eine Datenbankverbindung entsteht
     # (db-zentral.test.js). Wer eine eigene Sammlung oder Marke schreibt
-    # (statistik.js, wartezeit-wache.js, guthaben-wache.js), haengt daran —
+    # (statistik.js, wartezeit-wache.js, guthaben-wache.js,
+    # aufraeumdienst-lebenszeichen.js), haengt daran —
     # Durchreichen waere die schlechtere Kopplung.
-    "db": 14,
+    "db": 15,
 }
 
 

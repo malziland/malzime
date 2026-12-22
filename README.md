@@ -61,7 +61,7 @@ functions/src/              Firebase Cloud Functions (2nd Gen, Node 24, europe-w
   config.js                 Was bewusst nicht einstellbar ist: Mistral-Modell-IDs, EU-Endpunkt, EU-Datenbank, Upload-Grenze, Dateiformate
   db.js                     Firestore-Zugang (benannte Datenbank malzime-eu)
   betriebsprofil.js         Betriebswerte aus Firestore (config/betriebsprofil): Felder, Grenzen, Cache
-  modell-einstellungen.js   Erlaubte Mistral-Modelle und was am Aufruf je Modell anders ist; Nano erst nach bestaetigter Datenschutz-Zusage
+  modell-einstellungen.js   Erlaubte Mistral-Modelle und was am Aufruf je Modell anders ist; jedes ausser Large 3 erst nach bestaetigter Datenschutz-Zusage
   betriebsprofil-lesen.js   Ein Lesevorgang der Betriebswerte mit Zeitgrenze
   betriebsprofil-kopplung.js  Welche Werte eines Einstellungssatzes zusammenpassen muessen
   produktiv-satz.js         Betriebswerte fuer den echten Betrieb (Quelle fuer config/betriebsprofil)
@@ -131,6 +131,8 @@ functions/src/              Firebase Cloud Functions (2nd Gen, Node 24, europe-w
   werbe-wache.js            Push, wenn die Beast-Werbung laenger als 30 Minuten am Stueck ausfaellt (vom Aufraeumdienst je Lauf gerufen)
   statistik.js              Dauerhafte, anonyme Zaehler (Sammlung statistik): je 10 Minuten Ausgaenge und Dauer-Klassen, je Tag Browser-Fehler und Textmenge der KI
   handle-erinnerung.js      Taeglicher Lauf, hoechstens ein Push je Woche: ntfy-Push vor Ablauf der halbjaehrlichen ZDR-Nachpruefung und der halbjaehrlichen Pruefung der Barrierefreiheit (mit Anleitung)
+  aufraeum-abfragen.js  Die Abfragen des Aufraeumdienstes und das Abarbeiten ihrer Funde: einzeln abgesichert, mit Zeitgrenze, und ab wann Ausfaelle hintereinander ein Alarm sind
+  aufraeumdienst-lebenszeichen.js  Lebenszeichen des Aufraeumdienstes (nach jedem vollstaendigen Lauf, hoechstens alle zehn Minuten); die taegliche Wache meldet, wenn es aelter als 60 Minuten ist
   erinnerungs-waechter.js   Meldet, wenn die Erinnerung oder die taegliche Wache ausbleibt oder der Wartungsmodus laenger als 60 Minuten an ist
   wachen-hilfen.js          Zeitgrenze um Datenbank-Zugriffe und Wiener Uhrzeit fuer die Wachen
   zusagen.js                Gemeinsame Fristlogik fuer datierte Zusagen: ZDR-Pruefdatum, Pruefdatum der Barrierefreiheit (Erinnerung + CI-Waechter)

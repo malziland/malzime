@@ -159,7 +159,7 @@ function summenNachtragen() {
     if (RAHMEN_DER_SUMMEN.includes(zeile)) continue;
     const m = zeile.match(/^\s*"([^"]+)": "([0-9a-f]{16})",$/);
     if (!m) throw new Error(`unerwartete Zeile von --vertrag-summen: ${zeile}`);
-    const eintrag = new RegExp(`("${m[1].replace(/\./g, "\\.")}": ")[0-9a-f]{16}(",)`);
+    const eintrag = new RegExp(`("${m[1].replace(/[.\\]/g, "\\$&")}": ")[0-9a-f]{16}(",)`);
     if (!eintrag.test(text)) throw new Error(`kein Eintrag fuer ${m[1]} in den Tabellen der Pruefsummen`);
     text = text.replace(eintrag, `$1${m[2]}$2`);
   }
@@ -1528,6 +1528,11 @@ describe("Vertrag der Einstellungsdateien — nichts stellt ein Pruefwerkzeug ne
     ["functions/src/prettier.config.js", "dasselbe fuer den Server"],
     [".gitleaks.toml", "sie nimmt Ordner aus der Geheimnis-Suche"],
     [".gitleaksignore", "sie nimmt einzelne Funde aus der Geheimnis-Suche"],
+    /* S5-K01 (22.12.2026): Babel wandelt jede Testdatei um, bevor Jest sie ausfuehrt */
+    ["functions/.babelrc", "sie kann jeden Test ueberspringen lassen"],
+    ["functions/.babelrc.js", "dasselbe als Programm"],
+    ["functions/babel.config.js", "dasselbe fuer alle Ordner"],
+    ["functions/src/__tests__/.babelrc.js", "dasselbe im Unterordner"],
   ];
 
   test.each(FREMD)("%s (%s): der Waechter haelt an", (datei) => {
@@ -1546,6 +1551,16 @@ describe("Vertrag der Einstellungsdateien — nichts stellt ein Pruefwerkzeug ne
     const r = waechter();
     expect(r.code).toBe(1);
     expect(r.ausgabe).toContain(`Vertrag ${datei} weicht vom festgeschriebenen Stand ab`);
+  });
+
+  test("Babel-Einstellung in functions/package.json: sie kann jeden Test ueberspringen lassen (S5-K01)", () => {
+    aendern(
+      PAKET_SERVER,
+      json((d) => (d.babel = { plugins: [] }))
+    );
+    const r = waechter();
+    expect(r.code).toBe(1);
+    expect(r.ausgabe).toContain(`${PAKET_SERVER}: der Schluessel 'babel'`);
   });
 
   test.each([PAKET, PAKET_SERVER])("%s mit eigener Prettier-Einstellung (sie hat Vorrang) faellt auf", (datei) => {

@@ -44,7 +44,7 @@ const ADRESSE = "Bergstraße 12, 4501 Neuhofen an der Krems, Oberösterreich, Ö
    auf dem Weg, den jedes eigene Foto nimmt. */
 const EIGENES_FOTO = join(process.cwd(), "public", "img", "demo", "demo-selfie.jpg");
 
-const KACHEL_RECHNER = (url) => url.hostname.endsWith("tile.openstreetmap.org");
+const KACHEL_RECHNER = (url) => url.hostname.endsWith(".tile.openstreetmap.org");
 
 async function seiteMitKarte(page) {
   const j = (o) => ({ status: 200, contentType: "application/json", body: JSON.stringify(o) });

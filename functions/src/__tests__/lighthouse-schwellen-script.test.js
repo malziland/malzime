@@ -52,7 +52,7 @@ describe("Lighthouse-Lauf der Pipeline: die Schwellen werden wirklich geprüft",
     const job = lighthouseJob();
     /* Positivkontrolle: Der Job wird gelesen. */
     expect(job).toMatch(/uses: treosh\/lighthouse-ci-action@[0-9a-f]{40}/);
-    expect(job).toMatch(new RegExp(`^\\s+configPath: ${DATEI.replace(/\./g, "\\.")}$`, "m"));
+    expect(job).toMatch(new RegExp(`^\\s+configPath: ${DATEI.replace(/[.\\]/g, "\\$&")}$`, "m"));
     /* Mit `budgetPath` wertet die Action die Zusicherungen der Datei gar nicht
        aus — sie nimmt dann nur das Budget. */
     expect(job).not.toMatch(/budgetPath/);

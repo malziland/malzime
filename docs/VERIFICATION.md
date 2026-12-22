@@ -53,6 +53,7 @@ nachrichtlich (2026-07):
 
 - Branch Protection auf `main` mit sechs Pflicht-Checks (`test-backend`, `test-frontend`, `test-e2e`, `secret-scan`, `playwright-version`, `pruefungen`), `strict: true`, `enforce_admins: true`. Kanonisch: `gh api repos/malziland/malzime/branches/main/protection`.
 - Dependabot Security-Alerts **und Security-Updates** aktiviert (Letztere seit 2026-07-29 — vorher meldete Dependabot Lücken nur, ohne einen Reparatur-PR zu öffnen). Version-Updates monatlich und je Bereich gebündelt; Auto-Merge nur patch/minor.
+- CodeQL („Code scanning“, Standard-Einrichtung) seit 2026-12-22: GitHub prüft den Quelltext bei jedem Pull Request und wöchentlich. Ein Fund hält weder das Zusammenführen noch die Auslieferung an; gelesen wird er im Reiter „Security“. Dass die Prüfung eingeschaltet ist, misst `scripts/verify-infrastructure.sh` bei jeder Auslieferung. Kanonisch: `gh api repos/malziland/malziME/code-scanning/default-setup`.
 - GCP-Budget-Alarm und ntfy-Fehleralarm (log-basiert, siehe [ERROR-ALERTING.md](ERROR-ALERTING.md)).
 
 ## Pflege

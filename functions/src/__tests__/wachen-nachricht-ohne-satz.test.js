@@ -36,6 +36,7 @@ const speicher = require("./hilfen/speicher-datenbank");
 const { pruefeLaufzeit } = require("../laufzeit-wache");
 const { pruefeKapazitaet } = require("../kapazitaets-wache");
 const { warteschlangeNachziehen } = require("../cloud-tasks");
+const { reapJobs } = require("../handle-reap");
 const index = require("../index");
 
 const HINWEIS = "geloescht wird weiter nach den festen Fristen (2 Stunden, 15 Minuten nach der Abholung)";
@@ -129,6 +130,7 @@ const UNLESBAR = { werte: null, quelle: "fehlt", profil: null, grund: "nicht les
 describe("die Meldungen gehen wirklich hinaus (P5-K08)", () => {
   beforeEach(() => {
     speicher.leeren();
+    speicher.lege("stats/aufraeumdienst", { letzterLauf: Date.now() });
     betriebsprofil.geltendeWerte.mockReset().mockResolvedValue(GUELTIG);
   });
 
@@ -161,6 +163,7 @@ describe("die Meldungen gehen wirklich hinaus (P5-K08)", () => {
 describe("Lebenszeichen der taeglichen Wache (P5-K03)", () => {
   beforeEach(() => {
     speicher.leeren();
+    speicher.lege("stats/aufraeumdienst", { letzterLauf: Date.now() });
     betriebsprofil.geltendeWerte.mockReset().mockResolvedValue(GUELTIG);
   });
 
@@ -174,9 +177,27 @@ describe("Lebenszeichen der taeglichen Wache (P5-K03)", () => {
   });
 });
 
+describe("die zwei Dienste bewachen einander (S4-K01)", () => {
+  test("die taegliche Wache meldet einen stehenden Aufraeumdienst", async () => {
+    speicher.leeren();
+    betriebsprofil.geltendeWerte.mockReset().mockResolvedValue(GUELTIG);
+    await index.laufzeitWache();
+    expect(texte()).toEqual([expect.stringContaining("Der Aufraeumdienst ist")]);
+  });
+
+  test("der Aufraeumdienst bekommt das Schreiben seines Lebenszeichens mit", async () => {
+    speicher.leeren();
+    reapJobs.mockClear();
+    await index.reapJobs();
+    await reapJobs.mock.calls[0][0].lebenszeichen();
+    expect(speicher.lies("stats/aufraeumdienst").letzterLauf).toEqual(expect.any(Number));
+  });
+});
+
 describe("nicht lesbar ist nicht ungueltig (P5-K10)", () => {
   beforeEach(() => {
     speicher.leeren();
+    speicher.lege("stats/aufraeumdienst", { letzterLauf: Date.now() });
     betriebsprofil.geltendeWerte.mockReset();
   });
 

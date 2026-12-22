@@ -210,10 +210,8 @@ describe("Jede Wartestelle endet mit einer Aussage (P1-K03)", () => {
 describe("Unterseiten: Haengt das Netz, steht am Ende eine Meldung", () => {
   const seiteLaden = (datei) => {
     vi.resetModules();
-    document.documentElement.innerHTML = readFileSync(join(PUBLIC, datei), "utf8").replace(
-      /<script[\s\S]*?<\/script>/g,
-      ""
-    );
+    document.documentElement.innerHTML = readFileSync(join(PUBLIC, datei), "utf8");
+    document.querySelectorAll("script").forEach((el) => el.remove());
     window.matchMedia = () => ({ matches: true, addEventListener() {} });
     vi.useFakeTimers();
   };

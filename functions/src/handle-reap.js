@@ -42,112 +42,26 @@ const {
   nachmeldenBeimLoeschen,
 } = require("./jobs");
 const { pruefeErinnerungsLebenszeichen } = require("./erinnerungs-waechter");
-const { letzterLeseversuchGescheitert } = require("./betriebsprofil");
 const { deleteImage } = require("./queue-storage");
 const { belegtesFreigeben } = require("./ruecknahme");
 const { zaehleVorDemLoeschen } = require("./statistik");
 const { pruefeWartezeit } = require("./wartezeit-wache");
 const { pruefeWerbung } = require("./werbe-wache");
 const { pruefeGuthaben } = require("./guthaben-wache");
+const {
+  neuerLauf,
+  neueFrist,
+  sicherFinden,
+  jeAuftrag,
+  werteLaufAus,
+  LAEUFE_BIS_ALARM,
+} = require("./aufraeum-abfragen");
 
 /* Obergrenze der Jobs, die ein einzelner Lauf je Sorte abräumt — verhindert,
    dass ein extremer Rückstau einen Lauf überlange macht. Der nächste Lauf
    (1 min später) nimmt den Rest. */
 /* Die Stapelgroesse kommt aus dem Einstellungssatz (aufraeumStapel). Die
    find*-Funktionen holen sie sich selbst, wenn kein Wert uebergeben wird. */
-
-/* OPS-2026-08-13-38: Jede Fund-Abfrage einzeln absichern. Vorher lagen die
-   fünf `await findX(...)` ausserhalb jeder Fehlerbehandlung — eine einzige
-   fehlschlagende Abfrage (fehlender Index, Berechtigungsentzug, Firestore-
-   Stoerung) hielt den GANZEN Reaper an, inklusive der beiden Loeschzweige und
-   des Erinnerungs-Waechters. Jetzt: schlaegt eine Abfrage fehl, meldet sie das
-   laut (severity ERROR → Alarm) und liefert eine leere Liste, damit die
-   uebrigen Zweige weiterlaufen.
-
-   AUSNAHME seit 07.09.2026: fehlende Betriebswerte. Das ist kein kaputter
-   Index und keine entzogene Berechtigung, sondern meist ein einzelner traeger
-   Datenbankzugriff (BELEG 07.09.2026, 17:37 Wien: ein Lauf ohne Werte, der
-   naechste gesund, niemand betroffen — und trotzdem zwei Alarme). Ein Lauf
-   ist eine Warnung; ob es ein Fehler ist, entscheidet zaehleLaufOhneBetriebswerte
-   am Ende ueber die Laeufe in Folge. */
-/* Laeufe hintereinander, in denen mindestens eine Abfrage ohne Betriebswerte
-   blieb. Lebt in der Instanz; ein Instanzwechsel setzt auf null — dann
-   alarmiert ein Dauerzustand spaeter, nicht gar nicht. */
-let laeufeOhneBetriebswerte = 0;
-/* BLEIBT IM CODE — Schutzgrenze der Alarmierung, keine Betriebseinstellung:
-   Sie haengt am Minutentakt des Aufraeumers, nicht an Last oder Modell. Fuenf
-   Laeufe sind fuenf Minuten — ein Ausrutscher bleibt still, ein Dauerzustand
-   nicht.
-   BELEG fuer fuenf statt zwei (10.09.2026, 11:18 und 11:19 Wien): zwei traege
-   Lesevorgaenge direkt hintereinander, der Lauf danach gesund, niemand
-   betroffen — und trotzdem Alarm. Firestore selbst beantwortete in diesen
-   Minuten laut Googles Messwerten jede Anfrage in hoechstens 0,15 s. Fuer
-   diesen Alarm sind fuenf Minuten unschaedlich: Er ist die Reserve fuer die
-   Zeit, in der niemand analysiert. */
-const LAEUFE_BIS_ALARM = 5;
-
-/** @param {string} name
- * @param {() => Promise<Auftrag[]>} fn
- * @param {Aufraeumlauf} lauf */
-async function sicherFinden(name, fn, lauf) {
-  try {
-    return await fn();
-  } catch (err) {
-    if (err && /** @type {Fehler} */ (err).code === "config_missing") {
-      lauf.ohneBetriebswerte = true;
-      console.warn(
-        JSON.stringify({
-          severity: "WARNING",
-          step: "reap",
-          warning: `reap-query-ohne-betriebswerte:${name}`,
-          message: /** @type {Fehler} */ (err).message,
-        })
-      );
-      return [];
-    }
-    console.error(
-      JSON.stringify({
-        severity: "ERROR",
-        step: "reap",
-        error: `reap-query-fehlgeschlagen:${name}`,
-        message: err && /** @type {Fehler} */ (err).message,
-      })
-    );
-    return [];
-  }
-}
-
-/** Geht die Auftraege eines Zweigs der Reihe nach durch und zaehlt, bei welchen
-   `schritt` mit `true` endet. Ein Fehler bei einem haelt die uebrigen nicht auf.
-
-   FEHLERZEILEN DES AUFRAEUMDIENSTES OHNE jobId UND OHNE FEHLERTEXT
-   (27.09.2026): Die Fristen, nach denen er einen Auftrag anfasst,
-   liegen fest (Anlage + Aufbewahrung, Abholung + Zustellfenster). Eine
-   jobId hier liesse sich darueber minutengenau der Abschlusszeile der
-   Analyse und damit der Kinderschutz-Zeile zuordnen; ein
-   Firestore-Fehlertext kann den Dokumentpfad samt jobId enthalten.
-   Fehlgeschlagene Schritte wiederholt der naechste Lauf ohnehin.
-   @param {Auftrag[]} auftraege
-   @param {string} warnung
-   @param {(job: Auftrag) => Promise<unknown>} schritt */
-async function jeAuftrag(auftraege, warnung, schritt) {
-  let erledigt = 0;
-  for (const job of auftraege) {
-    try {
-      if (await schritt(job)) erledigt += 1;
-    } catch (err) {
-      console.log(
-        JSON.stringify({
-          step: "reap",
-          warning: warnung,
-          code: (err && /** @type {Fehler} */ (err).code) || null,
-          art: (err && /** @type {Fehler} */ (err).name) || null,
-        })
-      );
-    }
-  }
-  return erledigt;
-}
 
 /** (1) und (2b): einen wartenden Auftrag verwerfen, der nie eine Analyse machte.
  * @param {Auftrag} job */
@@ -222,61 +136,20 @@ async function loescheAbgelaufenen(job) {
   return true;
 }
 
-/** BUG-2026-10-03-32: Ist der Einstellungssatz gerade nicht lesbar, liefert
-   betriebsprofil.js den zuletzt gueltig gelesenen weiter — die Abfragen
-   laufen dann durch und werfen nicht. Fuer die Zaehlung ist so ein
-   Lauf trotzdem einer ohne frisch gelesene Betriebswerte: sonst kaeme der
-   Alarm fuer den Dauerzustand nie mehr. Eine Warnung je Lauf, mit demselben
-   Namensanfang wie die Warnungen der einzelnen Abfragen (die Abfrage im
-   RUNBOOK zaehlt sie nach Minuten).
-   @param {Aufraeumlauf} lauf */
-function warOhneBetriebswerte(lauf) {
-  if (lauf.ohneBetriebswerte) return true;
-  if (!letzterLeseversuchGescheitert()) return false;
-  console.warn(
-    JSON.stringify({
-      severity: "WARNING",
-      step: "reap",
-      warning: "reap-query-ohne-betriebswerte:letzter-stand",
-    })
-  );
-  return true;
-}
-
-/** Ohne Betriebswerte in LAEUFE_BIS_ALARM Laeufen hintereinander ist es kein
-   Ausrutscher mehr — dann alarmieren, jede Minute erneut, bis es wieder geht. Ein
-   gesunder Lauf setzt die Zaehlung zurueck (KERN 4: die Pruefung kann sich
-   erholen).
-   @param {boolean} ohneBetriebswerte */
-function zaehleLaufOhneBetriebswerte(ohneBetriebswerte) {
-  laeufeOhneBetriebswerte = ohneBetriebswerte ? laeufeOhneBetriebswerte + 1 : 0;
-  if (laeufeOhneBetriebswerte < LAEUFE_BIS_ALARM) return;
-  console.error(
-    JSON.stringify({
-      severity: "ERROR",
-      step: "reap",
-      error: "betriebswerte-wiederholt-nicht-lesbar",
-      laeufeInFolge: laeufeOhneBetriebswerte,
-      hinweis:
-        "Der Aufraeumer kommt seit mehreren Laeufen nicht an die Betriebswerte (config/betriebsprofil). " +
-        "Firestore und das Dokument pruefen (RUNBOOK).",
-    })
-  );
-}
-
 /** DER ABLAUF EINES LAUFS. Die Reihenfolge traegt Zusagen: Die Werbe-Wache und
    die dauerhaften Zaehler sehen einen Auftrag, BEVOR er geloescht wird.
    Die drei Melder: Versandwege der Wachen (index.js: ntfy); ohne sie nur Protokoll.
-   @param {{ melder?: Melder|null, werbeMelder?: Melder|null, guthabenMelder?: Melder|null }} [optionen] */
-async function reapJobs({ melder = null, werbeMelder = null, guthabenMelder = null } = {}) {
-  const lauf = { ohneBetriebswerte: false };
+   `lebenszeichen`: nach einem vollstaendigen Lauf (aufraeumdienst-lebenszeichen.js).
+   @param {{ melder?: Melder|null, werbeMelder?: Melder|null, guthabenMelder?: Melder|null, lebenszeichen?: (() => Promise<void>)|null }} [optionen] */
+async function reapJobs({ melder = null, werbeMelder = null, guthabenMelder = null, lebenszeichen = null } = {}) {
+  const lauf = neuerLauf();
   /* (1) Verlassene wartende Jobs → abandoned. */
   const verlassen = await sicherFinden("abandoned", () => findAbandonedJobs(), lauf);
-  const abandoned = await jeAuftrag(verlassen, "abandon-failed", nimmZurueck);
+  const abandoned = await jeAuftrag(lauf, verlassen, "abandon-failed", nimmZurueck);
 
   /* (2) In `processing` hängende Jobs → failed. */
   const haengend = await sicherFinden("stale", () => findStaleProcessingJobs(), lauf);
-  const staleProcessing = await jeAuftrag(haengend, "fail-stale-failed", lassScheitern);
+  const staleProcessing = await jeAuftrag(lauf, haengend, "fail-stale-failed", lassScheitern);
 
   /* (2b) SEC-003: Jobs, die nur noch durch Pollen am Leben gehalten werden.
      Jeder Poll erneuert `lastSeenAt`, deshalb sieht Zweig (1) sie nie. Ohne
@@ -285,24 +158,32 @@ async function reapJobs({ melder = null, werbeMelder = null, guthabenMelder = nu
      Platz zurueckkommt. Nach 35 Minuten wartet niemand mehr ernsthaft; der
      Browser gibt bereits nach 30 auf. */
   const zuLangeWartend = await sicherFinden("ueberfaellig", () => findUeberfaelligeJobs(), lauf);
-  const ueberfaellig = await jeAuftrag(zuLangeWartend, "overdue-failed", nimmZurueck);
+  const ueberfaellig = await jeAuftrag(lauf, zuLangeWartend, "overdue-failed", nimmZurueck);
 
   /* (2c) PRIV-107b: Zugestellte Ergebnisse nach dem Browser-Wiederholungs-
      Fenster löschen — Bild zuerst (BUG-002-Regel), defensiv: normal ist es
      nach der Analyse längst weg. Davor die Werbe-Wache (wirft nie): Ein kurzes
      Zustellfenster naehme ihr sonst Auftraege weg, bevor sie sie zaehlt. */
   await pruefeWerbung({ melder: werbeMelder });
+  neueFrist(lauf, "zugestellt");
   const abgeholt = await sicherFinden("zugestellt", () => findZugestellteJobs(), lauf);
   /* ZAEHLEN VOR DEM LOESCHEN (16.10.2026): wirft nie, wartet begrenzt; scheitert
      es, wird trotzdem geloescht, doppelt zaehlt nichts (statistik.js). */
   const zaehlLauf = {}; /* eine Zeitgrenze fuer beide Zweige */
   await zaehleVorDemLoeschen(abgeholt, zaehlLauf);
-  const zugestellt = await jeAuftrag(abgeholt, "delete-delivered-failed", loescheZugestellten);
+  neueFrist(lauf, "zugestellt");
+  const zugestellt = await jeAuftrag(lauf, abgeholt, "delete-delivered-failed", loescheZugestellten);
 
   /* (3) Abgelaufene Job-Dokumente → gelöscht. */
+  neueFrist(lauf, "abgelaufen");
   const abgelaufen = await sicherFinden("expired", () => findExpiredJobs(), lauf);
   await zaehleVorDemLoeschen(abgelaufen, zaehlLauf); /* wie in (2c) */
-  const expired = await jeAuftrag(abgelaufen, "delete-expired-failed", loescheAbgelaufenen);
+  neueFrist(lauf, "abgelaufen");
+  const expired = await jeAuftrag(lauf, abgelaufen, "delete-expired-failed", loescheAbgelaufenen);
+
+  /* Vor den Wachen: Auch wenn eine von ihnen haengt, ist der Lauf ausgewertet. */
+  werteLaufAus(lauf);
+  if (lebenszeichen && !lauf.unvollstaendig) await lebenszeichen(); /* wirft nie */
 
   /* AUDIT-BEFUND OPS-2026-08-12-11, P5-K03, P5-K06: Waechter ueber die
      Erinnerung, die taegliche Wache und einen vergessenen Wartungsmodus. Hier,
@@ -312,8 +193,6 @@ async function reapJobs({ melder = null, werbeMelder = null, guthabenMelder = nu
   /* Beide Wachen hier, weil dieser Lauf jede Minute kommt. Werfen nie. */
   await pruefeWartezeit({ melder });
   await pruefeGuthaben({ melder: guthabenMelder });
-
-  zaehleLaufOhneBetriebswerte(warOhneBetriebswerte(lauf));
 
   const ergebnis = { abandoned, staleProcessing, expired, ueberfaellig, zugestellt };
   console.log(JSON.stringify({ step: "reap", ...ergebnis }));

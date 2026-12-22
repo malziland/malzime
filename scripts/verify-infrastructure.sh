@@ -9,10 +9,11 @@
 # Infrastruktur belegt" automatisch statt händisch.
 #
 # Es verändert NICHTS an der Infrastruktur: nur describe/list/get-iam-policy,
-# dazu EINE lesende Abfrage bei GitHub (Zweigschutz von main, Abschnitt 10).
+# dazu ZWEI lesende Abfragen bei GitHub (Zweigschutz von main, Abschnitt 10,
+# und CodeQL, Abschnitt 11).
 # Der Test functions/src/__tests__/verify-infrastructure-script.test.js
-# erzwingt das (jede gcloud-/gsutil-Zeile muss ein Lese-Kommando sein, der
-# einzige gh-Aufruf traegt keinen Schalter, der etwas aendert).
+# erzwingt das (jede gcloud-/gsutil-Zeile muss ein Lese-Kommando sein, kein
+# gh-Aufruf traegt einen Schalter, der etwas aendert).
 #
 # Was es SEHR WOHL tut: Es fragt echte Dienste ab und braucht dafuer eine
 # gcloud-Anmeldung. Ohne sie melden die betroffenen Abschnitte rot. Fuer Tests
@@ -60,7 +61,7 @@ pruef() { # $1 Beschreibung, $2 Soll, $3 Ist
 # Anmeldung verlangen, sonst bräche das Skript vor dem geprüften Abschnitt ab
 # (und der Riegel liesse sich, wie vier Wochen lang, gar nicht testen).
 PROBEMODUS=0
-if [ -n "${INFRA_PROBE_BUCKET:-}${INFRA_PROBE_WIEDERHOLUNG:-}${INFRA_PROBE_TTL:-}${INFRA_PROBE_SCHEDULER:-}${INFRA_PROBE_BILDER:-}${INFRA_PROBE_SATZ:-}${INFRA_PROBE_ALARMREGELN:-}${INFRA_PROBE_ALARMKANAELE:-}${INFRA_PROBE_DIENSTE:-}${INFRA_PROBE_NTFY:-}${INFRA_PROBE_DIENST_UMGEBUNG:-}${INFRA_PROBE_ZWEIGSCHUTZ:-}${INFRA_PROBE_LOG_AUFBEWAHRUNG:-}${INFRA_PROBE_DIAGNOSE:-}" ]; then
+if [ -n "${INFRA_PROBE_BUCKET:-}${INFRA_PROBE_WIEDERHOLUNG:-}${INFRA_PROBE_TTL:-}${INFRA_PROBE_SCHEDULER:-}${INFRA_PROBE_BILDER:-}${INFRA_PROBE_SATZ:-}${INFRA_PROBE_ALARMREGELN:-}${INFRA_PROBE_ALARMKANAELE:-}${INFRA_PROBE_DIENSTE:-}${INFRA_PROBE_NTFY:-}${INFRA_PROBE_DIENST_UMGEBUNG:-}${INFRA_PROBE_ZWEIGSCHUTZ:-}${INFRA_PROBE_CODEQL:-}${INFRA_PROBE_LOG_AUFBEWAHRUNG:-}${INFRA_PROBE_DIAGNOSE:-}" ]; then
   PROBEMODUS=1
 fi
 if ! command -v gcloud >/dev/null 2>&1 && [ "$PROBEMODUS" = "0" ]; then
@@ -800,7 +801,7 @@ case "$TTL_STATE" in
 esac
 # Jeder Zeitplan aus index.js (P5-K03, 21.12.2026). Vorher war nur der des
 # Aufraeumdienstes geprueft: Waere der Zeitplan der Tageswachen oder der
-# Wochen-Erinnerung pausiert, liefe keine davon, und nichts meldete es.
+# Erinnerung pausiert, liefe keine davon, und nichts meldete es.
 # Einspeisepunkt: eine Datei mit Zeilen "<Function>=<Zustand>".
 ZEITPLAENE=$(sed -n 's/^exports\.\([A-Za-z0-9]*\) = onSchedule(.*$/\1/p' functions/src/index.js)
 [ -n "$ZEITPLAENE" ] || rot "Zeitplaene: kein onSchedule in functions/src/index.js gefunden — Messung unbrauchbar"
@@ -927,6 +928,24 @@ else
     rot "Zweigschutz main verlangt NICHT genau die $ZWEIG_ANZAHL Pflicht-Pruefungen der Auslieferung${ZWEIG_BEFUND} (Soll: docs/RUNBOOK.md, „Branch Protection“)"
   fi
   pruef "Zweigschutz main gilt auch fuer Verwalter" "everyone" "$ZWEIG_EBENE"
+fi
+
+# ── 11. CodeQL: prueft GitHub den Quelltext noch? ──
+# S5-K05 (22.12.2026): Eine Einstellung bei GitHub ohne Datei im Repository —
+# faellt sie weg, bleibt sonst alles gruen. Gemessen wird nur, ob sie an ist;
+# ein Fund haelt die Auslieferung nicht an (docs/VERIFICATION.md).
+echo "— CodeQL (GitHub)"
+if [ -n "${INFRA_PROBE_CODEQL:-}" ]; then
+  CODEQL_STAND=$(cat "$INFRA_PROBE_CODEQL")
+elif [ "$PROBEMODUS" = "1" ]; then
+  CODEQL_STAND=""
+else
+  CODEQL_STAND=$(gh api "repos/malziland/malziME/code-scanning/default-setup" --jq .state 2>/dev/null || true)
+fi
+if [ -z "$CODEQL_STAND" ]; then
+  rot "CodeQL NICHT geprueft (GitHub nicht lesbar) — ungeprueft gilt als nicht bestanden"
+else
+  pruef "CodeQL ist eingeschaltet" "configured" "$CODEQL_STAND"
 fi
 
 # ── Ergebnis ──

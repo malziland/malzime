@@ -290,9 +290,11 @@ Für Google Cloud Tasks gibt es keinen Emulator. Im Lokal-Modus (`QUEUE_LOCAL=1`
 | `ruecknahme.js` | Zurückgeben, was ein nie analysierter Auftrag belegt: Foto löschen und Platz im Stundenfenster freigeben, beides sofort begonnen — die eine Stelle dafür, abgewartet (auf jedes höchstens fünf Sekunden) |
 | `oeffentliche-huelle.js` | Was für jede öffentliche Schnittstelle gilt: `Cache-Control: no-store`, gepackte Anfragen abweisen (von `index.js` um jede öffentliche Function gelegt) |
 | `warteschlangen-rechnung.js` | Die eine Rechnung für Einlassgrenze und Wartezeit-Ansage: die engere von zwei Bremsen (Parallelität, Rate) |
+| `aufraeum-abfragen.js` | Die Abfragen des Aufräumdienstes und das Abarbeiten ihrer Funde: einzeln abgesichert, mit Zeitgrenze, und ab wann Ausfälle hintereinander ein Alarm sind |
+| `aufraeumdienst-lebenszeichen.js` | Lebenszeichen des Aufräumdienstes (nach jedem vollständigen Lauf, höchstens alle zehn Minuten); die tägliche Wache meldet, wenn es älter als 60 Minuten ist |
 | `erinnerungs-waechter.js` | Wächter über Läufe und Zustände, deren Ausfall sonst niemand meldet: Lebenszeichen der Erinnerung und der täglichen Wache, nicht zugestellter Push der Erinnerung, Wartungsmodus länger als 60 Minuten an (vom Aufräumdienst je Lauf gerufen) |
 | `wachen-hilfen.js` | Was mehrere Wachen brauchen: Zeitgrenze um Datenbank-Zugriffe, Wiener Uhrzeit für die Nachrichten |
-| `modell-einstellungen.js` | Erlaubte Mistral-Modelle und was am Aufruf je Modell anders ist; Nano nur mit bestätigter Datenschutz-Zusage (weitergereicht von `config.js`) |
+| `modell-einstellungen.js` | Erlaubte Mistral-Modelle und was am Aufruf je Modell anders ist; jedes außer Large 3 nur mit bestätigter Datenschutz-Zusage (weitergereicht von `config.js`) |
 | `betriebsprofil-lesen.js` | Ein Lesevorgang des Einstellungsdokuments mit Zeitgrenze (von `betriebsprofil.js` gerufen); meldet die Dauer einer zu späten Antwort |
 | `betriebsprofil-kopplung.js` | Welche Werte eines Satzes zusammenpassen müssen (reine Rechnung, von `betriebsprofil.js` aufgerufen) |
 | `produktiv-satz.js` | Betriebswerte für den echten Betrieb — Quelle für `config/betriebsprofil` |

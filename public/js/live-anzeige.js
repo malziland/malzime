@@ -234,6 +234,9 @@ function neuerLauf() {
     schnellvorlauf: false,
     /* Vor diesem Zeitpunkt tippt die Schleife nicht (Zeit-Anlauf). */
     tippStartAb: 0,
+    /* Entwertet eine noch schlafende Tipp-Schleife, wenn fortsetzen() eine neue
+       startet — sonst tippten beide, mit jedem App-Wechsel schneller. */
+    tippRunde: 0,
     /* Letzte Sichtkanten-Prüfung des Tipp-Nachscrollens (Drossel). */
     nachscrollZuletzt: 0,
     puffer: {
@@ -776,7 +779,8 @@ function aktuellesTempo(mein, rest) {
    @param {Livelauf} mein */
 async function tippSchleife(mein) {
   let naechsterTon = 3;
-  while (!mein.stop) {
+  const meineRunde = ++mein.tippRunde;
+  while (!mein.stop && mein.tippRunde === meineRunde) {
     /* Zeit-Anlauf: Noch nicht tippen — draußen trägt die Scan-Animation die
        Wartezeit. Der Schnellvorlauf (Server fertig) bricht den Anlauf ab. */
     if (!mein.schnellvorlauf && Date.now() < mein.tippStartAb) {

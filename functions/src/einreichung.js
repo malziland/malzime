@@ -177,16 +177,24 @@ function alsEingereihtMarkieren(jobId) {
    Anlegen verloren hat) gibt es nichts zu beenden — nur den Platz frei.
    Hat ein anderer Versuch desselben Fotos den Auftrag inzwischen eingereiht
    (P2-K04), gehoeren Auftrag, Foto und Platz ihm: Dann bleibt alles stehen,
-   und der Auftrag kommt zurueck. Endet das Beenden mit einem FEHLER, wird
-   trotzdem freigegeben (P2-K05) — beides darf doppelt laufen.
+   und der Auftrag kommt zurueck. Laesst er sich dann auch beim zweiten Mal
+   nicht lesen, bleibt ebenfalls alles stehen: Er koennte gerade rechnen, und
+   sonst raeumt ihn der Aufraeumdienst (S2-K03). Endet das Beenden mit einem
+   FEHLER, wird trotzdem freigegeben (P2-K05) — beides darf doppelt laufen.
    @param {{ jobId: string|null, grund: string|null, stempel?: number|null, imagePath?: string|null }} lage
    @returns {Promise<Auftrag|null>} der Auftrag, falls er weiterlaeuft */
 async function einlassZuruecknehmen({ jobId, grund, stempel, imagePath }) {
   if (jobId) {
     const beenden = grund ? jobs.failJob(jobId, grund) : jobs.abandonJob(jobId, "einlass");
     const beendet = await beenden.catch(() => null);
-    const stand = beendet === false ? await jobs.getJob(jobId).catch(() => null) : null;
-    if (laeuftWeiter(/** @type {Auftrag} */ (stand))) return stand;
+    if (beendet === false) {
+      const lesen = () => jobs.getJob(jobId);
+      const stand = await lesen()
+        .catch(lesen)
+        .catch(() => undefined);
+      if (stand === undefined) return null;
+      if (stand && laeuftWeiter(stand)) return stand;
+    }
     if (grund && !beendet) jobs.meldeGescheiterteAnalyse(grund);
   } else if (grund) {
     jobs.meldeGescheiterteAnalyse(grund);

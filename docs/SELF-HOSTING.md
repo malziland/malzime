@@ -185,10 +185,14 @@ Diese Dateien enthalten malziME-spezifische Inhalte (Domain, Firma, Kontakt) die
 | `public/index.html` | `<title>`, `<meta>` (description, author, canonical, OG-Tags, Twitter Cards), Structured Data (JSON-LD), Footer, Buy-Me-a-Coffee-Link |
 | `public/impressum.html` | Kompletter Inhalt — dein eigenes Impressum |
 | `public/datenschutz.html` | Kompletter Inhalt — deine eigene Datenschutzerklaerung |
+| `public/nutzungsbedingungen.html` | Kompletter Inhalt — deine eigenen Nutzungsbedingungen |
+| `public/barrierefreiheit.html` | Kompletter Inhalt — deine eigene Erklaerung samt Kontakt und Pruefdatum |
+| `public/kurzvorstellung.html` | Kompletter Inhalt — oder die Seite samt Verweisen entfernen |
+| `public/stats.html` | `<title>`, `<meta>`, Kopf und Fusszeile |
 | `public/og-image.png` | Eigenes Social-Media-Vorschaubild (1200x630px empfohlen) |
 | `public/site.webmanifest` | App-Name (`name`, `short_name`) und Farben |
 
-> **Rechtlich wichtig**: Impressum und Datenschutzerklaerung muessen auf dein Unternehmen/deine Person zugeschnitten sein. Kopiere nicht einfach die malziland-Texte.
+> **Rechtlich wichtig**: Impressum, Datenschutzerklaerung, Nutzungsbedingungen und die Erklaerung zur Barrierefreiheit muessen auf dein Unternehmen/deine Person zugeschnitten sein. Kopiere nicht einfach die malziland-Texte.
 
 ### 5e. CI/CD (optional, nur bei GitHub Actions)
 
@@ -196,7 +200,9 @@ Diese Dateien enthalten malziME-spezifische Inhalte (Domain, Firma, Kontakt) die
 
 Der CI-Workflow laeuft automatisch bei Push und Pull Request. Er fuehrt Tests, Lint und Secret-Scan aus.
 
-Zwei weitere Workflows laufen mit: `libheif-bau.yml` (baut den HEIC-Dekoder nach, nur
+Vier weitere Workflows laufen mit: `release.yml` (legt bei jeder neuen Version im CHANGELOG auf
+`main` selbst einen GitHub-Release an), `dependabot-automerge.yml` (führt kleine Updates von
+Dependabot nach grünen Prüfungen selbst zusammen), `libheif-bau.yml` (baut den HEIC-Dekoder nach, nur
 bei Änderungen an ihm; braucht nichts außer dem eingebauten `GITHUB_TOKEN`) und
 `sicherheit-nachts.yml` (täglich; meldet Sicherheitslücken, Abkündigungen und ob die Seite
 aus `SITE_URL` in `functions/src/domains.js` erreichbar ist). Dessen
@@ -320,7 +326,15 @@ firebase deploy --only firestore
 
 **4. Feature-Flags:** Die Warteschlange läuft immer; seit v2.10 gibt es keinen zweiten Weg mehr. Im Dokument `featureFlags/current` steuerst du `useBeastAdsCall` (Notausschalter fuer den Werbe-Aufruf) und `useGemesseneDauer` — ohne Deploy umlegbar (Uebersicht in `FLAGS.md`).
 
-Die IAM-Rolle, mit der Cloud Tasks den Worker `processJob` aufrufen darf, vergibt `firebase deploy` automatisch.
+**5. Aufrufrecht für den Verarbeiter** (einmal, nach dem ersten `firebase deploy`): Nur die Warteschlange darf `processJob` aufrufen, und `firebase deploy` vergibt dieses Recht **nicht** selbst. Ohne das Recht bleibt jede Analyse in der Warteschlange hängen. Aufgerufen wird mit dem Konto `DEIN-PROJEKT@appspot.gserviceaccount.com`:
+
+```bash
+gcloud iam service-accounts describe DEIN-PROJEKT@appspot.gserviceaccount.com   # gibt es das Konto?
+gcloud run services add-iam-policy-binding processjob --region=europe-west1 \
+  --member=serviceAccount:DEIN-PROJEKT@appspot.gserviceaccount.com --role=roles/run.invoker
+```
+
+Gibt es das Konto in deinem Projekt nicht, nimm ein anderes Dienstkonto und trage es in `functions/src/cloud-tasks.js` (`invokerServiceAccount`) ein oder setze beim Dienst `enqueue` die Umgebungsvariable `QUEUE_INVOKER_SA`; das Konto, unter dem `enqueue` läuft, braucht dann zusätzlich die Rolle `roles/iam.serviceAccountUser` darauf.
 
 Lokaler Test der Queue ohne Cloud Tasks: [`QUEUE-EMULATOR.md`](QUEUE-EMULATOR.md).
 
@@ -381,7 +395,7 @@ Bevor du live gehst:
 - [ ] Einstellungssatz `config/betriebsprofil` angelegt und zurueckgelesen (Schritt 5h)
 - [ ] `functions/src/domains.js` enthaelt deine Domains und deine `SITE_URL`
 - [ ] `BETRIEBS_HOSTS`, `DIREKT` und `connect-src` nennen deine Domains und Adressen (Schritt 5a-2)
-- [ ] Impressum und Datenschutzerklaerung sind auf dich zugeschnitten
+- [ ] Impressum, Datenschutzerklaerung, Nutzungsbedingungen, Barrierefreiheit, Kurzvorstellung und Statistikseite sind auf dich zugeschnitten (Schritt 5d)
 - [ ] Meta-Tags (OG, Twitter, canonical) zeigen auf deine Domain
 - [ ] User-Agent in geocoding.js enthaelt deinen Projektnamen
 - [ ] Eigenes OG-Image erstellt
@@ -389,6 +403,7 @@ Bevor du live gehst:
 - [ ] Secrets gesetzt, EU-gebunden: ADMIN_SECRET_EU, MISTRAL_API_KEY_EU, NTFY_URL_EU, NTFY_TOPIC_EU (Namen wie in `functions/src/index.js`)
 - [ ] Firestore Security Rules deployed: `firebase deploy --only firestore`
 - [ ] Queue eingerichtet: Cloud-Tasks-Queue + GCS-Bucket + `QUEUE_BUCKET` gesetzt (siehe »Queue-Architektur einrichten«)
+- [ ] Aufrufrecht fuer `processJob` vergeben (»Queue-Architektur einrichten«, Punkt 5)
 - [ ] Tests laufen: `cd functions && npm test` und `npm run test:frontend`
 - [ ] Lokal getestet: Bild hochladen funktioniert
 

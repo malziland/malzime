@@ -193,7 +193,7 @@ async function endpunkteStellen(page, { jobStatus = { status: "done", result: PR
      a./b./c.tile.openstreetmap.org, ein Muster mit Schraegstrich davor trifft
      diese Adressen nicht. */
   await page.route(
-    (url) => url.hostname.endsWith("tile.openstreetmap.org"),
+    (url) => url.hostname.endsWith(".tile.openstreetmap.org"),
     (r) => r.fulfill({ status: 200, body: "" })
   );
   return zustand;

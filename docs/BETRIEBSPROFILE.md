@@ -50,8 +50,8 @@ mit.
 
 **Das Feld `modell` wählt das Mistral-Modell** (seit 19.11.2026). Erlaubt sind
 nur die Modelle mit eigenen Einstellungen in `functions/src/modell-einstellungen.js`
-(`MODELL_EINSTELLUNGEN`: Large 3, Large 4 und, vorbereitet, Mistral 5 Nano). Nano
-rechnet nur, wenn daneben das Feld `modellFreigabe` denselben Modellnamen trägt; das
+(`MODELL_EINSTELLUNGEN`: Large 3, Large 4 und, vorbereitet, Mistral 5 Nano). Jedes
+außer Large 3 rechnet nur, wenn daneben das Feld `modellFreigabe` denselben Modellnamen trägt; das
 Umschalt-Skript schreibt es mit (docs/RUNBOOK.md, 3c). Jeder andere Wert legt den
 Satz still. Fehlt das Feld, gilt die Vorgabe `MISTRAL_MODEL` aus `config.js`.
 Der aktive Satz muss zum gewählten Modell passen (genug Text), sonst wird er

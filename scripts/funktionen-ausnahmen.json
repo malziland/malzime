@@ -17,6 +17,6 @@
   "public/js/live-anzeige.js#starteEnthuellung": 18,
   "public/js/live-anzeige.js#welle": 19,
   "public/js/realitaets-check.js#zitatFuer": 19,
-  "public/js/render.js#renderGpsMap": 20,
+  "public/js/render.js#renderGpsMap": 17,
   "public/js/telemetry-logger.js#logTelemetry": 16
 }

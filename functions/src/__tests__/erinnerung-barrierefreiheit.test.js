@@ -256,7 +256,7 @@ describe("Lebenszeichen: Erfolg nur, wenn BEIDE Fristen bewertet wurden", () => 
   test("ein gescheiterter Push ändert nichts am Erfolg — die Frist wurde ja bewertet", async () => {
     const attrappe = abrufAttrappe({ erklaerung: ERKLAERUNG(vorTagen(FRIST_TAGE - 2)) });
     const ergebnis = await lauf(async (url, optionen) => {
-      if (String(url).startsWith("https://ntfy.example")) return { ok: false, status: 500, text: async () => "" };
+      if (new URL(url).hostname.startsWith("ntfy.example")) return { ok: false, status: 500, text: async () => "" };
       return attrappe(url, optionen);
     });
     expect(ergebnis.barrierefreiheit).toEqual({ gesendet: false, grund: "ntfy-fehlgeschlagen" });
@@ -277,5 +277,5 @@ test("ohne hinterlegte Attrappe geht aus einem Testlauf kein Push hinaus", async
   await pruefeAlleZusagen({ ntfyUrl: "https://ntfy.invalid", ntfyTopic: "test", jetzt: JETZT });
   spion.mockRestore();
   expect(adressen.some((a) => a.endsWith("/barrierefreiheit.html"))).toBe(true); /* gelesen wurde */
-  expect(adressen.filter((a) => a.startsWith("https://ntfy.invalid"))).toEqual([]);
+  expect(adressen.filter((a) => new URL(a).hostname === "ntfy.invalid")).toEqual([]);
 });

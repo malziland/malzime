@@ -61,8 +61,7 @@ function verifyAdminToken(token, action, secret, zweck = ZWECK_TOKEN) {
 
   const expected = signiere(zweck, action, expiresStr, secret);
 
-  if (signature.length !== expected.length) return false;
-  return crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected));
+  return safeCompare(signature, expected);
 }
 
 const NONCE_TTL_MS = 5 * 60 * 1000; // 5 Minuten
@@ -155,7 +154,9 @@ function sha256Hex(value) {
  * SEC-01: Konstantzeitiger String-Vergleich fuer Secrets/Tokens.
  * Verhindert Timing-Seitenkanaele, ueber die ein Angreifer ein Secret
  * byteweise rekonstruieren koennte. Ein Laengen-Mismatch wird frueh und
- * ohne Vergleich abgefangen — die Laenge ist ohnehin kein Geheimnis.
+ * ohne Vergleich abgefangen — die Laenge ist ohnehin kein Geheimnis. Gezaehlt
+ * werden Bytes: Ein Umlaut hat zwei, und bei ungleicher Byte-Laenge wirft
+ * `timingSafeEqual` — jeder konnte so den Stoerungsalarm ausloesen (S2-K01).
  * @param {unknown} a
  * @param {unknown} b
  */

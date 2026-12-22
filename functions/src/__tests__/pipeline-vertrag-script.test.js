@@ -52,6 +52,9 @@ const PRETTIER_AUSNAHMEN = ".prettierignore";
 const PRETTIER = ".prettierrc";
 const PRETTIER_SERVER = "functions/.prettierrc";
 const JEST_VORBEREITUNG = "functions/jest.setup.js";
+const TYPEN = "scripts/typen/tsconfig.json";
+const TYPEN_HILFSDATEI = "scripts/typen/hilfsdatei/tsconfig.json";
+const TYPEN_SERVER = "functions/scripts/typen/tsconfig.json";
 /* Was der Waechter ausserhalb von scripts/, .github und docs/ liest. */
 const EINZELDATEIEN = [
   PAKET,
@@ -64,6 +67,9 @@ const EINZELDATEIEN = [
   PRETTIER,
   PRETTIER_SERVER,
   JEST_VORBEREITUNG,
+  TYPEN,
+  TYPEN_HILFSDATEI,
+  TYPEN_SERVER,
 ];
 
 const CHECKOUT = "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1";
@@ -85,8 +91,10 @@ function aufbauen() {
   }
   fs.cpSync(path.join(WURZEL, ".github"), path.join(nachbau, ".github"), { recursive: true });
   fs.copyFileSync(path.join(WURZEL, "docs", "WAECHTER.md"), path.join(nachbau, "docs", "WAECHTER.md"));
-  fs.mkdirSync(path.join(nachbau, "functions"), { recursive: true });
-  for (const datei of EINZELDATEIEN) fs.copyFileSync(path.join(WURZEL, datei), path.join(nachbau, datei));
+  for (const datei of EINZELDATEIEN) {
+    fs.mkdirSync(path.dirname(path.join(nachbau, datei)), { recursive: true });
+    fs.copyFileSync(path.join(WURZEL, datei), path.join(nachbau, datei));
+  }
 }
 
 beforeAll(() => {
@@ -188,7 +196,7 @@ describe("Vertrag der Pipeline-Dateien — der Erfolgsweg", () => {
       /jeder der 6 Pflicht-Jobs, 1 Datums-Job\(s\) und 1 Teil-Job\(s\) fuehrt seine Pruefbefehle aus/
     );
     expect(r.ausgabe).toMatch(/11 npm-Skripte hinter den Pflicht-Schritten, die Jest-Einstellung/);
-    expect(r.ausgabe).toMatch(/und 8 Einstellungsdateien der Pruefwerkzeuge lauten wie festgelegt/);
+    expect(r.ausgabe).toMatch(/und 11 Einstellungsdateien der Pruefwerkzeuge lauten wie festgelegt/);
     expect(r.ausgabe).toMatch(/keine eingecheckte Datei ist von \.gitignore erfasst/);
   });
 
@@ -230,10 +238,10 @@ describe("Vertrag der Pipeline-Dateien — der Erfolgsweg", () => {
   test("`--vertrag-summen` nennt genau die eingetragenen Werte", () => {
     const ausgabe = waechter(nachbau, "--vertrag-summen").ausgabe.split("\n").filter(Boolean);
     const skript = fs.readFileSync(path.join(nachbau, WAECHTER), "utf8");
-    /* Sechs Pipeline-Dateien und acht Einstellungsdateien, jede Tabelle mit Kopf- und Schlusszeile. */
+    /* Sechs Pipeline-Dateien und elf Einstellungsdateien, jede Tabelle mit Kopf- und Schlusszeile. */
     const summen = ausgabe.filter((zeile) => !RAHMEN_DER_SUMMEN.includes(zeile));
-    expect(summen).toHaveLength(14);
-    expect(ausgabe).toHaveLength(18);
+    expect(summen).toHaveLength(17);
+    expect(ausgabe).toHaveLength(21);
     for (const zeile of summen) {
       expect(zeile).toMatch(/^ {4}"[^"]+": "[0-9a-f]{16}",$/);
       expect(skript).toContain(zeile);
@@ -441,6 +449,18 @@ describe("Vertrag der Pipeline-Dateien — die Pruefsumme haelt jede Datei fest"
       (t) =>
         einmal(t, 'jest.mock("firebase-admin/firestore", () => {', '/* jest.mock("firebase-admin/firestore", () => {') +
         "*/\n",
+    ],
+    [
+      "e10",
+      "scripts/typen/tsconfig.json: die Typpruefung der Website ist nicht mehr streng",
+      TYPEN,
+      (t) => einmal(t, '"strict": true', '"strict": false'),
+    ],
+    [
+      "e11",
+      "functions/scripts/typen/tsconfig.json: die Typpruefung des Servers ist nicht mehr streng",
+      TYPEN_SERVER,
+      (t) => einmal(t, '"strict": true', '"strict": false'),
     ],
   ];
 
@@ -1314,7 +1334,19 @@ describe("Vertrag der npm-Skripte — was hinter einem Pflicht-Schritt steht", (
       "der Server-Lint darf scheitern",
       PAKET_SERVER,
       json((d) => (d.scripts.lint += " || true")),
-      /functions\/package\.json: npm-Skript 'lint' lautet 'eslint --max-warnings=0 src\/ \|\| true'/,
+      /functions\/package\.json: npm-Skript 'lint' lautet 'eslint --max-warnings=0 src\/ && node \.\.\/scripts\/typpruefung\.mjs server \|\| true'/,
+    ],
+    [
+      "die Typpruefung des Servers ist ausgehaengt",
+      PAKET_SERVER,
+      json((d) => (d.scripts.lint = "eslint --max-warnings=0 src/")),
+      /functions\/package\.json: npm-Skript 'lint' lautet 'eslint --max-warnings=0 src\/' statt/,
+    ],
+    [
+      "die Typpruefung der Website ist ausgehaengt",
+      PAKET,
+      json((d) => (d.scripts["lint:frontend"] = d.scripts["lint:frontend"].split(" && ")[0])),
+      /package\.json: npm-Skript 'lint:frontend' lautet/,
     ],
     [
       "die Formatpruefung des Servers schreibt, statt zu pruefen",
@@ -1541,6 +1573,9 @@ describe("Vertrag der Einstellungsdateien — nichts stellt ein Pruefwerkzeug ne
     PRETTIER,
     PRETTIER_SERVER,
     JEST_VORBEREITUNG,
+    TYPEN,
+    TYPEN_HILFSDATEI,
+    TYPEN_SERVER,
   ])("eine geloeschte Einstellungsdatei faellt auf: %s", (datei) => {
     fs.rmSync(path.join(nachbau, datei));
     const r = waechter();
@@ -1561,7 +1596,7 @@ describe("Vertrag: keine eingecheckte Datei ist von .gitignore erfasst", () => {
      Dateien aus der Formatpruefung, ohne dass sich Skript oder Einstellung aendern. */
   test("ein Eintrag fuer einen eingecheckten Ordner: der Waechter haelt an", () => {
     alsGitRepository();
-    fs.writeFileSync(path.join(nachbau, ".gitignore"), "scripts/\n");
+    fs.writeFileSync(path.join(nachbau, ".gitignore"), "/scripts/\n");
     const r = waechter();
     expect(r.code).toBe(1);
     expect(r.ausgabe).toMatch(/Vertrag \.gitignore erfasst \d+ eingecheckte Datei\(en\), zuerst scripts\//);

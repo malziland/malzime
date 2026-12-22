@@ -422,7 +422,11 @@ NPM_SKRIPTE = {
 # waere mit dessen naechstem Umbau verschwunden — der Waechter haette dann
 # "nicht messbar" gemeldet, ohne dass hier jemand etwas geaendert haette.
 SKRIPT_PAKETE = {
-    "package.json": {"minimatch": "scripts/pruefe-auslieferbare-reste.mjs"},
+    "package.json": {
+        "minimatch": "scripts/pruefe-auslieferbare-reste.mjs",
+        "typescript": "scripts/typpruefung.mjs",
+    },
+    "functions/package.json": {"typescript": "scripts/typpruefung.mjs"},
 }
 # Dasselbe eine Ebene tiefer: Auch bei wortgleichem Skript entscheidet die
 # Einstellung des Werkzeugs, WELCHE Dateien es ansieht. Gemessen am 04.10.2026:

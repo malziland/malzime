@@ -32,14 +32,15 @@ const SYSTEME = [
 ];
 
 /** Erster Treffer gilt: Edge, Opera und Samsung nennen sich auch Chrome, Chrome
- * nennt sich auch Safari. Die Klammer im Muster ist die Hauptversion.
+ * nennt sich auch Safari. EdgA/EdgiOS, CriOS und FxiOS sind dieselben Browser auf
+ * Android und iPhone. Die Klammer im Muster ist die Hauptversion.
  * @type {Array<[RegExp, string]>} */
 const BROWSER = [
-  [/Edg\/(\d+)/, "Edge"],
+  [/(?:Edg|EdgA|EdgiOS)\/(\d+)/, "Edge"],
   [/OPR\/(\d+)/, "Opera"],
   [/SamsungBrowser\/(\d+)/, "SamsungBrowser"],
-  [/Firefox\/(\d+)/, "Firefox"],
-  [/Chrome\/(\d+)/, "Chrome"],
+  [/(?:Firefox|FxiOS)\/(\d+)/, "Firefox"],
+  [/(?:Chrome|CriOS)\/(\d+)/, "Chrome"],
   [/Version\/(\d+).*Safari/, "Safari"],
   [/Safari/, "Safari"],
 ];

@@ -14,6 +14,19 @@ describe("coarseUserAgent: Browser-Familie, Hauptversion, System — sonst nicht
   test.each([
     [`${WIN} ${CHROME} Safari/537.36 Edg/140.0.1.2`, "Edge 140 / Windows"],
     [`${WIN} ${CHROME} Safari/537.36 OPR/99.1`, "Opera 99 / Windows"],
+    [`Mozilla/5.0 (Linux; Android 14; K) ${CHROME} Mobile Safari/537.36 EdgA/140.0.0.0`, "Edge 140 / Android"],
+    [
+      "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) CriOS/141.0 Mobile/15E148 Safari/604.1",
+      "Chrome 141 / iOS",
+    ],
+    [
+      "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) FxiOS/143.0 Mobile/15E148 Safari/605.1",
+      "Firefox 143 / iOS",
+    ],
+    [
+      "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) Version/18.0 EdgiOS/140.0 Mobile/15E148 Safari/604.1",
+      "Edge 140 / iOS",
+    ],
     [`Mozilla/5.0 (Linux; Android 14; SM-A546B) ${CHROME} Mobile Safari/537.36`, "Chrome 141 / Android"],
     [
       "Mozilla/5.0 (Linux; Android 14; SM-A546B) SamsungBrowser/27.0 Chrome/125.0 Mobile Safari/537.36",

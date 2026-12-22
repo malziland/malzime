@@ -585,10 +585,21 @@
     <!-- A11y: Screenreader-Ankuendigungen (Start/Ende der Analyse) -->
     <div id="srAnnounce" class="sr-only" aria-live="assertive"></div>
 
-    <!-- Kommt die Sprachdatei nicht (Netz weg), nimmt js/i18n.js die Texte des
-         Hochlade-Wegs von hier statt technischer Kuerzel. Wortgleich mit
+    <!-- Kommt die Sprachdatei nicht (Netz weg), nimmt js/i18n.js die Texte bis
+         zum fertigen Profil von hier statt technischer Kuerzel. Wortgleich mit
          locales/de.json (ersatztexte.test.js prueft das). -->
     <template id="ersatzTexte">
+      <p data-ersatz="limit.countdownMinutes">Wieder verfügbar in {{time}} Min</p>
+      <p data-ersatz="limit.countdownSeconds">Wieder verfügbar in {{seconds}} Sekunden</p>
+      <p data-ersatz="limit.countdownSecond">Wieder verfügbar in 1 Sekunde</p>
+      <p data-ersatz="limit.countdownDone">Analyse wird wieder freigeschaltet…</p>
+      <p data-ersatz="maintenance.text">malziME ist gerade im Wartungsmodus. Bitte versuch es später nochmal.</p>
+      <p data-ersatz="groups.identity">Wer du bist</p>
+      <p data-ersatz="groups.ability">Was dich ausmacht</p>
+      <p data-ersatz="groups.money">Was du kaufst</p>
+      <p data-ersatz="groups.risk">Wo du verwundbar bist</p>
+      <p data-ersatz="facts.pendingLabel">Wird ausgewertet</p>
+      <p data-ersatz="facts.pendingText">Wird gerade ausgewertet und steht gleich hier.</p>
       <p data-ersatz="scan.srStart">Analyse gestartet</p>
       <p data-ersatz="scan.srEnd">Analyse abgeschlossen</p>
       <p data-ersatz="scan.upload">Dein Foto ist unterwegs …</p>

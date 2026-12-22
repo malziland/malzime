@@ -8,7 +8,7 @@ jest.mock("../betriebsprofil", () => require("../test-satz").betriebsprofilMock(
 
 const satz = require("../betriebsprofil");
 const { runSingleLargeCall, setFetchForTest, _setLiveIntervalMsForTest } = require("../mistral");
-const { istAbsage } = require("../mistral-nachfrage");
+const { istAbsage } = require("../mistral-absage");
 const { loadMuster } = require("../i18n");
 const { _setRateIntervalMs, _resetRateBucket } = require("../throttle");
 

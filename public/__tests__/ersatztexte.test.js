@@ -4,7 +4,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { ladeSeite, foto, exifMitDurchgereichtenBytes, TEXTE } from "./ganze-seite.js";
+import { ladeSeite, foto, antwort, ergebnis, exifMitDurchgereichtenBytes, TEXTE } from "./ganze-seite.js";
 
 vi.mock("../js/exif.js", (original) => exifMitDurchgereichtenBytes(original));
 vi.setConfig({ testTimeout: 20000 });
@@ -37,6 +37,16 @@ describe("die Texte in der Seite", () => {
     const texte = ersatz();
     const noetig = Object.keys(TEXTE.de).filter((s) => /^(error|blocked)\./.test(s));
     expect(noetig.filter((s) => !(s in texte))).toEqual([]);
+  });
+
+  it("decken Warteschlange, Live-Anzeige, Limit und Wartung ab", () => {
+    const texte = ersatz();
+    const ohne = ["live.warten", "maintenance.title", "maintenance.button"]; /* stehen fest in der Seite */
+    const noetig = Object.keys(TEXTE.de).filter((s) =>
+      /^(queue|live|groups|maintenance|limit\.countdown|scan\.sr|facts)/.test(s)
+    );
+    expect(noetig.length).toBeGreaterThan(12);
+    expect(noetig.filter((s) => !(s in texte) && !ohne.includes(s))).toEqual([]);
   });
 
   it("decken jeden Text ab, den der Hochlade-Weg setzt", () => {
@@ -84,4 +94,25 @@ it("Netz ganz weg: verstaendliche Meldung auf Deutsch; mit dem Netz kommt sie au
   expect(seite.$("status").textContent).toContain(TEXTE.en["error.networkError"]);
   expect(probe.textContent).toBe(TEXTE.en["error.readFailed"]);
   expect(document.body.textContent).not.toContain(TEXTE.de["scan.verbindungWackelt"]);
+});
+
+/* Nachpruefung 22.12.2026, N2-K01 */
+it("Sprachdatei fehlt, der Server antwortet: Vor dem Profil wird sie geholt, kein Kuerzel darin", async () => {
+  let da = false;
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  let datei = false;
+  const laden = ladeSeite((u) => {
+    if (u.includes("/locales/en")) return datei ? undefined : antwort({}, 404);
+    if (!u.includes("/api/job-status")) return undefined;
+    datei = true; /* ab jetzt ist die Sprachdatei wieder erreichbar */
+    return antwort({ status: "done", result: ergebnis("Du magst Rad fahren.") });
+  });
+  laden.then(() => (da = true));
+  while (!da) await vor(50);
+  seite = await laden;
+  seite.waehle(foto("x"));
+  for (let i = 0; i < 40 && !document.querySelector(".verdict-text"); i++) await vor(250);
+  expect(document.querySelector(".verdict-text")).not.toBeNull();
+  expect(seite.$("facts").textContent).toContain(TEXTE.en["groups.identity"]);
+  expect(document.querySelector("main").textContent).not.toMatch(/\b(verdict|dv|rc|groups|facts)\.[a-zA-Z]+/);
 });

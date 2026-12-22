@@ -9,6 +9,7 @@ vi.mock("../js/i18n.js", () => ({
   t: (key) => (key === "live.warten" ? ["live.warten.0", "live.warten.1"] : key),
   getLanguage: () => "de",
   initI18n: () => Promise.resolve(),
+  texteAbwarten: () => Promise.resolve(),
   applyTranslations: () => {},
 }));
 vi.mock("../js/klang.js", () => ({ klangAktivieren: vi.fn(), tippTon: vi.fn(), popTon: vi.fn() }));

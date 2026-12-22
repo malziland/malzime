@@ -49,7 +49,7 @@ vi.mock("../js/state.js", async (original) => {
     }),
   };
 });
-vi.mock("../js/i18n.js", () => ({ t: (k) => `T(${k})`, getLanguage: () => "de" }));
+vi.mock("../js/i18n.js", () => ({ t: (k) => `T(${k})`, getLanguage: () => "de", texteAbwarten: async () => {} }));
 vi.mock("../js/client-context.js", () => ({ generateTraceId: () => "spur-1" }));
 vi.mock("../js/ui.js", () =>
   h.leise(

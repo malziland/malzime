@@ -201,9 +201,9 @@ ZEILEN_GRENZEN = {
     # diese Dateien heute, weil sie viel erklaeren.
     "public/app.js": 475,  # 22.12.2026, vorher 455: Neuzeichnen, wenn die Sprachdatei spaet kommt
     "public/styles.css": 4960,
+    "public/js/i18n.js": 440,  # 22.12.2026: Texte vor dem Profil nachholen (texteAbwarten)
     # 22.12.2026 von 620: die deutschen Ersatztexte, die ohne Sprachdatei stehen muessen;
     # sie in ein Modul zu legen hiesse deutsche Texte im Programm.
-    "public/js/i18n.js": 420,
     "public/index.html": 700,
     "scripts/deploy.sh": 1410,
     # 16.10.2026: 1480 -> 1600 (gemessen 1520 + rund 5 %). Neu: der Vertrag der Teil-Jobs

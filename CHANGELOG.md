@@ -10,13 +10,14 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
 - **Kommt die Sprachdatei im schwachen WLAN gar nicht an, holt die Seite sie weiter nach.** Das gilt
   jetzt auch, wenn der erste Abruf ohne Antwort hängt oder das Netz erst viel später zurückkommt.
-  Kommt sie minutenlang nicht, bleibt die Seite auf Deutsch. Meldungen stehen bis dahin immer
-  als deutscher Satz da, nie als technisches Kürzel.
+  Kommt sie minutenlang nicht, bleibt die Seite auf Deutsch. Meldungen und Hinweise stehen
+  bis dahin als deutscher Satz da statt als technisches Kürzel, und vor dem fertigen Profil holt die
+  Seite die Texte noch einmal.
 - **Kann das fertige Profil nach einem App-Wechsel oder Verbindungsabbruch nicht gezeigt werden,
   erscheint eine Meldung.** Bisher verschwand die Wartefigur ohne ein Wort.
-- **Kinderschutz: Dating-Werbung bleibt nur stehen, wenn die KI klar ein Alter ab 14 nennt.** Unklare
-  Angaben wie „fast 14“, „14, eher jünger“ oder „im 14. Lebensjahr“ gelten jetzt als Kind. Auch ein
-  Alter in vielen anderen Sprachen löst den Schutz aus.
+- **Kinderschutz: Dating-Werbung entfällt jetzt auch bei unklaren Altersangaben.**
+  Formulierungen wie „fast 14“, „14, eher jünger“ oder „im 14. Lebensjahr“ gelten als Kind. Auch
+  ein Alter in vielen anderen Sprachen löst den Schutz aus.
 - **Der Ort des vorigen Fotos erscheint nicht mehr kurz neben dem neuen.**
 - **Weitere Formen einer Absage der KI werden erkannt,** auch auf Karten und bei den
   Manipulations-Triggern. Bringt ein zweiter Versuch weniger als der erste, gilt der erste.

@@ -29,6 +29,7 @@ vi.mock("../js/i18n.js", () => ({
   t: (key) => key,
   getLanguage: () => "de",
   initI18n: () => Promise.resolve(),
+  texteAbwarten: () => Promise.resolve(),
   applyTranslations: () => {},
 }));
 

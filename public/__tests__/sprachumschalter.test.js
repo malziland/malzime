@@ -21,6 +21,7 @@ vi.mock("../js/i18n.js", () => ({
   t: (key) => key,
   getLanguage: () => aktuelleSprache,
   initI18n: () => Promise.resolve(),
+  texteAbwarten: () => Promise.resolve(),
   applyTranslations: () => {},
   setLanguage: async (neu) => {
     if (!neu || neu === aktuelleSprache) return false;

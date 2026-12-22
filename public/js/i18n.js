@@ -20,6 +20,7 @@ const holeJson = (adresse) => mitFrist(hole(adresse), SPRACHDATEI_FRIST_MS);
    Sichtbarwerden wecken vorher (waitForNextPoll). Vorher zeigte die Seite bis
    zum Neuladen technische Schluessel statt Texten. */
 const ZWEITER_VERSUCH_NACH_MS = 1000;
+const ERGEBNIS_WARTET_MS = 5000;
 const WEITERE_VERSUCHE_NACH_MS = [3000, 5000, 10000, 20000, 30000, 60000, 60000, 60000];
 /** @param {string} adresse */
 const holeMitZweitemVersuch = (adresse) =>
@@ -31,7 +32,7 @@ export const SPRACHDATEI_SPAET = "malzime-sprachdatei-spaet";
 let strings = {};
 let lang = "de";
 let texteDa = false; /* eine Sprachdatei ist geladen */
-/* Solange keine da ist: die deutschen Texte des Hochlade-Wegs aus der Seite
+/* Solange keine da ist: die deutschen Texte bis zum Profil aus der Seite
    (index.html, #ersatzTexte). Ohne sie stand im Netzausfall ein Kuerzel wie
    „error.networkError“ da (Schluss-Audit 22.12.2026, S1-K01). */
 /** Lange Saetze sind in der Seite umbrochen; gezeigt werden sie in einer Zeile.
@@ -127,11 +128,26 @@ async function reicheTexteNach(laden, fuer) {
     window.addEventListener("online", nochEinmal, { once: true });
     return;
   }
+  spaetUebernehmen(geladen);
+}
+
+/** @param {Record<string, string|string[]>} geladen */
+function spaetUebernehmen(geladen) {
   strings = geladen;
   texteDa = true;
   document.documentElement.lang = lang;
   applyTranslations();
   document.dispatchEvent(new Event(SPRACHDATEI_SPAET));
+}
+
+/** Vor dem fertigen Profil: Fehlt die Sprachdatei noch, wird sie jetzt geholt,
+ * denn das Netz ist gerade da. Sonst staenden dort Dutzende Kuerzel (N2-K01).
+ * Wartet hoechstens ERGEBNIS_WARTET_MS; wirft nie. */
+export async function texteAbwarten() {
+  if (texteDa) return;
+  const fuer = lang;
+  const geladen = await mitFrist(holeMitZweitemVersuch(`/locales/${fuer}.json`), ERGEBNIS_WARTET_MS).catch(() => null);
+  if (geladen && !texteDa && lang === fuer) spaetUebernehmen(geladen);
 }
 
 /**

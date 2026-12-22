@@ -2374,7 +2374,7 @@ zwei Aufrufe für die erste Antwort gibt es nie.
 **Was die Person liest.** „Zu sensibel“ steht nur da, wenn die KI wirklich
 ablehnt: vom Dienst so gekennzeichnet, ein Satz statt eines Profils, oder eine
 fertige, lesbare Antwort ohne jedes Profil (`istAbsage` in
-`functions/src/mistral-nachfrage.js`). Alles andere ist ein technischer Fehler.
+`functions/src/mistral-absage.js`). Alles andere ist ein technischer Fehler.
 
 **Folge für die Alarme.** Bleibt auch die zweite Antwort unlesbar, kommt jetzt
 sofort „Analyse gescheitert“ statt der Warnung `analyse-abgelehnt`.

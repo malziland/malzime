@@ -9,6 +9,7 @@ vi.mock("../js/i18n.js", () => ({
   t: (key) => key,
   getLanguage: () => "de",
   initI18n: () => Promise.resolve(),
+  texteAbwarten: () => Promise.resolve(),
   applyTranslations: () => {},
 }));
 vi.mock("../js/error-logger.js", () => ({ logClientError: vi.fn() }));

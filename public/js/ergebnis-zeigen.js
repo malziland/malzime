@@ -13,7 +13,7 @@ import { setStatus } from "./ui.js";
 import { renderCurrentMode } from "./render.js";
 import * as liveAnzeige from "./live-anzeige.js";
 import * as realitaetsCheck from "./realitaets-check.js";
-import { t, getLanguage } from "./i18n.js";
+import { t, getLanguage, texteAbwarten } from "./i18n.js";
 import { logClientError } from "./error-logger.js";
 import { logTelemetry } from "./telemetry-logger.js";
 import { PROFIL_FERTIG } from "./beast-lockruf.js";
@@ -54,6 +54,7 @@ export async function renderQueueResult(data, lauf, prepared, liveErlaubt = fals
      mitten im Wort ab und das Ergebnis springt hart ins Bild. */
   if (liveErlaubt) schlusstextUebergeben(data);
   await liveAnzeige.schnellVorlauf();
+  await texteAbwarten();
   if (state.requestId !== lauf.myId) return;
 
   zeichneErgebnis(data);

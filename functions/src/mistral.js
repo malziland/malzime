@@ -19,9 +19,6 @@ const { modellEinstellungen, wirksameZeitgrenzeMs } = require("./config");
 const { kurzauftragFuer, WERBE_SCHEMA } = require("./kurzauftrag");
 const { loadPrompts } = require("./i18n");
 const { parseSafely } = require("./json-repair");
-/* AUFGETEILT 31.08.2026: Das Auseinandernehmen der Antworten steht jetzt in
-   einer eigenen Datei — reine Funktionen, kein Netz, kein Zustand. */
-
 /* DRITTER SCHNITT 31.08.2026: Der Netzzugriff liegt in einer eigenen Datei.
    Sie ruft nichts von hier auf — die Richtung stimmt. */
 const {

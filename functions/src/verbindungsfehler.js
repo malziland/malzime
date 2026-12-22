@@ -13,7 +13,8 @@
  * Was hier steht: istVerbindungsabbruch (Abriss oder nicht), markiereAbbruch
  * (fuer mistral-http.js), mitEinemNeuversuchBeiAbbruch und
  * hatRettbarenTeiltext (fuer mistral.js), ursacheVon und
- * meldeAbbruchMitNeuversuch (Protokoll). Nutzt auch queue-storage.js.
+ * meldeAbbruchMitNeuversuch (Protokoll). Nutzen auch
+ * queue-storage.js und foto-laden.js.
  *
  * DATENSCHUTZ (Vorgabe, nicht Funktion): Das technische Protokoll traegt laut
  * Datenschutzerklaerung Schritt, Erfolg, Dauer, Textmenge und die

@@ -4,6 +4,28 @@ Alle relevanten Aenderungen an malziME werden hier dokumentiert.
 
 Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [Unveröffentlicht]
+
+### Geändert
+
+- **Rechtstexte genauer, deutsch und englisch.** Die Datenschutzerklärung sagt jetzt, dass Google die
+  Website über ein weltweites Netz ausliefert (auch mit der Firma Fastly aus den USA), die IP-Adresse
+  dabei einige Monate aufbewahrt und auf welcher Grundlage Daten in die USA gelangen dürfen. Sie nennt,
+  dass die KI auf dem Foto auch das Gesicht sieht und auch Gesundheit und politische Richtung rät, und
+  erklärt genauer, was beim Zurückziehen der Einwilligung geschieht. Das Impressum nennt Berufsbezeichnung,
+  anwendbares Gewerberecht, Medieninhaber und grundlegende Richtung. In den Nutzungsbedingungen gilt die
+  Fassung, die bei der Nutzung dort steht, Stock-Fotos werden nicht mehr empfohlen und die gesetzliche
+  Haftung bleibt ausdrücklich bestehen.
+- **Hinweis für Workshops auf der Startseite:** Er nennt nur noch die KI-generierten Demo-Fotos, keine
+  älteren Bilder mehr.
+
+### Intern
+
+- **Die Foto-Annahme des Servers ist in benannte Schritte zerlegt.** Einlass (40 Verzweigungen),
+  Statusabfrage (37) und Laden des Fotos (21) haben jetzt höchstens 9. Neue Tests halten jeden Ausgang
+  samt Reihenfolge fest. Scheitert nur das Lesen eines Zugangswerts für die Nachricht zum Stundenlimit,
+  fällt nur die Nachricht aus.
+
 ## [5.10.3] — 2026-12-22
 
 ### Behoben

@@ -92,19 +92,12 @@ ZEILEN_GRENZEN = {
     # Vorgabe Christoph) wird dort gelesen, geprueft und protokolliert, wo der
     # Satz gelesen wird — getrennt waere es ein zweiter Lesevorgang.
     "functions/src/betriebsprofil.js": 455,
-    "functions/src/handle-enqueue.js": 480,  # 01.09.2026: +15 fuer den
-    # configMissing-Riegel VOR der Ratenbegrenzung. Die Simulation zeigte,
-    # dass ohne Satz `checkRateLimit` wirft und der Einlass mit HTTP 500
-    # antwortet statt mit dem freundlichen 503. Der Riegel ist kein neuer
-    # Aufgabenbereich, sondern eine Vorbedingung — Teilen wuerde die Datei
-    # nicht verstaendlicher machen, nur die Reihenfolge verstecken.
-    # 01.10.2026: +5 fuer "ein Alarm je gescheiterter Analyse" — die zwei
-    # Fehlerwege ohne Auftrag (Speicher/Datenbank weg, unerwarteter 5xx)
-    # melden sich selbst (je eine Zeile plus Import); die Meldung selbst
-    # liegt in jobs.js, hier steht nur der Aufruf.
-    # ANGEHOBEN 16.10.2026 auf 480 (gemessen 466): Jede Ablehnungsstelle zaehlt
-    # ihren Grund in die dauerhaften Zaehler, VOR der Antwort. Der Aufruf gehoert
-    # an die Stelle der Antwort; Zaehlen und Sammeln selbst liegen in statistik.js.
+    # GESENKT 22.12.2026 von 480: Was in der Anfrage steht, liest und prueft
+    # foto-pruefung.js; hier stehen der Ablauf und jede Entscheidung, die an
+    # Betriebswerten, Zaehlern oder Auftraegen haengt.
+    "functions/src/handle-enqueue.js": 360,
+    "functions/src/foto-pruefung.js": 127,
+    "functions/src/foto-laden.js": 178,
     # GESENKT 22.12.2026 von 585: Die Rettung abgeschnittener Antworten steht
     # in json-abgeschnitten.js.
     "functions/src/json-repair.js": 422,
@@ -241,7 +234,9 @@ ZEILEN_GRENZEN = {
     "functions/src/ruecknahme.js": 95,
     "functions/src/index.js": 425,  # 21.12.2026: Einstiege fangen je Pruefung ab, lesen dreimal (P5-K03/K10)
     "functions/src/handle-reap.js": 357,
-    "functions/src/handle-job-status.js": 354,
+    # GESENKT 22.12.2026 von 354: Das fertige Ergebnis gibt ergebnis-abholung.js heraus.
+    "functions/src/handle-job-status.js": 281,
+    "functions/src/ergebnis-abholung.js": 100,
     "functions/src/handle-erinnerung.js": 300,  # 21.12.2026: taeglicher Lauf, ein Push je Woche (P5-K01)
     "public/js/auftrag-abfrage.js": 160,
     # 08.10.2026: aus api.js herausgeloest, als die Datei ueber ihre Grenze wuchs.

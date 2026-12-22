@@ -18,14 +18,13 @@
  * Ein Poll löst nur einen günstigen Firestore-Read aus.
  */
 
-const { randomUUID } = require("crypto");
 const { geltendeWerte } = require("./betriebsprofil");
 const { MISTRAL_MODEL, modellEinstellungen } = require("./config");
 const { dauerJeAnalyse } = require("./durchsatz");
 const { wartezeitSekunden } = require("./warteschlangen-rechnung");
 const { getFeatureFlags } = require("./feature-flags");
-const { getJob, getQueuePosition, markFailedIfStale, touchJob, markDelivered, abandonJob } = require("./jobs");
-const { safeCompare, sha256Hex } = require("./auth");
+const { getJob, getQueuePosition, markFailedIfStale, touchJob, abandonJob } = require("./jobs");
+const { ticketPasst, antworteFertig } = require("./ergebnis-abholung");
 const { belegtesFreigeben } = require("./ruecknahme");
 
 /* Firestore-Auto-IDs: genau 20 Zeichen aus [A-Za-z0-9] (jobs.js:58 nutzt
@@ -88,7 +87,7 @@ async function isGemesseneDauerAn() {
    löschen und Platz im Stundenkontingent zurückgeben. Der Aufrufer wertet die
    Antwort nicht aus; scheitert etwas, räumt der Aufräumdienst wie bisher. */
 async function verwerfeAufWunsch(job, token, res) {
-  if (!job.resultToken || !safeCompare(token, job.resultToken)) {
+  if (!ticketPasst(job, token)) {
     res.status(403).json({ error: "Forbidden" });
     return;
   }
@@ -130,17 +129,11 @@ async function handleJobStatus(req, res) {
   }
 }
 
-async function beantworte(req, res) {
-  if (req.method !== "GET" && req.method !== "DELETE") {
-    res.status(405).json({ error: "Method not allowed" });
-    return;
-  }
-
-  const jobId = req.query && typeof req.query.jobId === "string" ? req.query.jobId : "";
-  if (!jobId) {
-    res.status(400).json({ error: "Missing jobId" });
-    return;
-  }
+/* Prueft Methode und Auftragsnummer, bevor irgendetwas gelesen wird.
+   Liefert den Eingabefehler oder null. */
+function eingabeFehler(req, jobId) {
+  if (req.method !== "GET" && req.method !== "DELETE") return { status: 405, error: "Method not allowed" };
+  if (!jobId) return { status: 400, error: "Missing jobId" };
   /* AUDIT-BEFUND SEC-2026-08-12-08: Ohne Formatprüfung reicht ein Aufruf mit
      einer Job-Nummer wie "a/b" bis in `.doc()`, wo die Firestore-Bibliothek
      wirft ("path does not contain an even number of components"). Der Handler
@@ -151,187 +144,120 @@ async function beantworte(req, res) {
      Firestore-Auto-IDs sind 20 Zeichen aus [A-Za-z0-9]; alles andere kann kein
      echter Job sein und wird als Eingabefehler beantwortet, nicht als
      Serverabsturz. Im Zweifel verweigern (KERN: fail-closed). */
-  if (!JOB_ID_MUSTER.test(jobId)) {
-    res.status(400).json({ error: "Invalid jobId" });
-    return;
-  }
-  /* PRIV-003: Abhol-Ticket fürs Ergebnis (vom enqueue an genau diesen Browser
-     ausgegeben). Status/Position bleiben ohne Ticket abrufbar; nur das fertige
-     `result` ist an das Ticket gebunden. */
-  const token = req.query && typeof req.query.token === "string" ? req.query.token : "";
+  if (!JOB_ID_MUSTER.test(jobId)) return { status: 400, error: "Invalid jobId" };
+  return null;
+}
 
-  let job = await getJob(jobId);
-  if (!job) {
-    res.status(404).json({ error: "Job not found" });
-    return;
-  }
+/* Eine Angabe aus der Adresse, nur als Text — Listen und Objekte zaehlen nicht. */
+const angabe = (req, name) => (req.query && typeof req.query[name] === "string" ? req.query[name] : "");
 
-  if (req.method === "DELETE") {
-    await verwerfeAufWunsch(job, token, res);
-    return;
+async function antworteWartend(job, jobId, res) {
+  /* Liveness-Herzschlag: Dieser Poll belegt, dass der Client noch da ist.
+     SEC-2026-08-13-C: NICHT bei jedem Poll schreiben. Vorher war /api/job-status
+     ein unauthentifizierter Schreib-Verstärker (ein `update()` je Poll, während
+     der Kommentar "nur ein günstiger Read" behauptete). Der Herzschlag wird nur
+     aufgefrischt, wenn der letzte älter als TOUCH_MINDESTABSTAND_MS ist — das
+     kostet nichts an Liveness (die Karenz ist Minuten, nicht Sekunden) und nimmt
+     den Großteil der Schreibvorgänge weg. */
+  const zuletzt = Number(job.lastSeenAt || 0);
+  if (Date.now() - zuletzt >= TOUCH_MINDESTABSTAND_MS) {
+    await touchJob(jobId);
   }
+  const position = await getQueuePosition(job);
+  res.status(200).json({
+    status: "queued",
+    position,
+    etaSeconds: await etaForPosition(position),
+  });
+}
 
-  /* Hängt der Job zu lange in `processing` (Worker abgestürzt o.ä.), hier
-     auf `failed` kippen — damit der pollende Client nicht ewig wartet. */
-  if (job.status === "processing") {
-    job = await markFailedIfStale(job);
+/* v3.0 Phase 1: Der bereits angekommene Live-Profiltext, sobald der
+   Worker ihn ins Job-Dokument gelegt hat (fest eingebaut seit 10.09.2026,
+   vorher Flag `useLiveText`). Er ist ein Vorgriff auf das `result` und
+   unterliegt deshalb DEMSELBEN PRIV-003-Abhol-Ticket wie das fertige
+   Ergebnis — der Client schickt das Ticket ohnehin bei jedem Poll mit.
+   Vor der ersten Welle fehlen die Felder einfach. */
+async function liveVorgriff(job, token) {
+  if (typeof job.liveText !== "string" || !ticketPasst(job, token)) return {};
+  const felder = { liveText: job.liveText };
+  /* DOC-2026-08-13-FE-08: Zeitstempel des Live-Text-Stands. Der Client wertet
+     ihn derzeit nicht aus (Teil des Live-Text-Protokolls, für Reihenfolge/
+     Debugging reserviert) — bewusst mitgegeben und getestet, kein toter Rest. */
+  felder.liveTextStand = typeof job.liveTextStand === "number" ? job.liveTextStand : null;
+  /* Tipp-Anlauf des gewaehlten Modells (modell-einstellungen.js):
+     Der Browser kennt das Modell nicht, der Anlauf haengt aber daran. */
+  const { modell } = await geltendeWerte();
+  felder.tippAnlaufMs = modellEinstellungen(modell || MISTRAL_MODEL).tippAnlaufMs;
+  /* Neuversuch nach Verbindungsabriss (01.10.2026, jobs.setLiveText): Steigt
+     die Zahl, faengt die Live-Anzeige von vorn an; eine kleinere ist eine
+     verspaetete Welle der verworfenen Antwort. */
+  if (Number.isInteger(job.liveTextVersuch)) felder.liveTextVersuch = job.liveTextVersuch;
+  /* v3.0 Phase 3: Der Beast-Text, sobald das Modell ihn schreibt —
+     BEWUSST im selben Ticket-Block: dieselbe PRIV-003-Bindung, kein
+     zweiter Pruefpfad. Solange Beast fehlt, fehlt auch das Feld. */
+  if (typeof job.liveTextBeast === "string") felder.liveTextBeast = job.liveTextBeast;
+  /* FEATURE-2026-08-29-01: Fertige Kategorie-Karten — BEWUSST im selben
+     Ticket-Block wie die Texte. Sie sind derselbe Vorgriff auf `result`
+     und unterliegen damit derselben PRIV-003-Bindung; ein zweiter
+     Pruefpfad waere eine zweite Stelle, an der man ihn vergessen kann. */
+  for (const feld of ["liveKartenStandard", "liveKartenBeast"]) {
+    if (Array.isArray(job[feld])) felder[feld] = job[feld];
   }
+  return felder;
+}
 
-  if (job.status === "queued") {
-    /* Liveness-Herzschlag: Dieser Poll belegt, dass der Client noch da ist.
-       SEC-2026-08-13-C: NICHT bei jedem Poll schreiben. Vorher war /api/job-status
-       ein unauthentifizierter Schreib-Verstärker (ein `update()` je Poll, während
-       der Kommentar "nur ein günstiger Read" behauptete). Der Herzschlag wird nur
-       aufgefrischt, wenn der letzte älter als TOUCH_MINDESTABSTAND_MS ist — das
-       kostet nichts an Liveness (die Karenz ist Minuten, nicht Sekunden) und nimmt
-       den Großteil der Schreibvorgänge weg. */
-    const zuletzt = Number(job.lastSeenAt || 0);
-    if (Date.now() - zuletzt >= TOUCH_MINDESTABSTAND_MS) {
-      await touchJob(jobId);
-    }
-    const position = await getQueuePosition(job);
-    res.status(200).json({
-      status: "queued",
-      position,
-      etaSeconds: await etaForPosition(position),
-    });
-    return;
-  }
+async function antworteLaufend(job, token, res) {
+  /* Der Job läuft bereits — die Restzeit ist die Dauer einer Analyse. */
+  const laufend = await dauerJeAnalyse(await isGemesseneDauerAn());
+  const stand = {
+    status: "processing",
+    position: 0,
+    etaSeconds: laufend.gemessen && !laufend.frisch ? null : laufend.sekunden,
+  };
+  const vorgriff = await liveVorgriff(job, token);
+  res.status(200).json({ ...stand, ...vorgriff });
+}
 
-  if (job.status === "processing") {
-    /* Der Job läuft bereits — die Restzeit ist die Dauer einer Analyse. */
-    const laufend = await dauerJeAnalyse(await isGemesseneDauerAn());
-    const antwort = {
-      status: "processing",
-      position: 0,
-      etaSeconds: laufend.gemessen && !laufend.frisch ? null : laufend.sekunden,
-    };
-    /* v3.0 Phase 1: Der bereits angekommene Live-Profiltext, sobald der
-       Worker ihn ins Job-Dokument gelegt hat (fest eingebaut seit 10.09.2026,
-       vorher Flag `useLiveText`). Er ist ein Vorgriff auf das `result` und
-       unterliegt deshalb DEMSELBEN PRIV-003-Abhol-Ticket wie das fertige
-       Ergebnis — der Client schickt das Ticket ohnehin bei jedem Poll mit.
-       Vor der ersten Welle fehlen die Felder einfach. */
-    if (typeof job.liveText === "string" && job.resultToken && safeCompare(token, job.resultToken)) {
-      antwort.liveText = job.liveText;
-      /* DOC-2026-08-13-FE-08: Zeitstempel des Live-Text-Stands. Der Client wertet
-         ihn derzeit nicht aus (Teil des Live-Text-Protokolls, für Reihenfolge/
-         Debugging reserviert) — bewusst mitgegeben und getestet, kein toter Rest. */
-      antwort.liveTextStand = typeof job.liveTextStand === "number" ? job.liveTextStand : null;
-      /* Tipp-Anlauf des gewaehlten Modells (modell-einstellungen.js):
-         Der Browser kennt das Modell nicht, der Anlauf haengt aber daran. */
-      const { modell } = await geltendeWerte();
-      antwort.tippAnlaufMs = modellEinstellungen(modell || MISTRAL_MODEL).tippAnlaufMs;
-      /* Neuversuch nach Verbindungsabriss (01.10.2026, jobs.setLiveText): Steigt
-         die Zahl, faengt die Live-Anzeige von vorn an; eine kleinere ist eine
-         verspaetete Welle der verworfenen Antwort. */
-      if (Number.isInteger(job.liveTextVersuch)) antwort.liveTextVersuch = job.liveTextVersuch;
-      /* v3.0 Phase 3: Der Beast-Text, sobald das Modell ihn schreibt —
-         BEWUSST im selben Ticket-Block: dieselbe PRIV-003-Bindung, kein
-         zweiter Pruefpfad. Solange Beast fehlt, fehlt auch das Feld. */
-      if (typeof job.liveTextBeast === "string") {
-        antwort.liveTextBeast = job.liveTextBeast;
-      }
-      /* FEATURE-2026-08-29-01: Fertige Kategorie-Karten — BEWUSST im selben
-         Ticket-Block wie die Texte. Sie sind derselbe Vorgriff auf `result`
-         und unterliegen damit derselben PRIV-003-Bindung; ein zweiter
-         Pruefpfad waere eine zweite Stelle, an der man ihn vergessen kann. */
-      for (const feld of ["liveKartenStandard", "liveKartenBeast"]) {
-        if (Array.isArray(job[feld])) antwort[feld] = job[feld];
-      }
-    }
-    res.status(200).json(antwort);
-    return;
-  }
-
-  if (job.status === "done") {
-    /* PRIV-003: das fertige Profil nur an den Browser herausgeben, der das
-       Abhol-Ticket besitzt. Jeder Job trägt ein Ticket (createJob setzt es
-       unkonditional) — fehlt es wider Erwarten, wird nie ausgeliefert statt
-       offen zu bleiben. */
-    if (!job.resultToken || !safeCompare(token, job.resultToken)) {
-      res.status(200).json({ status: "done", result: null, tokenRequired: true });
-      return;
-    }
-    /* Auslieferungs-Messung (Diagnose): Beim ERSTEN Ausliefern eines fertigen
-       Jobs den Zeitpunkt festhalten und die Auslieferungs-Lücke loggen —
-       `deliveryGapMs` = fertig gerechnet → tatsächlich beim Client angekommen,
-       `totalMs` = erstellt → ausgeliefert (die volle serverseitige Kette).
-       Erlaubt „done vs. wirklich abgeholt" sauber zu trennen, unabhängig von
-       der best-effort Client-Telemetrie. Wiederholte Polls (Reload, zweiter
-       Tab) loggen nicht erneut. Der Schreibvorgang wird ABGEWARTET, bevor die
-       Antwort hinausgeht (BUG-2026-10-03-29, siehe unten). */
-    const antwort = {
-      status: "done",
-      result: job.result || null,
-    };
-    /* Neuversuch (01.10.2026): Sah die Anzeige den letzten Versuch nicht, wirft
-       sie den Text der verworfenen Antwort weg statt ihn zu Ende zu tippen. */
-    if (Number.isInteger(job.liveTextVersuch)) antwort.liveTextVersuch = job.liveTextVersuch;
-    if (!job.deliveredAt) {
-      const now = Date.now();
-      /* KA-02 (Kurzaudit 2026-08-12): Einmal-Ticket für den Realitäts-Check.
-         Es wird GENAU EINMAL ausgegeben — bei der ersten Auslieferung, hinter
-         derselben Ticket-Prüfung wie das Ergebnis selbst. Der Browser merkt
-         es sich (sessionStorage); in der Datenbank liegt nur der Hash. Der
-         Telemetrie-Endpunkt zählt eine Realitäts-Check-Stimme nur noch gegen
-         ein gültiges, unverbrauchtes Ticket — eine echte Analyse, eine
-         Stimme. Der Hash wird mit dem Zeitpunkt der Abholung in EINEM
-         Schreibvorgang abgelegt (markDelivered). */
-      const rcTicket = randomUUID();
-      antwort.rcTicket = rcTicket;
-      /* BUG-2026-10-03-29: ABWARTEN, dann antworten. Am Zeitpunkt der
-         Abholung haengt die Loeschung des Ergebnisses 15 Minuten spaeter, und
-         nach der Antwort fragt dieser Browser nicht noch einmal. Was erst nach
-         der Antwort zu Ende laeuft, kommt vielleicht nie an (SECURITY-MODEL,
-         "Jeder eingelassene Auftrag zaehlt genau einmal") — das Ergebnis laege
-         dann 2 Stunden statt 15 Minuten. Ein Schreibvorgang, Millisekunden.
-         Scheitert er auch im zweiten Versuch (jobs.js), bekommt das Kind sein
-         Ergebnis trotzdem; dann steht eine Warnung im Protokoll.
-         Ohne jobId und ohne Fehlertext (27.09.2026): Diese Zeile steht im
-         selben Aufruf wie `job-delivered` (gemeinsames Label execution_id),
-         und ein Firestore-Fehlertext kann den Dokumentpfad samt jobId
-         enthalten. Nur der Fehlercode. */
-      await markDelivered(job.id, sha256Hex(rcTicket)).catch((err) =>
-        console.warn(
-          JSON.stringify({
-            severity: "WARNING",
-            warning: "markDelivered-error",
-            code: (err && err.code) || null,
-            art: (err && err.name) || null,
-          })
-        )
-      );
-      /* OHNE jobId UND traceId (27.09.2026): Zeitstempel minus deliveryGapMs
-         ergibt den Fertigzeitpunkt, und der liegt Millisekunden neben der
-         Kinderschutz-Zeile. Mit Kennung waere die Altersschaetzung darueber
-         dem Vorgang zuzuordnen. Wie man "nie abgeholt" ohne Kennung
-         naehert: docs/SECURITY-MODEL.md, Abschnitt "Erfolgsweg eines
-         Auftrags ohne Kennung im Log". */
-      console.log(
-        JSON.stringify({
-          step: "job-delivered",
-          deliveryGapMs: typeof job.finishedAt === "number" ? now - job.finishedAt : null,
-          totalMs: typeof job.createdAt === "number" ? now - job.createdAt : null,
-        })
-      );
-    }
-    res.status(200).json(antwort);
-    return;
-  }
-
+/* Je Zustand des Auftrags eine Antwort; unbekannte Zustaende gelten als gescheitert. */
+async function beantworteStand(job, { jobId, token }, res) {
+  if (job.status === "queued") return antworteWartend(job, jobId, res);
+  if (job.status === "processing") return antworteLaufend(job, token, res);
+  if (job.status === "done") return antworteFertig(job, token, res);
   if (job.status === "abandoned") {
     /* Der Client hatte die Seite verlassen; der Job wurde nicht verarbeitet.
        Beim Wiederkehren erfährt er das hier und kann neu hochladen. */
     res.status(200).json({ status: "abandoned" });
     return;
   }
-
   /* status === "failed" */
-  res.status(200).json({
-    status: "failed",
-    errorReason: job.errorReason || "unknown",
-  });
+  res.status(200).json({ status: "failed", errorReason: job.errorReason || "unknown" });
+}
+
+async function beantworte(req, res) {
+  const jobId = angabe(req, "jobId");
+  const abgelehnt = eingabeFehler(req, jobId);
+  if (abgelehnt) {
+    res.status(abgelehnt.status).json({ error: abgelehnt.error });
+    return;
+  }
+  /* PRIV-003: Abhol-Ticket fürs Ergebnis (vom enqueue an genau diesen Browser
+     ausgegeben). Status/Position bleiben ohne Ticket abrufbar; nur das fertige
+     `result` ist an das Ticket gebunden. */
+  const token = angabe(req, "token");
+
+  const job = await getJob(jobId);
+  if (!job) {
+    res.status(404).json({ error: "Job not found" });
+    return;
+  }
+  if (req.method === "DELETE") {
+    await verwerfeAufWunsch(job, token, res);
+    return;
+  }
+  /* Hängt der Job zu lange in `processing` (Worker abgestürzt o.ä.), hier
+     auf `failed` kippen — damit der pollende Client nicht ewig wartet. */
+  const stand = job.status === "processing" ? await markFailedIfStale(job) : job;
+  await beantworteStand(stand, { jobId, token }, res);
 }
 
 /* _etaForPosition ist fuer die Pruefung exportiert: Ohne Einstellungssatz

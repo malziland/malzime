@@ -126,10 +126,12 @@ functions/src/       Firebase Cloud Functions 2nd Gen (Node 24, europe-west1) â€
   --- Queue-Architektur (v2.0) â€” der einzige Pfad seit v2.10 ---
   einreichung.js     Die Zufallszahl `einreichung` eines Uploads: Auftragsnummer daraus ableiten, einen schon angelegten Auftrag desselben Fotos zurueckgeben, ihn zu Ende fuehren, wenn der erste Versuch vor dem Einreihen stecken blieb, den Verlierer zweier gleichzeitiger Versuche zuruecknehmen; dazu die zweite Haelfte des Einlasses (Bild in Storage -> Platz bestaetigen -> in Cloud Tasks einreihen -> antworten, oder alles zuruecknehmen; von handle-enqueue.js gerufen)
   handle-enqueue.js  Queue-Annahme: Validierung -> Wiederholung desselben Fotos? (Auftragsnummer aus der Zufallszahl `einreichung`, dann denselben Auftrag zurueck) -> Stundenlimit zaehlen -> Job anlegen -> zweite Haelfte in einreichung.js (speichern, Platz bestaetigen, einreihen)
+  foto-pruefung.js   Was in der Anfrage eines Uploads steht: Rumpf lesen (JSON oder Formular), Groesse, Bildart am Inhalt, Kameradaten nur make/model; liefert Abweisungen, zaehlt und antwortet nie selbst (von handle-enqueue.js gerufen)
   handle-process-job.js  Queue-Worker (nur Cloud Tasks): claimt Job, fuehrt Mistral-Pipeline aus, schreibt Ergebnis
   job-pipelines.js   Der Analyseweg eines Auftrags (runPipeline): KI-Aufruf, Motiv und sichtbarer Text aus den Feldern der Antwort, Tier-Easter-Egg, Beast-Werbung, Kinderschutz
   job-helfer.js      Kleine Entscheidungen im Analyseablauf (Werbe-Schalter, Fehlerarten, Ersatzbeschreibung)
   handle-job-status.js   Queue-Polling (GET): Status, Warteschlangen-Position, ETA, Ergebnis; jeder Poll ist Liveness-Herzschlag. Abmelden (DELETE): verwirft einen noch wartenden Auftrag, nur mit Abhol-Ticket
+  ergebnis-abholung.js   Das fertige Ergebnis herausgeben, nur mit Abhol-Ticket (ticketPasst: dieselbe Pruefung fuer Live-Text und Abmelden); beim ersten Abholen Zeitpunkt und Einmal-Ticket des Realitaets-Checks festhalten, eine Messzeile schreiben (von handle-job-status.js gerufen)
   handle-reap.js     Queue-Reaper (geplant, Minutentakt): markiert verlassene Jobs als abandoned, gibt ihren Platz frei, zaehlt jeden Auftrag in die dauerhaften Zaehler (statistik.js) und loescht ihn dann nach den Fristen; ruft vor dem Loeschen die Werbe-Wache und am Ende die Wartezeit-Wache
   ruecknahme.js      Zurueckgeben, was ein nie analysierter Auftrag belegt: Foto loeschen und Platz im Stundenfenster freigeben, beides sofort begonnen â€” die eine Stelle dafuer, abgewartet (auf jedes hoechstens fuenf Sekunden)
   jobs.js            Queue-Job-Lebenszyklus in Firestore (createJob/claimJob/completeJob/failJob/getQueuePosition/touchJob/abandonJob)
@@ -137,7 +139,8 @@ functions/src/       Firebase Cloud Functions 2nd Gen (Node 24, europe-west1) â€
   warteschlangen-rechnung.js  Die eine Rechnung fuer Einlassgrenze und Wartezeit-Ansage: die engere von zwei Bremsen (Parallelitaet, Rate)
   durchsatz.js       Gemessene Dauer der letzten Analysen (Grundlage fuer Wartezeit-Ansage und Einlassgrenze)
   cloud-tasks.js     Queue: Wrapper um Google Cloud Tasks (enqueueJob)
-  queue-storage.js   Queue: temporaere Bild-Ablage in Firebase Storage (storeImage/loadImage/deleteImage); loadImage laedt direkt per Speicher-Schnittstelle (Pruefsumme + Wiederholungsregeln der Bibliothek), nicht ueber deren Download-Weg (SECURITY-MODEL 01.10.2026)
+  queue-storage.js   Queue: temporaere Bild-Ablage in Firebase Storage (storeImage/loadImage/deleteImage); das Laden selbst steht in foto-laden.js
+  foto-laden.js      Queue: ein Foto mit EINER Anfrage direkt aus dem Bildspeicher holen (Pruefsumme + Wiederholungsregeln der Bibliothek), nicht ueber deren Download-Weg (SECURITY-MODEL 01.10.2026)
   mistral-mock.js    Mistral-Attrappe fuer kostenlose Tests (Unit-Tests, Emulator-Durchklick, Mock-Lasttest)
   --- Wachen und Erinnerung ---
   kapazitaets-wache.js  Meldet, wenn Einstellungssatz und Warteschlange bei Google auseinanderlaufen

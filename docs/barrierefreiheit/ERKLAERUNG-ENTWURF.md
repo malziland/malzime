@@ -62,10 +62,9 @@ Wir nennen sie, statt sie zu verschweigen.
 
 **Die Demo-Fotos enthalten Text als Bild.** Die Kennzeichnung „KI erstellt"
 beziehungsweise „AI generated" ist in die Bildpunkte gebrannt. Hintergrund:
-**Artikel 50 der EU-KI-Verordnung** gilt seit 2. August 2026. Betreiber müssen
-offenlegen, dass Bildinhalte künstlich erzeugt oder manipuliert wurden; die Regelung
-erfasst dabei ausdrücklich auch Bilder nicht existierender Personen. Eine Ausnahme für
-kleine Unternehmen gibt es nicht. Wir setzen die Kennzeichnung in die Bildpunkte, weil
+**Artikel 50 der EU-KI-Verordnung** gilt seit 2. August 2026. Sie verlangt bei
+täuschend echten KI-Bildern einen Hinweis. Wir kennzeichnen unsere Demo-Fotos in jedem
+Fall, auch wenn es die gezeigten Personen nicht gibt. Wir setzen die Kennzeichnung in die Bildpunkte, weil
 eine Kennzeichnung daneben verschwindet, sobald jemand das Bild speichert und
 weiterschickt — und Weiterschicken ist im Workshop der Normalfall.
 
@@ -137,7 +136,7 @@ bei jeder Auslieferung automatisch mit.
 | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | BaFG nimmt Kleinstunternehmen bei Dienstleistungen aus (§ 6 Abs. 1); < 10 Beschäftigte und ≤ 2 Mio. €                                                                                                                                                          | [Sozialministeriumservice](https://www.sozialministeriumservice.gv.at/Marktueberwachung_digitale_Barrierefreiheit/Informationen_fuer_Unternehmen/Ausnahme_Kleinstunternehmen/Ausnahmen-fuer-Kleinstunternehmen.de.html), [WKO](https://www.wko.at/ce-kennzeichnung-normen/informationen-zum-barrierefreiheitsgesetz) |
 | Schlichtung: durch Schlichtungsreferent:innen des Sozialministeriumservice, kostenfrei und formlos, Dolmetschkosten getragen, vor Gericht verpflichtend. **Betrifft Diskriminierung nach Behindertengleichstellungsrecht, nicht das BaFG-Beschwerdeverfahren** | [Primärquelle Sozialministeriumservice](https://www.sozialministeriumservice.gv.at/Menschen_mit_Behinderung/Gleichstellung/Schlichtung/Schlichtung.de.html), abgerufen 17.08.2026                                                                                                                                    |
-| Artikel 50 EU-KI-Verordnung gilt ab 2. August 2026; Betreiber müssen künstlich erzeugte Bildinhalte offenlegen, auch Bilder nicht existierender Personen; keine Ausnahme für kleine Unternehmen                                                                | [Artikeltext AI Act](https://artificialintelligenceact.eu/article/50/), abgerufen 17.08.2026                                                                                                                                                                                                                         |
+| Artikel 50 EU-KI-Verordnung gilt ab 2. August 2026; sie verlangt bei täuschend echten KI-Bildern (Deepfakes, Art. 3 Z 60) einen Hinweis; unsere Kennzeichnung gilt darüber hinaus freiwillig in jedem Fall                                                                | [Artikeltext AI Act](https://artificialintelligenceact.eu/article/50/), abgerufen 17.08.2026                                                                                                                                                                                                                         |
 | `malzi.me` nimmt Mail an (MX bei IONOS)                                                                                                                                                                                                                        | `dig +short MX malzi.me` → `mx00.ionos.de`, `mx01.ionos.de`                                                                                                                                                                                                                                                          |
 
 ## Was vor der Veröffentlichung noch von Christoph zu entscheiden ist

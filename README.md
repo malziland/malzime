@@ -72,8 +72,10 @@ functions/src/              Firebase Cloud Functions (2nd Gen, Node 24, europe-w
   meldungs-annahme.js       Gemeinsame Pruefungen der zwei Annahmestellen fuer Meldungen des Browsers
   einreichung.js            Queue: dasselbe Foto nur einmal annehmen; Bild ablegen, in Cloud Tasks einreihen
   handle-enqueue.js         Queue: Upload pruefen, Stundenlimit zaehlen, Job anlegen
+  foto-pruefung.js          Queue: Rumpf eines Uploads lesen, Groesse und Bildart pruefen
   handle-process-job.js     Queue: Worker — claimt Job, ruft Mistral, schreibt Ergebnis
   handle-job-status.js      Queue: Status-Polling + Liveness-Herzschlag; Abmelden eines wartenden Auftrags
+  ergebnis-abholung.js      Queue: fertiges Ergebnis nur mit Abhol-Ticket herausgeben, erstes Abholen festhalten
   handle-reap.js            Queue: Reaper fuer verlassene / haengende / abgelaufene Jobs
   ruecknahme.js             Queue: gibt zurueck, was ein nie analysierter Auftrag belegt (Platz im Stundenfenster, Foto)
   jobs.js                   Queue: Job-Lebenszyklus (Firestore-Collection `jobs`)
@@ -82,6 +84,7 @@ functions/src/              Firebase Cloud Functions (2nd Gen, Node 24, europe-w
   durchsatz.js              Gemessene Analysedauer (Wartezeit-Ansage, Einlassgrenze)
   cloud-tasks.js            Queue: Cloud-Tasks-Anbindung (+ Lokal-Shim fuer Emulator)
   queue-storage.js          Queue: temporaere Bild-Ablage im GCS-Bucket
+  foto-laden.js             Queue: ein Foto direkt aus dem Bucket holen, mit Pruefsumme und Wiederholungen
   feature-flags.js          Laufzeit-Feature-Flags aus Firestore (30s-Cache)
   lokale-schalter.js        Schalter nur fuer lokale Laeufe (Attrappe, lokale Warteschlange, stumme Benachrichtigung): wirken nie in der Produktion
   mistral-mock.js           Mistral-Mock fuer Emulator-Lasttests (QUEUE_LOCAL)

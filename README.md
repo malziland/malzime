@@ -376,8 +376,8 @@ cd functions && npm run test:coverage
 npm run test:frontend:coverage
 
 # Linting
-cd functions && npm run lint           # Backend ESLint
-npm run lint:frontend                  # Frontend ESLint
+cd functions && npm run lint           # Backend ESLint + Typprüfung
+npm run lint:frontend                  # Frontend ESLint + Typprüfung
 cd functions && npm run format:check   # Backend Prettier
 npm run format:frontend:check          # Frontend Prettier
 ```

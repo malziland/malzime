@@ -216,6 +216,7 @@ functions/src/__tests__/statistik.test.js
 functions/src/__tests__/statusabfrage-wege.test.js
 functions/src/__tests__/stundenlimit-am-zustand.test.js
 functions/src/__tests__/throttle.test.js
+functions/src/__tests__/typpruefung-script.test.js
 functions/src/__tests__/ueberlast-entscheidung.test.js
 functions/src/__tests__/upload-http.test.js
 functions/src/__tests__/upload.test.js
@@ -312,6 +313,7 @@ public/__tests__/sticky-toggle.test.js
 public/__tests__/strukturdaten-bilder.test.js
 public/__tests__/telemetry-ohne-geraet.test.js
 public/__tests__/texte.test.js
+public/__tests__/typpruefung.test.js
 public/__tests__/ui.test.js
 public/__tests__/wake-lock.test.js
 public/__tests__/warten-ohne-ende.test.js

@@ -401,13 +401,14 @@ SCHRITTFOLGE_CI = {
 NPM_SKRIPTE = {
     "functions/package.json": {
         "test": "jest --forceExit",
-        "lint": "eslint --max-warnings=0 src/",
+        "lint": "eslint --max-warnings=0 src/ && node ../scripts/typpruefung.mjs server",
         "format:check": "prettier --check src/",
     },
     "package.json": {
         "test:frontend": "vitest run",
         "test:e2e": "playwright test",
-        "lint:frontend": "eslint --max-warnings=0 eslint.config.mjs public/js/ public/*.js public/__tests__/",
+        "lint:frontend": "eslint --max-warnings=0 eslint.config.mjs public/js/ public/*.js public/__tests__/"
+        " && node scripts/typpruefung.mjs browser",
         "format:frontend:check": "prettier --check public/js/ public/*.js public/__tests__/",
         "test": "npm run test:backend && npm run test:frontend",
         "test:backend": "npm test --prefix functions",
@@ -452,6 +453,11 @@ EINSTELLUNG_SUMMEN = {
     ".prettierrc": "60c6d92e0206d2b9",
     "functions/.prettierrc": "60c6d92e0206d2b9",
     "functions/jest.setup.js": "b938133bac01c11a",
+    # Typpruefung (22.12.2026): `"strict": false` oder ein `"exclude"` hier, und
+    # sie meldet weiter 0 Funde.
+    "scripts/typen/tsconfig.json": "5de056d276598afe",
+    "scripts/typen/hilfsdatei/tsconfig.json": "140a652e2775e4e3",
+    "functions/scripts/typen/tsconfig.json": "7332dfcb7cde6a32",
 }
 # Dateien, die es NICHT gibt und nicht geben darf, ohne dass sie hier stehen:
 # Ein Werkzeug liest sie vor oder neben der festgeschriebenen Einstellung

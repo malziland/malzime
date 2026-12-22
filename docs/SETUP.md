@@ -157,6 +157,10 @@ npm run lint:frontend
 npm run format:frontend:check
 ```
 
+Beide Lint-Befehle enden mit der Typpruefung (`scripts/typpruefung.mjs`): TypeScript
+liest die JavaScript-Dateien mit den Typen aus ihren Kommentaren, es wird nichts
+umgewandelt und nichts davon ausgeliefert.
+
 CI prueft Lint + Format automatisch bei jedem Push und Pull Request.
 
 ## 9. Deploy

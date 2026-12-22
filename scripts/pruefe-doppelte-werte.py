@@ -126,7 +126,7 @@ AUSNAHMEN_WEITERE = {
     ("handle-enqueue.js", "setTimeout"): "hoechstens 2 s fuer den Push am Stundenlimit, sonst wartet die Antwort",
     ("handle-erinnerung.js", "setTimeout"): "Abbruch des Push-Aufrufs, damit ein haengender Dienst nichts blockiert",
     ("notify.js", "setTimeout"): "Abbruch des Push-Aufrufs, damit ein haengender Dienst nichts blockiert",
-    ("mistral-http.js", "liveIntervalMs"): "Takt der Live-Anzeige; veraenderlich nur fuer Tests",
+    ("mistral-strom.js", "liveIntervalMs"): "Takt der Live-Anzeige; veraenderlich nur fuer Tests",
 }
 
 

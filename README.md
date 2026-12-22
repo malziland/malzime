@@ -86,7 +86,8 @@ functions/src/              Firebase Cloud Functions (2nd Gen, Node 24, europe-w
   lokale-schalter.js        Schalter nur fuer lokale Laeufe (Attrappe, lokale Warteschlange, stumme Benachrichtigung): wirken nie in der Produktion
   mistral-mock.js           Mistral-Mock fuer Emulator-Lasttests (QUEUE_LOCAL)
   mistral.js                Mistral AI: ein Aufruf an Large erstellt Beschreibung + beide Profile (je Analyse mit einer von mehreren Formvorlagen), ein zweiter ohne Bild die Beast-Werbung
-  mistral-http.js           Netzschicht zu Mistral: Zeitgrenzen, Wiederholung bei Ueberlast, Antwort als Strom
+  mistral-http.js           Netzschicht zu Mistral: Anfrage, Zeitgrenzen, Wiederholung bei Ueberlast
+  mistral-strom.js          Den Datenstrom einer Antwort lesen und den Live-Text weitergeben (durch den Kinderschutz)
   mistral-antwort.js        Auswertung der KI-Antwort: Live-Text, fehlende Karten, Maskierung
   mistral-fehler.js         Fehlerantworten der KI in einen Fehler uebersetzen: nur Status und Code, nie Antworttext
   mistral-nachfrage.js      Fehlende Teile einer Antwort erkennen und nachtragen; hat die KI abgelehnt?

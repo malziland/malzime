@@ -13,8 +13,6 @@
   "functions/src/kapazitaets-wache.js#pruefeKapazitaet": 16,
   "functions/src/laufzeit-wache.js#pruefeLaufzeit": 23,
   "functions/src/minor-safety.js#applyMinorSafety": 45,
-  "functions/src/mistral-http.js#callMistralRawUnthrottled": 43,
-  "functions/src/mistral-http.js#leseStreamAntwort": 21,
   "functions/src/mistral-mock.js#runSingleLargeCall": 19,
   "functions/src/mistral.js#callSingleLarge": 37,
   "functions/src/mistral.js#generateBeastAds": 34,

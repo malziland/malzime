@@ -140,8 +140,10 @@ ZEILEN_GRENZEN = {
     # ANGEHOBEN 01.11.2026 fuer den Wechsel auf Large 4: zwei kurze Entscheidungen zum zweiten
     # Versuch, gleiche Aufgabe wie der Rest der Datei.
     "functions/src/verbindungsfehler.js": 190,
-    # Der Netzzugriff, dritter Schnitt.
-    "functions/src/mistral-http.js": 450,
+    # Der Netzzugriff, dritter Schnitt. GESENKT 22.12.2026 von 450: Das Lesen
+    # des Datenstroms steht in mistral-strom.js.
+    "functions/src/mistral-http.js": 392,
+    "functions/src/mistral-strom.js": 150,
     # Die abgetrennte Haelfte — sonst waere die Grenze oben umgehbar.
     #
     # ANGEHOBEN 31.08.2026 von 260 auf 340, zweiter Schnitt: Die Live-Text- und

@@ -104,7 +104,8 @@ functions/src/       Firebase Cloud Functions 2nd Gen (Node 24, europe-west1) â€
   alters-auslese.js     Die Zahl-Lesung dazu: Zahlwoerter, Kategorien, untere und obere Altersgrenze
   alters-lesbarkeit-woerter.js  Die Woerter, Kategorien und Abkuerzungen dazu (reine Daten)
   mistral.js         Mistral AI: runSingleLargeCall (Large macht Beschreibung + beide Profile in EINEM Call; je Analyse geht eine der Formvorlagen mit) + generateBeastAds (zweiter Aufruf ohne Bild)
-  mistral-http.js    Netzschicht zu Mistral: Zugangsschluessel, Zeitgrenzen, Antwort als Strom, Ueberlastmeldung erkennen
+  mistral-http.js    Netzschicht zu Mistral: Zugangsschluessel, Anfrage, Zeitgrenzen, Wiederholungen, Ueberlastmeldung erkennen
+  mistral-strom.js   Den Datenstrom einer Antwort lesen, waehrend sie entsteht: Textstuecke aneinanderhaengen, hoechstens alle zwei Sekunden den Live-Text weitergeben (vorher durch den Kinderschutz)
   mistral-fehler.js  Fehlerantworten von Mistral in einen Fehler uebersetzen, auch wenn sie mit HTTP 200 oder mitten im Strom kommen; in die Meldung kommen nur Status und Fehlercode, nie Antworttext
   mistral-antwort.js  Antwort der KI auseinandernehmen (reine Funktionen): Live-Text, fehlende Karten, Maskierung (escapeXml)
   mistral-nachfrage.js  Fehlende Teile einer Antwort: erkennen und aus der Nachfrage nachtragen, was die erste Antwort nicht hat (Karten, Profiltext, Listen, Grundangaben); dazu, ob die KI abgelehnt hat (istAbsage)

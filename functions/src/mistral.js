@@ -75,56 +75,6 @@ function istKindBis13({ alterText, alterUnlesbar } = {}) {
 
 const { BRAND_BLOCKLIST_SETS, buildBrandBlocklistBlock, waehleAuftrag } = require("./auftrag-wechsel");
 
-/* Für Tests: erlaubt fetch zu mocken ohne globalThis zu überschreiben. */
-
-/* ── Rate-Limit-Detection (für Telemetrie + Fallback-Entscheidung) ── */
-
-/* ── Low-Level: HTTP-Call mit Timeout + Retry bei 429 ── */
-
-/* REL-01: Jeder Mistral-HTTP-Call läuft durch die Per-Instance-Semaphore aus
-   throttle.js. Damit kann eine einzelne Cloud-Function-Instanz bei einem
-   Workshop-Burst (viele gleichzeitige Uploads, je 2 Mistral-Calls) nicht mehr
-   beliebig viele Requests gleichzeitig gegen Mistrals RPS-Limit feuern —
-   überzählige Calls warten geordnet auf einen freien Slot, statt sofort 429 zu
-   kassieren. Der Slot wird über die kompletten 429-Retry-Backoffs gehalten,
-   was den Burst zusätzlich entzerrt.
-
-   Seit 10.09.2026 gibt es dort nur noch EINEN Takt fuer alle Aufrufe
-   (throttle.js): Mistral zaehlt Anfragen, nicht deren Groesse, und es gibt
-   nur noch ein Modell. */
-
-/* v2.5: Wie viele Eingabe-Tokens kamen aus dem Prompt-Cache (10% Preis statt
-   100%)? Das ist die einzige belastbare Erfolgskontrolle fuers Caching — ohne
-   diese Zahl waere die Ersparnis Behauptung statt Messung.
-   Defensiv gegen mehrere Feldnamen: Mistral folgt weitgehend der
-   OpenAI-Konvention (`prompt_tokens_details.cached_tokens`), garantiert das
-   aber nicht vertraglich. Unbekanntes Feld => 0, nie ein Fehler. */
-
-/* ── v3.0 Phase 1: Live-Text-Strom ────────────────────────────────────────
-   Wird ein `onLiveText`-Callback uebergeben, laeuft der Mistral-Aufruf mit
-   `stream: true` und wir lesen die Antwort als Server-Sent-Events mit. Der
-   zurueckgegebene `result.text` ist BYTE-IDENTISCH zu dem, was der
-   Nicht-Stream-Pfad liefern wuerde — json-repair & Co. laufen unveraendert
-   erst am Ende auf dem Gesamtstring. Der einzige Zusatz: Waehrend die Antwort
-   eintrifft, werden periodisch die bereits VOLLSTAENDIG angekommenen Teile
-   BEIDER `profileText`-Werte extrahiert ({ standard, beast }) und an den
-   Callback gegeben, damit der Worker sie ins Job-Dokument legen kann.
-
-   Gemessen an der echten API (Phase-0-Messung 2026-08-11):
-     - `stream: true` funktioniert zusammen mit `response_format` und
-       `prompt_cache_key`; am Ende entsteht gueltiges JSON.
-     - Format: Zeilen `data: {...}`, Text in `choices[0].delta.content`,
-       Ende `data: [DONE]`, `usage` im letzten Chunk. ~1100-1200 Chunks mit
-       im Schnitt 9 Zeichen (min 1, max ~180).
-     - Chunk-Grenzen liegen mitten in Woertern, mitten in JSON-Escapes und
-       potenziell mitten in Mehrbyte-Zeichen — deshalb TextDecoder mit
-       `{stream: true}` und ein Escape-bewusster Scanner im Extraktor. */
-
-/* Hoechstens alle ~2 Sekunden extrahieren: Die Extraktion scannt den bisher
-   angekommenen Text von vorn — bei ~1150 Chunks pro Antwort waere ein Lauf pro
-   Chunk unnoetige Rechenarbeit, und schnellere Wellen braeuchte ohnehin
-   niemand (der Client pollt im 2-Sekunden-Takt). Fuer Tests umstellbar. */
-
 /* KA-11: Die Modus-Schluessel, an denen die beiden profileText-Werte verankert
    werden. In gueltigem JSON koennen diese Zeichenfolgen INNERHALB eines
    String-Werts nie roh auftauchen (die Anfuehrungszeichen waeren dort `\"`) —

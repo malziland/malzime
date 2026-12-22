@@ -87,7 +87,7 @@ describe("KI-Kennzeichnung der Demo-Fotos", () => {
       /* Die Quellenangabe reist in den Metadaten mit, falls jemand das Bild
          einzeln speichert. */
       expect(inhalt.includes("OpenStreetMap contributors"), "Quellenangabe fehlt in den Metadaten").toBe(true);
-      expect(inhalt.includes("https://www.openstreetmap.org/copyright"), "Verweis auf die Lizenzseite fehlt").toBe(
+      expect(/https:\/\/www\.openstreetmap\.org\/copyright/.test(inhalt), "Verweis auf die Lizenzseite fehlt").toBe(
         true
       );
     });

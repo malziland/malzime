@@ -801,9 +801,13 @@ export async function resumeQueueJob({ force = false } = {}) {
   } catch (err) {
     if (state.requestId !== myId) return;
     clearStoredJobId();
+    liveAbbrechenWegenFehler();
     stopScanAnim(true);
     textSetzen(elements.scanText, "");
-    setStatus(""); /* stiller Fehler beim Seitenstart — kein Banner */
+    /* Beim Seitenstart still, kein Banner. Hat das Kind eben noch gewartet
+       (Verbindung abgerissen oder App gewechselt), bekommt es eine Antwort. */
+    if (nachAbriss || force) setStatus(t("error.queueFailed"), traceId, "error.queueFailed");
+    else setStatus("");
     logClientError(/** @type {Error} */ (err), { phase: "queue-resume", requestId: String(myId), traceId });
   } finally {
     /* Gibt auch den Bildschirm-Wachhalter frei, wenn diese Wiederaufnahme der

@@ -888,36 +888,39 @@ describe("Wiederaufnahme", () => {
     expect(elements.facts.innerHTML).toBe("");
   });
 
-  it("ein unerwarteter Fehler: still aufraeumen, aber melden", async () => {
+  /* Beim Seitenstart still. Hat das Kind gewartet, bekommt es eine Antwort (22.12.2026). */
+  const wege = [
+    ["Seitenstart: still", {}, false, "setStatus | "],
+    ["App gewechselt", { force: true }, false, "setStatus | T(error.queueFailed) | spur-1 | error.queueFailed"],
+    ["Verbindung abgerissen", {}, true, "setStatus | T(error.queueFailed) | spur-1 | error.queueFailed"],
+  ];
+  const ende = (status) => [
+    "clearStoredJobId",
+    "abbrechen",
+    "stopScanAnim | true",
+    "textSetzen | #scanText | ",
+    status,
+    'logClientError | Fehler:kaputt | {"phase":"queue-resume","requestId":"1","traceId":"spur-1"}',
+    "state.isAnalyzing | false",
+    "state.uploadLaeuft | false",
+    "releaseWakeLock",
+  ];
+
+  it.each(wege)("ein unerwarteter Fehler wird gemeldet, %s", async (_name, optionen, nachAbriss, status) => {
+    state.wartetAufVerbindung = nachAbriss;
     h.plan.abfrage = nach(100, new Error("kaputt"));
-    await nimmWiederAuf({ force: true });
-    expect(nachSchritt("pollJob")).toEqual([
-      "clearStoredJobId",
-      "stopScanAnim | true",
-      "textSetzen | #scanText | ",
-      "setStatus | ",
-      'logClientError | Fehler:kaputt | {"phase":"queue-resume","requestId":"1","traceId":"spur-1"}',
-      "state.isAnalyzing | false",
-      "state.uploadLaeuft | false",
-      "releaseWakeLock",
-    ]);
+    await nimmWiederAuf(optionen);
+    expect(nachSchritt("pollJob")).toEqual(ende(status));
+    expect(elements.facts.innerHTML).toBe("");
   });
 
-  it("das Anzeigen scheitert: derselbe Ausgang, der Fehler geht nicht verloren", async () => {
+  it.each(wege)("das Anzeigen scheitert, %s", async (_name, optionen, nachAbriss, status) => {
+    state.wartetAufVerbindung = nachAbriss;
     h.plan.zeichnen = () => {
       throw new Error("kaputt");
     };
-    await nimmWiederAuf({ force: true });
-    expect(nachSchritt("renderCurrentMode")).toEqual([
-      "clearStoredJobId",
-      "stopScanAnim | true",
-      "textSetzen | #scanText | ",
-      "setStatus | ",
-      'logClientError | Fehler:kaputt | {"phase":"queue-resume","requestId":"1","traceId":"spur-1"}',
-      "state.isAnalyzing | false",
-      "state.uploadLaeuft | false",
-      "releaseWakeLock",
-    ]);
+    await nimmWiederAuf(optionen);
+    expect(nachSchritt("renderCurrentMode")).toEqual(ende(status));
   });
 });
 

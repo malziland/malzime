@@ -19,12 +19,13 @@
  * Begruendung in playwright.config.js).
  */
 import { createReadStream, readFileSync, statSync } from "node:fs";
-import { extname, join, normalize, sep } from "node:path";
+import { extname, join, posix } from "node:path";
 import { fileURLToPath } from "node:url";
 import { lokalLauschen } from "./lokal-lauschen.mjs";
+import { verzeichnis } from "./public-verzeichnis.mjs";
 
 const WURZEL = fileURLToPath(new URL("..", import.meta.url));
-const PUBLIC = join(WURZEL, "public");
+const dateiUnter = verzeichnis(join(WURZEL, "public"));
 const PORT = Number(process.argv[2]) || 8081;
 const WARTESCHLANGE = 128;
 
@@ -68,19 +69,14 @@ function kopfzeilenLesen() {
 
 /* Datei zum Pfad der Anfrage, oder null. Nie ausserhalb von public/. */
 function dateiZu(pfad) {
-  let datei;
+  let adresse;
   try {
-    datei = normalize(join(PUBLIC, decodeURIComponent(pfad)));
+    adresse = posix.normalize(decodeURIComponent(pfad));
   } catch {
     return null;
   }
-  if (datei.includes("\0") || (datei !== PUBLIC && !datei.startsWith(PUBLIC + sep))) return null;
-  let info = statSync(datei, { throwIfNoEntry: false });
-  if (info?.isDirectory()) {
-    datei = join(datei, "index.html");
-    info = statSync(datei, { throwIfNoEntry: false });
-  }
-  return info?.isFile() ? { datei, info } : null;
+  const datei = dateiUnter(adresse) ?? dateiUnter(posix.join(adresse, "index.html"));
+  return datei && { datei, info: statSync(datei) };
 }
 
 const KOPFZEILEN = kopfzeilenLesen();

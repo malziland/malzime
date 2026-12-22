@@ -65,21 +65,25 @@ async function hole(url) {
   return antwort.text();
 }
 
-/** Ablaufdatum des ausgelieferten Zertifikats. Ob ein Browser es annimmt, prueft
- *  der Abruf der Startseite; hier zaehlt nur das Datum — auch eines abgelaufenen. */
+/** Ablaufdatum des ausgelieferten Zertifikats. Ein abgelaufenes oder fremdes
+ *  Zertifikat bricht die Verbindung ab; der Grund steht dann in der Meldung. */
 export function zertifikatAblauf(host, port = 443) {
   if (process.env.ERREICHBARKEIT_ZERTIFIKAT) {
     const wert = process.env.ERREICHBARKEIT_ZERTIFIKAT;
-    return wert === "fehler" ? Promise.reject(new Error("Attrappe: keine Verbindung")) : Promise.resolve(new Date(wert));
+    return wert === "fehler"
+      ? Promise.reject(new Error("Attrappe: keine Verbindung"))
+      : Promise.resolve(new Date(wert));
   }
   return new Promise((fertig, scheitert) => {
-    const leitung = connect({ host, port, servername: host, rejectUnauthorized: false }, () => {
+    const leitung = connect({ host, port, servername: host }, () => {
       const ablauf = new Date(leitung.getPeerCertificate().valid_to);
       leitung.end();
       fertig(ablauf);
     });
     leitung.setTimeout(GEDULD_MS, () => leitung.destroy(new Error("keine Antwort")));
-    leitung.on("error", scheitert);
+    leitung.on("error", (err) =>
+      scheitert(err.code === "CERT_HAS_EXPIRED" ? new Error("Zertifikat ist abgelaufen") : err)
+    );
   });
 }
 
@@ -134,7 +138,9 @@ async function haupt() {
     }
     if (n < VERSUCHE) await new Promise((weiter) => setTimeout(weiter, PAUSE_MS));
   }
-  console.log(`::error::${SITE_URL} ist nach ${VERSUCHE} Versuchen nicht in Ordnung. Was tun: docs/RUNBOOK.md, Nachtlauf rot.`);
+  console.log(
+    `::error::${SITE_URL} ist nach ${VERSUCHE} Versuchen nicht in Ordnung. Was tun: docs/RUNBOOK.md, Nachtlauf rot.`
+  );
   return 1;
 }
 

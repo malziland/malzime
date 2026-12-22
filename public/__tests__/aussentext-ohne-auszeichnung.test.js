@@ -99,9 +99,18 @@ const UNTERLAGEN = [
     .map((name) => `docs/${name}`),
 ].filter((pfad) => existsSync(join(WURZEL, pfad)) && !IGNORIERT.has(pfad));
 
+const TAG = /<\/?(?:strong|em|b|i|u|mark|code|span|abbr|small|sub|sup|q|cite|a)\b[^>]*>/gi;
+/* Bis nichts mehr uebrig ist: Ein entferntes Tag kann ein neues zusammenschieben. */
+function ohneTags(text) {
+  let vorher;
+  do {
+    vorher = text;
+    text = text.replace(TAG, "");
+  } while (text !== vorher);
+  return text;
+}
 const ohneAuszeichnung = (text) =>
-  text
-    .replace(/<\/?(?:strong|em|b|i|u|mark|code|span|abbr|small|sub|sup|q|cite|a)\b[^>]*>/gi, "")
+  ohneTags(text)
     .replace(/(\*\*|__|`)/g, "")
     .replace(/(^|[\s(„"])[*_](?=\S)/g, "$1")
     .replace(/(?<=\S)[*_](?=[\s).,;:!?“"]|$)/g, "");

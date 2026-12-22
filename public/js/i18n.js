@@ -219,8 +219,9 @@ export function applyTranslations() {
     const key = /** @type {string} */ (el.getAttribute("data-i18n-src"));
     const pfad = t(key);
     if (pfad !== key) {
-      const buster = (el.getAttribute("src") || "").split("?")[1];
-      el.setAttribute("src", buster ? `${pfad}?${buster}` : pfad);
+      /* Die Kennung ist eine Zahl (?v=2026122207); nur als solche geht sie weiter. */
+      const buster = Number((el.getAttribute("src") || "").split("?v=")[1]);
+      el.setAttribute("src", buster ? `${pfad}?v=${buster}` : /** @type {string} */ (pfad));
     }
   });
 
@@ -251,8 +252,9 @@ export function applyTranslations() {
      Safe because strings come from our own locale files, not user input. */
   document.querySelectorAll("[data-i18n-html]").forEach((el) => {
     const key = /** @type {string} */ (el.getAttribute("data-i18n-html"));
-    const text = t(key);
-    if (text !== key) el.innerHTML = text;
+    /* Direkt aus der Sprachdatei, nie der Schluessel aus der Seite. */
+    const text = strings[key];
+    if (typeof text === "string") el.innerHTML = text;
   });
 
   /* ZULETZT — die Reihenfolge ist wesentlich. Der Block darüber ersetzt ganze

@@ -27,11 +27,13 @@
  * damit niemand hier eine Analyse zu starten versucht und sich wundert. Wer
  * Schnittstellen braucht, nimmt den Emulator.
  */
-import { readFileSync, existsSync, statSync } from "node:fs";
-import { join, extname, resolve, sep } from "node:path";
+import { readFileSync } from "node:fs";
+import { extname, resolve } from "node:path";
 import { lokalLauschen } from "./lokal-lauschen.mjs";
+import { verzeichnis } from "./public-verzeichnis.mjs";
 
 const WURZEL = resolve(process.cwd(), "public");
+const dateiUnter = verzeichnis(WURZEL);
 const PORT = Number(process.argv[2]) || 8099;
 
 const TYPEN = {
@@ -110,27 +112,17 @@ function antworte(req, res) {
     return;
   }
 
-  /* 1. Gibt es die Datei wirklich? Dann direkt ausliefern. */
-  let datei = join(WURZEL, pfad);
-  if (pfad === "/") datei = join(WURZEL, "index.html");
+  /* Klar abweisen, statt es der Regel "**" zu ueberlassen (sie zeigte die Startseite). */
+  if (pfad.includes("\0") || pfad.split("/").includes("..")) return nichtGefunden(res, "ausserhalb von public/");
 
-  /* Nie etwas ausserhalb von public/ (K-K01, 21.12.2026): "..%2f" kam vorher
-     bis zu den Dateien des Projekts, auch zu functions/.env.local. */
-  if (pfad.includes("\0") || !datei.startsWith(WURZEL + sep)) {
-    return nichtGefunden(res, "ausserhalb von public/");
-  }
-
-  if (!existsSync(datei) || statSync(datei).isDirectory()) {
+  /* 1. Gibt es die Datei wirklich? Nur was unter public/ liegt (public-verzeichnis.mjs). */
+  let datei = dateiUnter(pfad === "/" ? "/index.html" : pfad);
+  if (!datei) {
     /* 2. Sonst die Rewrite-Regeln, in der Reihenfolge von firebase.json. */
     const ziel = zielFuer(pfad);
-    if (!ziel) {
-      return nichtGefunden(res, `weder Datei noch Rewrite fuer ${pfad}`);
-    }
-    datei = join(WURZEL, ziel);
-  }
-
-  if (!existsSync(datei)) {
-    return nichtGefunden(res, `Ziel fehlt: ${datei}`);
+    if (!ziel) return nichtGefunden(res, `weder Datei noch Rewrite fuer ${pfad}`);
+    datei = dateiUnter(ziel);
+    if (!datei) return nichtGefunden(res, `Ziel fehlt: ${ziel}`);
   }
 
   res.writeHead(200, {

@@ -4,6 +4,21 @@ Alle relevanten Aenderungen an malziME werden hier dokumentiert.
 
 Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [Unveröffentlicht]
+
+### Behoben
+
+- **Der Text springt beim Öffnen der Seiten nicht mehr.** Die Schrift wird gleichzeitig
+  mit der Gestaltung geladen, und bis sie da ist, steht eine gleich breite Ersatzschrift.
+
+### Geändert — Rechtstexte
+
+- **Datenschutzerklärung:** nennt bei den dauerhaften Zählern auch Anzahl und Summe der
+  Bewertungen im Realitäts-Check und erklärt die Hilfsdatei für manche Android-Fotos.
+- **Nutzungsbedingungen:** Für echte Fotos von Kindern unter 14 im Workshop ist die
+  Einwilligung einer erziehungsberechtigten Person erforderlich, wie es weiter oben schon
+  stand. Profile heißen durchgehend „geraten“ statt „fiktiv“.
+
 ## [5.10.0] — 2026-12-22
 
 ### Behoben

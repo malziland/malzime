@@ -74,6 +74,82 @@
   unicode-range: U+0100-02BA, U+1E00-1E9F, U+2020, U+20A0-20AB, U+20AD-20C0;
 }
 
+/* ── Ersatzschrift, bis Poppins geladen ist ──
+   Eine Schrift, die schon auf dem Geraet liegt, auf die Laufweite von Poppins
+   gestreckt. Ohne das bricht der Text beim Eintreffen von Poppins anders um,
+   und alles darunter rutscht eine Zeile (Lighthouse 22.12.2026: CLS 0,221 auf
+   der Datenschutzseite). Die Prozentwerte sind gemessen: Breite von 4.000
+   Zeichen deutschem Fliesstext in Poppins geteilt durch die Breite in der
+   Ersatzschrift, je Staerke. Neue Schriftfassung -> neu messen.
+   Zwei Familien, weil size-adjust je Schrift gilt: Arial (Apple, Windows;
+   Liberation Sans ist breitengleich), Roboto (Android). Gleicher Zeichenbereich
+   wie Poppins, damit Pfeile und Symbole unveraendert bleiben. */
+
+@font-face {
+  font-family: "Poppins Ersatz Arial";
+  font-style: normal;
+  font-weight: 300;
+  src: local("Arial"), local("ArialMT"), local("Liberation Sans");
+  size-adjust: 110.2%;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+2000-206F, U+20AC, U+2122, U+2212, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Poppins Ersatz Arial";
+  font-style: normal;
+  font-weight: 400;
+  src: local("Arial"), local("ArialMT"), local("Liberation Sans");
+  size-adjust: 111.5%;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+2000-206F, U+20AC, U+2122, U+2212, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Poppins Ersatz Arial";
+  font-style: normal;
+  font-weight: 500;
+  src: local("Arial"), local("ArialMT"), local("Liberation Sans");
+  size-adjust: 112.8%;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+2000-206F, U+20AC, U+2122, U+2212, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Poppins Ersatz Arial";
+  font-style: normal;
+  font-weight: 700;
+  src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold");
+  size-adjust: 107.5%;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+2000-206F, U+20AC, U+2122, U+2212, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Poppins Ersatz Roboto";
+  font-style: normal;
+  font-weight: 300;
+  src: local("Roboto"), local("Roboto Regular"), local("Roboto-Regular");
+  size-adjust: 113%;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+2000-206F, U+20AC, U+2122, U+2212, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Poppins Ersatz Roboto";
+  font-style: normal;
+  font-weight: 400;
+  src: local("Roboto"), local("Roboto Regular"), local("Roboto-Regular");
+  size-adjust: 112.3%;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+2000-206F, U+20AC, U+2122, U+2212, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Poppins Ersatz Roboto";
+  font-style: normal;
+  font-weight: 500;
+  src: local("Roboto"), local("Roboto Regular"), local("Roboto-Regular");
+  size-adjust: 112.6%;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+2000-206F, U+20AC, U+2122, U+2212, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Poppins Ersatz Roboto";
+  font-style: normal;
+  font-weight: 700;
+  src: local("Roboto Bold"), local("Roboto-Bold");
+  size-adjust: 113.9%;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+2000-206F, U+20AC, U+2122, U+2212, U+FEFF, U+FFFD;
+}
+
 /* ── Design-Token (Hell = Standard: Seriöse Analyse, Papier-Look) ── */
 
 :root {
@@ -194,6 +270,8 @@ html {
 body {
   font-family:
     "Poppins",
+    "Poppins Ersatz Arial",
+    "Poppins Ersatz Roboto",
     system-ui,
     -apple-system,
     "Segoe UI",
@@ -316,7 +394,7 @@ body {
      und schob sie um die halbe Randhoehe nach oben — gemessen 7 px Versatz
      gegenueber dem Sprachumschalter, genau die Haelfte der frueheren 14 px.
      Der Abstand nach unten gehoert der Zeile. */
-  font-family: "Poppins", system-ui, sans-serif;
+  font-family: "Poppins", "Poppins Ersatz Arial", "Poppins Ersatz Roboto", system-ui, sans-serif;
   font-weight: 400;
   font-size: 22px;
   line-height: 1;

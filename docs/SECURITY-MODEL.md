@@ -2573,7 +2573,7 @@ jemand den Tab, während die Anmeldung selbst noch läuft, hängt es am Browser,
 das Abmelden noch ausführt. Gemessen am 22.12.2026 in Chromium, je 6 Versuche: Tab zu, während die Hilfsdatei
 noch lädt: 6 von 6 blieben angemeldet; sofort zu ohne Verzögerung: 2 von 6; nach fertiger Anmeldung: 0 von 6.
 In diesen Fällen bleibt der Programmcode bis zum nächsten Besuch liegen; der meldet ihn ab (gemessen: danach 0
-übrig). Die Datenschutzerklärung nennt den Fall seit 5.10.1.
+übrig). Die Datenschutzerklärung nennt den Fall seit 5.10.0.
 
 **Verworfen (vorerst).** Die Hilfsdatei erst anmelden, wenn jemand die
 Fotoauswahl öffnet: Dann gäbe es das Fenster nur bei Menschen, die wirklich ein

@@ -4,86 +4,6 @@ Alle relevanten Aenderungen an malziME werden hier dokumentiert.
 
 Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
-## [5.10.5] — 2026-12-22
-
-### Behoben
-
-- **Das Betriebsprotokoll trägt auch im Fehlerfall keinen Text aus einem Profil.** Schickte
-  die KI ein Profil in falscher Form, konnte die Fehlermeldung einen Satz daraus zitieren. In
-  den vorhandenen Protokollen kam das nicht vor. Ein solches Profil gilt jetzt als fehlend und
-  wird nachgefragt.
-- **Auf der Statistikseite sagt ein Screenreader den Sprachwechsel wieder an.**
-- Kommt eine Statusantwort ohne Inhalt an, fragt die Seite weiter, statt abzubrechen.
-- Die Verwaltung ändert nur noch auf ausdrückliches Absenden (POST), nie beim bloßen Aufruf.
-
-### Intern
-
-- **Keine Funktion im Projekt hat mehr als 23 Verzweigungen.** Zerlegt sind die sieben größten
-  übrigen Funktionen und der Kinderschutz-Filter (bisher bis zu 55, jetzt höchstens 12). An
-  den Regeln des Filters ändert sich nichts.
-- **Alle Programmdateien werden bei jeder Prüfung auf Typfehler geprüft,** im Browser wie am
-  Server. Ausgeliefert wird weiter genau der Quelltext, ohne Bauschritt.
-
-## [5.10.4] — 2026-12-22
-
-### Geändert
-
-- **Rechtstexte genauer, deutsch und englisch.** Die Datenschutzerklärung sagt jetzt, dass Google die
-  Website über ein weltweites Netz ausliefert (auch mit der Firma Fastly aus den USA), die IP-Adresse
-  dabei einige Monate aufbewahrt und auf welcher Grundlage Daten in die USA gelangen dürfen. Sie nennt,
-  dass die KI auf dem Foto auch das Gesicht sieht und auch Gesundheit und politische Richtung rät, und
-  erklärt genauer, was beim Zurückziehen der Einwilligung geschieht. Das Impressum nennt Berufsbezeichnung,
-  anwendbares Gewerberecht, Medieninhaber und grundlegende Richtung. In den Nutzungsbedingungen gilt die
-  Fassung, die bei der Nutzung dort steht, Stock-Fotos werden nicht mehr empfohlen und die gesetzliche
-  Haftung bleibt ausdrücklich bestehen.
-- **Hinweis für Workshops auf der Startseite:** Er nennt nur noch die KI-generierten Demo-Fotos, keine
-  älteren Bilder mehr.
-
-### Intern
-
-- **Die Foto-Annahme des Servers ist in benannte Schritte zerlegt.** Einlass (40 Verzweigungen),
-  Statusabfrage (37) und Laden des Fotos (21) haben jetzt höchstens 9. Neue Tests halten jeden Ausgang
-  samt Reihenfolge fest. Scheitert nur das Lesen eines Zugangswerts für die Nachricht zum Stundenlimit,
-  fällt nur die Nachricht aus.
-
-## [5.10.3] — 2026-12-22
-
-### Behoben
-
-- **Ein leeres Teil in der Antwort der KI lässt die Analyse nicht mehr scheitern.** Es wird
-  übersprungen, der Rest zählt.
-
-### Intern
-
-- **Der Aufruf der KI ist in benannte Schritte zerlegt.** Neun Funktionen hatten bis zu 43
-  Verzweigungen, jetzt hat keine mehr als 14. 142 neue Tests halten jeden Ausgang samt
-  Reihenfolge fest.
-
-## [5.10.2] — 2026-12-22
-
-### Intern
-
-- **Der Analyse-Ablauf im Browser ist in benannte Schritte zerlegt.** Bisher stand er in
-  einer Funktion mit 53 Verzweigungen, jetzt hat keine seiner Funktionen mehr als 15. Am
-  Verhalten ändert sich nichts; 88 neue Tests halten jeden Ausgang samt Reihenfolge fest.
-- **Neue Funktionen haben höchstens 15 Verzweigungen.** Was darüber lag, steht auf einer
-  Liste, die nur kürzer werden darf.
-
-## [5.10.1] — 2026-12-22
-
-### Behoben
-
-- **Der Text springt beim Öffnen der Seiten nicht mehr.** Die Schrift wird gleichzeitig
-  mit der Gestaltung geladen, und bis sie da ist, steht eine gleich breite Ersatzschrift.
-
-### Geändert — Rechtstexte
-
-- **Datenschutzerklärung:** nennt bei den dauerhaften Zählern auch Anzahl und Summe der
-  Bewertungen im Realitäts-Check und erklärt die Hilfsdatei für manche Android-Fotos.
-- **Nutzungsbedingungen:** Für echte Fotos von Kindern unter 14 im Workshop ist die
-  Einwilligung einer erziehungsberechtigten Person erforderlich, wie es weiter oben schon
-  stand. Profile heißen durchgehend „geraten“ statt „fiktiv“.
-
 ## [5.10.0] — 2026-12-22
 
 ### Behoben
@@ -114,6 +34,17 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
   der richtigen Sprache nachgefragt, leere Karten ebenso.
 - Ein gesenktes Stundenlimit gilt sofort, und nach einem abgelaufenen Boost lässt es sich
   gleich wieder anheben. Ein gelungener Boost meldet immer Erfolg.
+- **Der Text springt beim Öffnen der Seiten nicht mehr.** Die Schrift wird gleichzeitig
+  mit der Gestaltung geladen, und bis sie da ist, steht eine gleich breite Ersatzschrift.
+- **Ein leeres Teil in der Antwort der KI lässt die Analyse nicht mehr scheitern.** Es wird
+  übersprungen, der Rest zählt.
+- **Das Betriebsprotokoll trägt auch im Fehlerfall keinen Text aus einem Profil.** Schickte
+  die KI ein Profil in falscher Form, konnte die Fehlermeldung einen Satz daraus zitieren. In
+  den vorhandenen Protokollen kam das nicht vor. Ein solches Profil gilt jetzt als fehlend und
+  wird nachgefragt.
+- **Auf der Statistikseite sagt ein Screenreader den Sprachwechsel wieder an.**
+- Kommt eine Statusantwort ohne Inhalt an, fragt die Seite weiter, statt abzubrechen.
+- Die Verwaltung ändert nur noch auf ausdrückliches Absenden (POST), nie beim bloßen Aufruf.
 
 ### Sicherheit
 
@@ -129,6 +60,24 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 - Die lokale Vorschau für die Entwicklung ist nur noch auf dem eigenen Rechner erreichbar
   und gibt nur Dateien der Website heraus.
 
+### Geändert
+
+- **Datenschutzerklärung:** nennt bei den dauerhaften Zählern auch Anzahl und Summe der
+  Bewertungen im Realitäts-Check und erklärt die Hilfsdatei für manche Android-Fotos.
+- **Nutzungsbedingungen:** Für echte Fotos von Kindern unter 14 im Workshop ist die
+  Einwilligung einer erziehungsberechtigten Person erforderlich, wie es weiter oben schon
+  stand. Profile heißen durchgehend „geraten“ statt „fiktiv“.
+- **Rechtstexte genauer, deutsch und englisch.** Die Datenschutzerklärung sagt jetzt, dass Google die
+  Website über ein weltweites Netz ausliefert (auch mit der Firma Fastly aus den USA), die IP-Adresse
+  dabei einige Monate aufbewahrt und auf welcher Grundlage Daten in die USA gelangen dürfen. Sie nennt,
+  dass die KI auf dem Foto auch das Gesicht sieht und auch Gesundheit und politische Richtung rät, und
+  erklärt genauer, was beim Zurückziehen der Einwilligung geschieht. Das Impressum nennt Berufsbezeichnung,
+  anwendbares Gewerberecht, Medieninhaber und grundlegende Richtung. In den Nutzungsbedingungen gilt die
+  Fassung, die bei der Nutzung dort steht, Stock-Fotos werden nicht mehr empfohlen und die gesetzliche
+  Haftung bleibt ausdrücklich bestehen.
+- **Hinweis für Workshops auf der Startseite:** Er nennt nur noch die KI-generierten Demo-Fotos, keine
+  älteren Bilder mehr.
+
 ### Betrieb
 
 - Ein Push, der nicht zugestellt wird, eine ausgefallene tägliche Wache und ein
@@ -140,6 +89,18 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
   Zeitpläne laufen.
 - Die Prüfungen der Pipeline sehen mehr: Betriebswerte in weiteren Schreibweisen, stillgelegte
   Prüfeinstellungen, die Foto-Hilfsdatei, jede Sprache auf dem Server.
+
+### Intern
+
+- **Der Programmcode ist in kleine, benannte Schritte zerlegt:** Analyse-Ablauf im Browser,
+  Aufruf der KI, Foto-Annahme des Servers und Kinderschutz-Filter. Bisher hatten einzelne
+  Funktionen bis zu 55 Verzweigungen, jetzt hat keine mehr als 23, und neue dürfen
+  höchstens 15 haben. Am Verhalten und an den Regeln des Filters ändert der Umbau nichts;
+  neue Tests halten jeden Ausgang samt Reihenfolge fest.
+- Scheitert nur das Lesen eines Zugangswerts für die Nachricht zum Stundenlimit, fällt nur
+  die Nachricht aus.
+- **Alle Programmdateien werden bei jeder Prüfung auf Typfehler geprüft,** im Browser wie am
+  Server. Ausgeliefert wird weiter genau der Quelltext, ohne Bauschritt.
 
 ## [5.9.0] — 2026-12-19
 

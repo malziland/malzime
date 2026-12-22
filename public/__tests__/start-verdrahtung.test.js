@@ -165,4 +165,21 @@ describe("wo der Sprachumschalter sitzt", () => {
     expect(knoepfe.map((b) => b.getAttribute("tabindex"))).toEqual(["0", "0"]);
     expect(wahl.querySelector(".sprach-schieber").getAttribute("aria-hidden")).toBe("true");
   });
+
+  it("die Rueckfragen sind mit Tastatur und Vorleseprogramm bedienbar", async () => {
+    await baue('<header class="hero"><h1>x</h1></header>');
+    const fenster = [...document.querySelectorAll(".sw-modal")];
+    expect(fenster.length).toBeGreaterThan(1);
+    expect(new Set(fenster.map((f) => f.id)).size).toBe(fenster.length);
+    for (const f of fenster) {
+      expect(f.closest(".sw-grund").hidden).toBe(true);
+      expect(f.getAttribute("role")).toBe("dialog");
+      expect(f.getAttribute("aria-modal")).toBe("true");
+      expect(f.querySelector(`#${f.getAttribute("aria-labelledby")}`).tagName).toBe("H2");
+      const knoepfe = [...f.querySelectorAll("button")];
+      expect(knoepfe).toHaveLength(3);
+      for (const k of knoepfe) expect([k.type, k.getAttribute("tabindex")]).toEqual(["button", "0"]);
+      expect(f.querySelector(".sw-schliessen span").getAttribute("aria-hidden")).toBe("true");
+    }
+  });
 });

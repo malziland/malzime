@@ -263,6 +263,7 @@ Für Google Cloud Tasks gibt es keinen Emulator. Im Lokal-Modus (`QUEUE_LOCAL=1`
 | `mistral-http.js` | Netzschicht zu Mistral: Anfrage, Zeitgrenzen, Wiederholung bei Überlast |
 | `mistral-strom.js` | Den Datenstrom einer Antwort lesen, während sie entsteht, und den Live-Text weitergeben (vorher durch den Kinderschutz) |
 | `mistral-antwort.js` | Auswertung der KI-Antwort: Live-Text, fehlende Karten, Maskierung (`escapeXml`) |
+| `mistral-ergebnis.js` | Aus der gelesenen Antwort das Ergebnis bauen: Alter bestimmen (lesbar oder nicht), verbindliche Angaben auf die Karten schreiben, beide Profile zusammensetzen |
 | `mistral-fehler.js` | Fehlerantworten von Mistral in einen Fehler übersetzen, auch mit HTTP 200 oder mitten im Strom; nur Status und Fehlercode, nie Antworttext |
 | `mistral-nachfrage.js` | Fehlende Teile einer Antwort erkennen und aus der Nachfrage nachtragen (eine Regel für „fehlt“); ob die KI abgelehnt hat (`istAbsage`) |
 | `kurzauftrag.js` | Auftrag und festes Antwortschema für Mistral 5 Nano (vorbereitet, nicht in Betrieb), aus dem normalen Auftrag abgeleitet; Unterschiede in `locales/*/kurzauftrag.js` |

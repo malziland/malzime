@@ -129,7 +129,10 @@ ZEILEN_GRENZEN = {
     # ANGEHOBEN 19.11.2026 auf 850 fuer den Modellschalter: Analyse, Neuversuch,
     # Nachfrage und Werbe-Aufruf halten das Modell des ersten Aufrufs fest —
     # das gehoert in den Ablauf des Aufrufs, nicht in eine Hilfsdatei.
-    "functions/src/mistral.js": 850,
+    # GESENKT 22.12.2026 von 850: Alter, Karten und Profile entstehen in
+    # mistral-ergebnis.js, der Datenstrom wird in mistral-strom.js gelesen.
+    "functions/src/mistral.js": 615,
+    "functions/src/mistral-ergebnis.js": 205,
     # Abgetrennt 13.10.2026: was am Auftrag je Analyse wechselt (Marken-Sperre,
     # Formvorlage). mistral.js waere mit der Vorlagenwahl auf 814 gewachsen.
     "functions/src/auftrag-wechsel.js": 95,
@@ -157,7 +160,9 @@ ZEILEN_GRENZEN = {
     # von 1681 auf 1438 Zeilen gefallen.
     # ANGEHOBEN 01.11.2026 fuer den Wechsel auf Large 4: Erkennung von KI-Absagen, reine Funktionen
     # wie der Rest der Datei.
-    "functions/src/mistral-antwort.js": 360,
+    # ANGEHOBEN 22.12.2026 von 360: Die Begruendungen zu Live-Text und Karten
+    # standen noch in mistral.js und liegen jetzt bei ihren Funktionen.
+    "functions/src/mistral-antwort.js": 415,
     # 1410 seit 01.11.2026: Der Schlusstext fuer Large 4 gehoert zur Tipp-Schleife.
     "public/js/live-anzeige.js": 1410,
     # Der Netzzugriff des Frontends. 10.09.2026: Wake-Lock und

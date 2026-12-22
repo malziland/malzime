@@ -89,6 +89,7 @@ functions/src/              Firebase Cloud Functions (2nd Gen, Node 24, europe-w
   mistral-http.js           Netzschicht zu Mistral: Anfrage, Zeitgrenzen, Wiederholung bei Ueberlast
   mistral-strom.js          Den Datenstrom einer Antwort lesen und den Live-Text weitergeben (durch den Kinderschutz)
   mistral-antwort.js        Auswertung der KI-Antwort: Live-Text, fehlende Karten, Maskierung
+  mistral-ergebnis.js       Aus der gelesenen Antwort das Ergebnis bauen: Alter bestimmen, Karten und Profile zusammensetzen
   mistral-fehler.js         Fehlerantworten der KI in einen Fehler uebersetzen: nur Status und Code, nie Antworttext
   mistral-nachfrage.js      Fehlende Teile einer Antwort erkennen und nachtragen; hat die KI abgelehnt?
   kurzauftrag.js            Auftrag und festes Antwortschema fuer Mistral 5 Nano (vorbereitet), aus dem normalen Auftrag abgeleitet

@@ -7,7 +7,7 @@
  * HERAUSGELOEST AUS minor-safety.js am 17.09.2026: Die Datei war mit der neuen
  * Erkennung auf fast 500 Zeilen gewachsen (Grenze 400, pruefe-kopplung.py).
  * Hier stehen nur reine Textpruefungen — kein Filter, keine Listen. Genutzt
- * von minor-safety.js (Stufe 2), mistral.js (Alterskarte) und
+ * von minor-safety.js (Stufe 2), mistral-ergebnis.js (Alterskarte) und
  * mistral-antwort.js (Live-Anzeige). Die Zahl-Lesung selbst steht seit
  * 05.10.2026 in alters-auslese.js; ihre Funktionen werden hier
  * weitergereicht.
@@ -46,7 +46,7 @@ const {
    nennt es ein Alter ohne eine einzige Ziffer ("~dreizehn Jahre"), gilt das
    Alter als NICHT LESBAR:
      - Die Alterskarte zeigt dann einen festen Satz statt eines geflickten
-       Textes (alterskarteText in mistral.js, Satz aus alterNichtLesbarText).
+       Textes (alterskarteText in mistral-ergebnis.js, Satz aus alterNichtLesbarText).
      - Der Kinderschutz-Filter laesst Stufe 2 greifen (minor-safety.js).
    Zahlwoerter ("etwa dreizehn", "Mitte vierzig", "in his teens") sind eine
    LESBARE Angabe: Sie werden fuer die Pruefung und fuer die Altersauslese in

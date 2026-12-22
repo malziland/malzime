@@ -274,7 +274,7 @@ function applyBounds(parsed) {
   boundProfileLevel(parsed.standard);
   boundProfileLevel(parsed.beast);
 
-  /* Die beiden Anker aus hard_facts stellt mistral.js den Karten voran. Als
+  /* Die beiden Anker aus hard_facts stellt mistral-ergebnis.js den Karten voran. Als
      Text gilt fuer sie die Laenge eines Kartenwerts; die Herkunft zaehlt nur
      als Text. Ein Altersanker ohne Textform bleibt stehen: Ihn liest die
      Altersauslese mit (alters-lesbarkeit.js, ankerAlsText). */
@@ -388,7 +388,7 @@ function parseSafely(text, options = {}) {
 module.exports = {
   parseSafely,
   applyBounds,
-  /* Kanonische Laengengrenze eines Kartenwerts. Wird auch in mistral.js
+  /* Kanonische Laengengrenze eines Kartenwerts. Wird auch in mistral-ergebnis.js
      gebraucht (Anker-Voranstellung, BUG-2026-08-20-26) — dort NICHT wiederholen,
      sonst driften zwei Zahlen auseinander. */
   STRING_BOUND_CATEGORY,

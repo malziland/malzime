@@ -9,11 +9,7 @@
   "functions/src/statistik.js#beitragEinesAuftrags": 19,
   "functions/src/wartezeit-wache.js#pruefeWartezeit": 17,
   "functions/src/werbe-wache.js#durchgang": 16,
-  "public/js/exif.js#prepareImage": 16,
-  "public/js/exif.js#sniffFormat": 21,
   "public/js/live-anzeige.js#ohne-namen": 17,
   "public/js/live-anzeige.js#starteEnthuellung": 18,
-  "public/js/live-anzeige.js#welle": 19,
-  "public/js/realitaets-check.js#zitatFuer": 19,
-  "public/js/render.js#renderGpsMap": 17
+  "public/js/live-anzeige.js#welle": 19
 }

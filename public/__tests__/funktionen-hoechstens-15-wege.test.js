@@ -19,7 +19,7 @@ import { ESLint } from "eslint";
 const WURZEL = join(import.meta.dirname, "..", "..");
 const GRENZE = 15;
 /* Wird jemand kleiner, sinkt diese Zahl mit; sie steigt nie. */
-const HOECHSTENS_AUSNAHMEN = 17;
+const HOECHSTENS_AUSNAHMEN = 13;
 const AUSNAHMEN = JSON.parse(readFileSync(join(WURZEL, "scripts", "funktionen-ausnahmen.json"), "utf8"));
 
 async function messe(muster, sourceType, text) {

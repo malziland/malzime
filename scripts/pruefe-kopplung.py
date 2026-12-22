@@ -87,7 +87,7 @@ ZEILEN_GRENZEN = {
     # das soll sie.
     "functions/src/locales/de/muster.js": 470,
     "functions/src/locales/en/muster.js": 445,
-    "public/js/exif.js": 445,  # neu 22.12.2026, vorher knapp unter 400 Zeilen
+    "public/js/exif.js": 470,  # 22.12.2026 von 445: benannte Schritte samt Koepfen, keine neue Logik
     "functions/src/minor-safety.js": 450,  # neu 22.12.2026, vorher 395 Zeilen; dazu kamen nur Typangaben als Kommentare
     "public/js/realitaets-check.js": 505,
     "public/js/sprachumschalter.js": 685,  # 22.12.2026 von 680: Der laufende Wechsel steht in state.sprachwechsel

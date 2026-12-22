@@ -532,16 +532,96 @@ function meldeKartenAusfall(fehler) {
   }
 }
 
+/** Die Adresse zu diesem Ort: die eben ermittelte (und ab jetzt gemerkte), sonst
+ * die gemerkte derselben Aufnahme, sonst null.
+ * @param {string|null} ermittelt
+ * @param {number} lat
+ * @param {number} lng */
+function adresseMitGedaechtnis(ermittelt, lat, lng) {
+  /* BUG-2026-08-20-06: Beim zweiten Aufbau derselben Analyse (Moduswechsel,
+     Ausdruck) ist `pendingGeocode` bereits verbraucht. Ohne Gedaechtnis stuenden
+     dort ab dann nur noch Koordinaten — die Adresse war weg.
+     Der Cache haengt an den Koordinaten: Er greift nur, wenn es dieselbe
+     Aufnahme ist. */
+  if (ermittelt) {
+    state.geocodeCache = { lat, lng, address: ermittelt };
+    return ermittelt;
+  }
+  const gemerkt = state.geocodeCache;
+  return gemerkt && gemerkt.lat === lat && gemerkt.lng === lng ? gemerkt.address : null;
+}
+
+/** @param {string|null} address
+ * @param {string} koordinaten */
+function ortszeileZeichnen(address, koordinaten) {
+  /* Der Ort steht als Zeile UEBER der Karte, nicht in einer Sprechblase.
+     Bis v3.8.1 oeffnete sich eine Leaflet-Sprechblase von selbst und verdeckte
+     die halbe Karte — auf dem Handy lief sie ueber den Rand hinaus und die
+     Zoom-Tasten schnitten den Text ab ("ur location" statt "Your location").
+     Schloss man sie, war die Adresse ganz weg. Als Zeile ist sie am
+     Bildschirm immer da, kopierbar und fuer Screenreader normaler Text.
+     (Gedruckt wird der Ortsbereich nicht: Das Druck-Stilblatt blendet
+     `#gpsMap` aus.) */
+  const ortText = address ? escapeHtml(address) : koordinaten;
+  elements.gpsMap.innerHTML = `
+    <div class="map-wrapper">
+      <h3>${t("gps.sectionTitle")}</h3>
+      <p class="gps-address">${ortText}</p>
+      <div id="gpsMapLeaflet"></div>
+      <p class="gps-hinweis">${t("gps.zoomHint")}</p>
+    </div>
+  `;
+}
+
+/** @param {number} lat
+ * @param {number} lng */
+function beweglicheKarteZeichnen(lat, lng) {
+  /* Die Karte darf das Scrollen der Seite nicht kapern.
+       Mausrad:  aus. Sonst zoomt die Karte, sobald der Zeiger beim Scrollen
+                 ueber sie faehrt — die Seite bleibt stehen.
+       Ziehen:   am Finger aus. Sonst faengt die 240 Bildpunkte hohe Karte
+                 den Finger, und die Seite scrollt nicht weiter. Zwei Finger
+                 bewegen und zoomen weiterhin (touchZoom bleibt an), die
+                 Tasten + und - ebenfalls. */
+  const amFinger = typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
+  const karte = L.map("gpsMapLeaflet", {
+    scrollWheelZoom: false,
+    dragging: !amFinger,
+  }).setView([lat, lng], 15);
+  state.gpsMapInstance = karte;
+
+  /* Quellenangabe: Die OSM-Lizenz verlangt eine Nennung MIT Verweis auf die
+     Lizenzseite. Bis v3.8.1 stand dort nur der unverlinkte Text
+     "© OpenStreetMap" — Nennung ja, Verweis nein. */
+  /* Beide Verweise in einen NEUEN Tab. Sonst ersetzt ein Klick auf die
+     Quellenangabe die laufende Analyse durch die OpenStreetMap-Seite — das
+     Ergebnis ist dann weg. Gefunden vom Nutzer am 2026-08-19: "Ich kann nicht
+     meine eigene Seite ueberschreiben." `rel` verhindert, dass die neue Seite
+     auf das oeffnende Fenster zugreifen kann. */
+  karte.attributionControl.setPrefix(
+    '<a href="https://leafletjs.com" target="_blank" rel="noopener noreferrer">Leaflet</a>'
+  );
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    attribution: t("gps.osmCredit"),
+    referrerPolicy: "origin",
+  }).addTo(karte);
+
+  /* Eigener Zeiger in Rost (ORTSZEIGER_SVG, js/geocoding.js). Als divIcon,
+     damit keine weitere Bilddatei geladen werden muss. */
+  const zeiger = L.divIcon({
+    className: "gps-zeiger",
+    html: ORTSZEIGER_SVG,
+    iconSize: [28, 37],
+    iconAnchor: [14, 37],
+  });
+  L.marker([lat, lng], { icon: zeiger, title: t("gps.popup") }).addTo(karte);
+}
+
 /** @param {Pick<Anzeigeergebnis,"exif">} data */
 async function renderGpsMap(data) {
   const exif = data.exif || {};
-  const meinAufbau = ++kartenAufbau;
-
-  if (state.gpsMapInstance) {
-    state.gpsMapInstance.remove();
-    state.gpsMapInstance = null;
-  }
-  elements.gpsMap.innerHTML = "";
+  kartenAufbauVerwerfen();
+  const meinAufbau = kartenAufbau;
 
   /* Zweite Sperre neben gpsAusTags in exif.js (05.09.2026): Was keine Zahl
      ist, ist keine Koordinate. Leaflet wirft bei NaN, und der Abschnitt
@@ -556,7 +636,8 @@ async function renderGpsMap(data) {
      Kachel, keine Ortsaufloesung (js/geocoding.js). Entschieden wird an der
      Aufnahme (state.lastFile), nicht an den Koordinaten, und bevor irgendetwas
      abgewartet wird. */
-  const festerOrtsbereich = festerOrtsbereichHtml(state.lastFile, `${lat.toFixed(5)}, ${lng.toFixed(5)}`);
+  const koordinaten = `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+  const festerOrtsbereich = festerOrtsbereichHtml(state.lastFile, koordinaten);
   if (festerOrtsbereich) {
     elements.gpsMap.innerHTML = festerOrtsbereich;
     return;
@@ -568,83 +649,17 @@ async function renderGpsMap(data) {
     /* BUG-002: Lokale Referenz — verhindert dass ein neueres Geocoding-Promise
        ueberschrieben wird wenn zwischen await und Cleanup eine neue Analyse startet */
     const geocodePromise = state.pendingGeocode;
-    let address = geocodePromise ? await geocodePromise : null;
+    const ermittelt = geocodePromise ? await geocodePromise : null;
     /* Waehrend des Wartens ueberholt (siehe kartenAufbau): nichts zeichnen. */
     if (meinAufbau !== kartenAufbau) return;
     if (state.pendingGeocode === geocodePromise) state.pendingGeocode = null;
 
-    /* BUG-2026-08-20-06: Beim zweiten Aufbau derselben Analyse (Moduswechsel,
-       Ausdruck) ist `pendingGeocode` bereits verbraucht. Ohne Gedaechtnis stuenden
-       dort ab dann nur noch Koordinaten — die Adresse war weg.
-       Der Cache haengt an den Koordinaten: Er greift nur, wenn es dieselbe
-       Aufnahme ist. */
-    const passtZuCache = state.geocodeCache && state.geocodeCache.lat === lat && state.geocodeCache.lng === lng;
-    if (address) {
-      state.geocodeCache = { lat, lng, address };
-    } else if (passtZuCache) {
-      address = /** @type {{ address: string }} */ (state.geocodeCache).address;
-    }
-
-    /* Der Ort steht als Zeile UEBER der Karte, nicht in einer Sprechblase.
-       Bis v3.8.1 oeffnete sich eine Leaflet-Sprechblase von selbst und verdeckte
-       die halbe Karte — auf dem Handy lief sie ueber den Rand hinaus und die
-       Zoom-Tasten schnitten den Text ab ("ur location" statt "Your location").
-       Schloss man sie, war die Adresse ganz weg. Als Zeile ist sie am
-       Bildschirm immer da, kopierbar und fuer Screenreader normaler Text.
-       (Gedruckt wird der Ortsbereich nicht: Das Druck-Stilblatt blendet
-       `#gpsMap` aus.) */
-    const ortText = address ? escapeHtml(address) : `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
-    elements.gpsMap.innerHTML = `
-      <div class="map-wrapper">
-        <h3>${t("gps.sectionTitle")}</h3>
-        <p class="gps-address">${ortText}</p>
-        <div id="gpsMapLeaflet"></div>
-        <p class="gps-hinweis">${t("gps.zoomHint")}</p>
-      </div>
-    `;
+    ortszeileZeichnen(adresseMitGedaechtnis(ermittelt, lat, lng), koordinaten);
 
     /* Erst hier: Der Ort steht auch ohne Karten-Programm da (S1-K05). */
     if (typeof L === "undefined") throw new Error("Leaflet nicht geladen");
 
-    /* Die Karte darf das Scrollen der Seite nicht kapern.
-         Mausrad:  aus. Sonst zoomt die Karte, sobald der Zeiger beim Scrollen
-                   ueber sie faehrt — die Seite bleibt stehen.
-         Ziehen:   am Finger aus. Sonst faengt die 240 Bildpunkte hohe Karte
-                   den Finger, und die Seite scrollt nicht weiter. Zwei Finger
-                   bewegen und zoomen weiterhin (touchZoom bleibt an), die
-                   Tasten + und - ebenfalls. */
-    const amFinger = typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
-    const karte = L.map("gpsMapLeaflet", {
-      scrollWheelZoom: false,
-      dragging: !amFinger,
-    }).setView([lat, lng], 15);
-    state.gpsMapInstance = karte;
-
-    /* Quellenangabe: Die OSM-Lizenz verlangt eine Nennung MIT Verweis auf die
-       Lizenzseite. Bis v3.8.1 stand dort nur der unverlinkte Text
-       "© OpenStreetMap" — Nennung ja, Verweis nein. */
-    /* Beide Verweise in einen NEUEN Tab. Sonst ersetzt ein Klick auf die
-       Quellenangabe die laufende Analyse durch die OpenStreetMap-Seite — das
-       Ergebnis ist dann weg. Gefunden vom Nutzer am 2026-08-19: "Ich kann nicht
-       meine eigene Seite ueberschreiben." `rel` verhindert, dass die neue Seite
-       auf das oeffnende Fenster zugreifen kann. */
-    karte.attributionControl.setPrefix(
-      '<a href="https://leafletjs.com" target="_blank" rel="noopener noreferrer">Leaflet</a>'
-    );
-    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      attribution: t("gps.osmCredit"),
-      referrerPolicy: "origin",
-    }).addTo(karte);
-
-    /* Eigener Zeiger in Rost (ORTSZEIGER_SVG, js/geocoding.js). Als divIcon,
-       damit keine weitere Bilddatei geladen werden muss. */
-    const zeiger = L.divIcon({
-      className: "gps-zeiger",
-      html: ORTSZEIGER_SVG,
-      iconSize: [28, 37],
-      iconAnchor: [14, 37],
-    });
-    L.marker([lat, lng], { icon: zeiger, title: t("gps.popup") }).addTo(karte);
+    beweglicheKarteZeichnen(lat, lng);
   } catch (fehler) {
     /* BUG-015: Leaflet-Fehler abfangen statt Unhandled Promise Rejection.
        BUG-2026-08-20-17: Faellt die Karte fuer alle aus (kaputtes Leaflet, Fehler

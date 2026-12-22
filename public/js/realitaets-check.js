@@ -120,23 +120,26 @@ function kuerzen(text) {
   return text.slice(0, ZITAT_MAX_ZEICHEN - 1).trimEnd() + "…";
 }
 
+/** Text einer Kategorie-Karte, "" wenn es sie nicht gibt.
+ * @param {Partial<Profil>} profil
+ * @param {string} karte */
+function kartenText(profil, karte) {
+  const eintrag = (profil.categories || {})[karte];
+  return (eintrag && eintrag.value) || "";
+}
+
 /** Das Zitat je Frage — direkt aus dem gerenderten Profil des aktiven Modus.
  * @param {string} key
  * @param {Partial<Profil>} profil */
 function zitatFuer(key, profil) {
-  const kategorien = profil.categories || {};
   switch (key) {
     case "alter":
     case "geschlecht":
-      return (kategorien.alter_geschlecht && kategorien.alter_geschlecht.value) || "";
+      return kartenText(profil, "alter_geschlecht");
     case "interessen":
-      return (kategorien.interessen && kategorien.interessen.value) || "";
+      return kartenText(profil, "interessen");
     case "charakter":
-      return (
-        (kategorien.charakterzuege && kategorien.charakterzuege.value) ||
-        (kategorien.persoenlichkeit && kategorien.persoenlichkeit.value) ||
-        ""
-      );
+      return kartenText(profil, "charakterzuege") || kartenText(profil, "persoenlichkeit");
     case "werbung":
       return (profil.ad_targeting || []).slice(0, 3).join(", ");
     case "manipulation":

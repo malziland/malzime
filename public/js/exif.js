@@ -4,6 +4,27 @@ import exifr from "../lib/exifr/lite.esm.mjs";
 import { heicZuCanvas } from "./heic.js";
 import { mitFrist } from "./netz-hilfen.js";
 
+/** Anfang der Datei (hexadezimal) und Formatklasse; keine Kennung ist Anfang einer
+ * anderen, die Reihenfolge ist also gleichgueltig.
+ * @type {Array<[string, string]>} */
+const DATEIANFAENGE = [
+  ["ffd8", "jpeg"],
+  ["89504e47", "png"],
+  ["47494638", "gif"],
+  ["49492a00", "tiff"],
+  ["4d4d002a", "tiff"],
+  ["424d", "bmp"],
+];
+
+/** ISO-BMFF (HEIC/HEIF/AVIF): Byte 4-7 = "ftyp", danach die Marke.
+ * @param {string} marke */
+function isoBmffArt(marke) {
+  const brand = marke.toLowerCase();
+  if (brand.startsWith("hei") || brand.startsWith("mif") || brand.startsWith("msf")) return "heic";
+  if (brand.startsWith("avi")) return "avif";
+  return "isobmff-" + brand.replace(/[^a-z0-9]/g, "");
+}
+
 /** Erkennt die Formatklasse eines Bildes an den ersten Bytes ("Magic Bytes").
    Dient der Diagnose, WAS hochgeladen wurde, wenn der Browser ein Bild nicht
    oeffnen kann (image_decode_failed) — z.B. heic von einem Nicht-Apple-Geraet.
@@ -15,21 +36,12 @@ export function sniffFormat(bytes) {
     const buf = bytes.slice(0, 16);
     if (buf.length < 12) return "leer";
     const hex4 = [...buf.slice(0, 4)].map((b) => b.toString(16).padStart(2, "0")).join("");
+    const bekannt = DATEIANFAENGE.find(([anfang]) => hex4.startsWith(anfang));
+    if (bekannt) return bekannt[1];
+    const at4 = String.fromCharCode(buf[4], buf[5], buf[6], buf[7]);
     const at8 = String.fromCharCode(buf[8], buf[9], buf[10], buf[11]);
-    if (buf[0] === 0xff && buf[1] === 0xd8) return "jpeg";
-    if (hex4 === "89504e47") return "png";
-    if (hex4 === "47494638") return "gif";
     if (hex4 === "52494646" && at8 === "WEBP") return "webp";
-    if (hex4 === "49492a00" || hex4 === "4d4d002a") return "tiff";
-    if (buf[0] === 0x42 && buf[1] === 0x4d) return "bmp";
-    /* ISO-BMFF (HEIC/HEIF/AVIF): Byte 4-7 = "ftyp", danach die Marke. */
-    if (buf[4] === 0x66 && buf[5] === 0x74 && buf[6] === 0x79 && buf[7] === 0x70) {
-      const brand = at8.toLowerCase();
-      if (brand.startsWith("hei") || brand.startsWith("mif") || brand.startsWith("msf")) return "heic";
-      if (brand.startsWith("avi")) return "avif";
-      return "isobmff-" + brand.replace(/[^a-z0-9]/g, "");
-    }
-    return "unbekannt";
+    return at4 === "ftyp" ? isoBmffArt(at8) : "unbekannt";
   } catch (_) {
     return "lesefehler";
   }
@@ -357,16 +369,13 @@ export function leseFoto(file, auswahlZeit) {
   });
 }
 
-/** @param {File} file
- * @param {{ bytes?: ArrayBuffer, auswahlZeit?: number|null }} [optionen]
- * @returns {Promise<Aufbereitung>} */
-export async function prepareImage(file, optionen = {}) {
-  const buffer = optionen.bytes || (await readFileBytes(file, optionen.auswahlZeit));
-  const bytes = new Uint8Array(buffer);
-
-  /* EXIF im Browser parsen — GPS bleibt lokal, nur Kamera-Daten an Server */
+/** EXIF im Browser parsen — GPS bleibt lokal, nur Kamera-Daten an Server: `exif`
+ * traegt hoechstens Hersteller und Modell, Ort und Zeit stehen daneben.
+ * @param {ArrayBuffer} buffer
+ * @returns {Promise<Pick<Aufbereitung, "exif"|"dateTimeOriginal"|"gps">>} */
+async function zusatzdatenLesen(buffer) {
   /** @type {Kameradaten} */
-  let exif = {};
+  const exif = {};
   let gps = null;
   let dateTimeOriginal = null;
   try {
@@ -385,6 +394,16 @@ export async function prepareImage(file, optionen = {}) {
   } catch (_) {
     /* EXIF parse failed — continue without */
   }
+  return { exif, dateTimeOriginal, gps };
+}
+
+/** @param {File} file
+ * @param {{ bytes?: ArrayBuffer, auswahlZeit?: number|null }} [optionen]
+ * @returns {Promise<Aufbereitung>} */
+export async function prepareImage(file, optionen = {}) {
+  const buffer = optionen.bytes || (await readFileBytes(file, optionen.auswahlZeit));
+  const bytes = new Uint8Array(buffer);
+  const { exif, dateTimeOriginal, gps } = await zusatzdatenLesen(buffer);
 
   /* Bild oeffnen — aus der In-Memory-Kopie, nicht aus der Datei-Referenz
      (siehe readFileBytes). Zuerst der Browser selbst; kann er das Format nicht

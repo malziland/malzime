@@ -6,7 +6,7 @@
  * 19.12.2026; config.js reicht alles weiter.
  */
 
-/* BLEIBT IM CODE — was je Modell am Aufruf anders ist, an einer Stelle.
+/** BLEIBT IM CODE — was je Modell am Aufruf anders ist, an einer Stelle.
    Large 4 denkt vor jeder Antwort nach, und das Nachdenken zaehlt zu den
    Antwort-Token. Die kleinste Stufe ist seit Oktober 2026 "low"; "none" lehnt
    Mistral ab (gemessen 31.10.2026, HTTP 400). Deshalb braucht der kleine
@@ -37,7 +37,8 @@
    das gewaehlte Modell und lehnt ihn ab, wenn er nicht passt — dann
    meldet sich die satzWache, statt dass Antworten still abgeschnitten werden.
    Gleichzeitige Analysen und Warteschlangen-Rate bleiben modellunabhaengig:
-   Die Bremse ist Mistrals Grenze je Minute (produktiv-satz.js). */
+   Die Bremse ist Mistrals Grenze je Minute (produktiv-satz.js).
+   @type {Record<string, ModellEinstellung>} */
 const MODELL_EINSTELLUNGEN = {
   /* 300 s und 5000 Token: die Werte, mit denen Large 3 bis 01.11.2026 lief
      (rund 2.800 Ausgabe-Token je Analyse, gemessen 19.11.2026). */
@@ -98,19 +99,25 @@ const ERLAUBTE_MODELLE = Object.freeze(Object.keys(MODELL_EINSTELLUNGEN)); /* ge
    (wie mistral-large-2512). Fuer Nano ist auch dieser Name erlaubt, damit die
    Freigabe von Mistral keine neue Auslieferung braucht. */
 const NANO_FASSUNG = /^mistral-5-nano-\d{4}$/;
+/** @param {string} modell */
 const familie = (modell) => (NANO_FASSUNG.test(modell) ? "mistral-5-nano" : modell);
+/** @param {string} modell */
 const modellEinstellungen = (modell) =>
   (ERLAUBTE_MODELLE.includes(familie(modell)) && MODELL_EINSTELLUNGEN[familie(modell)]) ||
   MODELL_EINSTELLUNGEN["mistral-large-2512"];
-/* Die Zeitgrenze, die fuer einen Analyse-Aufruf WIRKLICH gilt — die eine Rechnung. */
+/** Die Zeitgrenze, die fuer einen Analyse-Aufruf WIRKLICH gilt — die eine Rechnung.
+ * @param {number} satzMs
+ * @param {string} m */
 const wirksameZeitgrenzeMs = (satzMs, m) => Math.min(satzMs, modellEinstellungen(m).analyseZeitgrenzeMs || satzMs);
 
-/* DARF DIESES MODELL RECHNEN? `null` = ja, sonst der Grund. `freigabe` ist das
+/** DARF DIESES MODELL RECHNEN? `null` = ja, sonst der Grund. `freigabe` ist das
    Feld `modellFreigabe` neben `modell` in config/betriebsprofil: der volle Name
    des Modells, fuer das die Datenschutz-Zusage bestaetigt ist. Es wird mit dem
    Umschalten geschrieben (scripts/modell-umschalten.js --zusage-bestaetigt) und
    gilt nur fuer genau diesen Namen. Gesperrt ist die Vorgabe: Ein neues Modell
-   braucht die Freigabe, bis jemand den Beleg eintraegt (P4-K01). */
+   braucht die Freigabe, bis jemand den Beleg eintraegt (P4-K01).
+   @param {unknown} modell
+   @param {unknown} freigabe */
 function modellHindernis(modell, freigabe) {
   if (typeof modell !== "string" || !ERLAUBTE_MODELLE.includes(familie(modell))) {
     return `Modell ${JSON.stringify(modell)} ist nicht erlaubt (erlaubt: ${ERLAUBTE_MODELLE.join(", ")})`;

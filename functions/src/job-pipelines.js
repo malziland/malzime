@@ -41,13 +41,16 @@ const {
   hasCategories,
 } = require("./job-helfer");
 
-/* Die Kennzahlen eines Laufs: Dauer der KI-Aufrufe (Uhrzeit, samt Warten auf
+/** Die Kennzahlen eines Laufs: Dauer der KI-Aufrufe (Uhrzeit, samt Warten auf
    einen Platz, Neuversuch, Nachfrage und Werbe-Aufruf), zusaetzliche Versuche
    und Textmenge fuer die dauerhaften Zaehler (statistik.js); seit 21.10.2026
    dazu das Ergebnis des Werbe-Aufrufs ("ok", "leer", "aussetzer", "fehler")
    fuer die Werbe-Wache (werbe-wache.js) — nur, wenn er lief. Keine Kennung,
    kein Inhalt. Sie reisen mit dem Ergebnis in den Auftrag (jobs.completeJob)
-   und gehen mit ihm weg. */
+   und gehen mit ihm weg.
+   @param {Messung} messung
+   @param {number} kiMs
+   @returns {Kennzahlen} */
 function kennzahlenAus(messung, kiMs) {
   return {
     kiMs: Math.max(0, Math.round(kiMs)),
@@ -63,20 +66,23 @@ function kennzahlenAus(messung, kiMs) {
 async function werteOderFehler() {
   const { werte, grund } = await geltendeWerte();
   if (werte) return werte;
+  /** @type {Fehler} */
   const fehler = new Error(`Betriebswerte fehlen: ${grund || "unbekannt"}`);
   fehler.code = "config_missing";
   throw fehler;
 }
 
-/* Schreibvorgaenge NACHEINANDER: Zwei gleichzeitige update-Aufrufe kommen in
+/** Schreibvorgaenge NACHEINANDER: Zwei gleichzeitige update-Aufrufe kommen in
    Firestore in beliebiger Reihenfolge an, und eine spaete Welle des ersten
    Versuchs koennte die leere des zweiten ueberschreiben. Hoechstens einer ist
    unterwegs, dahinter wartet nur der JUENGSTE Stand — bei langsamer Datenbank
-   staut sich nichts (jede Welle traegt den ganzen Stand). setLiveText wirft nie. */
+   staut sich nichts (jede Welle traegt den ganzen Stand). setLiveText wirft nie.
+   @param {string} jobId */
 function einerNachDemAnderen(jobId) {
   let schreibtGerade = false;
+  /** @type {LiveStand | null} */
   let wartend = null;
-  return function schreibe(texte) {
+  return function schreibe(/** @type {LiveStand} */ texte) {
     if (schreibtGerade) {
       wartend = texte;
       return;
@@ -91,7 +97,7 @@ function einerNachDemAnderen(jobId) {
   };
 }
 
-/* Live-Text-Strom (v3.0, fest eingebaut seit 10.09.2026, vorher Flag
+/** Live-Text-Strom (v3.0, fest eingebaut seit 10.09.2026, vorher Flag
    `useLiveText`): Der Mistral-Aufruf bekommt einen Callback, der die bereits
    angekommenen Profiltexte ({ standard, beast }) ins Job-Dokument legt — der
    pollende Client sieht schon Text, waehrend das Modell noch schreibt. Den
@@ -104,7 +110,9 @@ function einerNachDemAnderen(jobId) {
    beide Felder (Standard + Beast, jobs.js). setLiveText selbst schluckt
    jeden Firestore-Fehler. Die erste Welle eines NEUEN Versuchs (Neuversuch
    nach Verbindungsabriss, mistral.js) geht sofort durch — sie setzt den
-   Bildschirm zurueck und darf nicht bis zu 2 s hinter dem alten Text haengen. */
+   Bildschirm zurueck und darf nicht bis zu 2 s hinter dem alten Text haengen.
+   @param {string} jobId
+   @returns {LiveEmpfaenger} */
 function liveTextSchreiber(jobId) {
   const schreibe = einerNachDemAnderen(jobId);
   let letzterSchreibMs = 0;
@@ -119,19 +127,26 @@ function liveTextSchreiber(jobId) {
   };
 }
 
-/* Was der Mensch sieht, wenn der KI-Aufruf scheiterte. Konfigurationsfehler
+/** Was der Mensch sieht, wenn der KI-Aufruf scheiterte. Konfigurationsfehler
    zuerst: Ein fehlender oder ungueltiger Einstellungssatz sieht aus wie ein
    Serverfehler, ist aber einer, den NUR wir beheben koennen — und er dauert
    an, bis das jemand tut. Wer das nicht unterscheidet, schickt Nutzer in ein
-   sinnloses "gleich nochmal versuchen". */
+   sinnloses "gleich nochmal versuchen".
+   @param {Fehler} err */
 function sperrgrundAus(err) {
   if (err && err.code === "config_missing") return "blocked.configMissing";
   return istUeberlast(err) ? "blocked.overloaded" : "blocked.apiError";
 }
 
-/* DER EINE AUFRUF: Beschreibung und beide Profile aus dem Foto. Scheitert er,
+/** DER EINE AUFRUF: Beschreibung und beide Profile aus dem Foto. Scheitert er,
    gibt es leere Profile und den Sperrgrund. Die gemessene Zeit steht danach in
-   `lauf.kiMs`. */
+   `lauf.kiMs`.
+   @param {typeof import("./mistral")} mistral
+   @param {{ buffer: Buffer, mimeType: string }} foto
+   @param {Restbudget} restbudget
+   @param {string} lang
+   @param {Lauf} lauf
+   @returns {Promise<{ profiles: KiErgebnis, sperrgrund: string|null }>} */
 async function frageKi(mistral, foto, restbudget, lang, lauf) {
   const { messung } = lauf;
   const kiStart = Date.now();
@@ -141,7 +156,7 @@ async function frageKi(mistral, foto, restbudget, lang, lauf) {
     const profiles = await mistral.runSingleLargeCall(foto.buffer, foto.mimeType, restbudget, lang, opts);
     antwort = { profiles, sperrgrund: null };
   } catch (err) {
-    antwort = { profiles: { normal: null, boost: null }, sperrgrund: sperrgrundAus(err) };
+    antwort = { profiles: { normal: null, boost: null }, sperrgrund: sperrgrundAus(/** @type {Fehler} */ (err)) };
     messung.kiFehler = err;
   }
   /* Guthaben leer (402)? Dann Push ueber den Aufraeumdienst. Auch, wenn nur die
@@ -151,13 +166,14 @@ async function frageKi(mistral, foto, restbudget, lang, lauf) {
   return antwort;
 }
 
-/* Der Analyse-Aufruf liefert subject + visible_text als Felder im JSON. Beide
+/** Der Analyse-Aufruf liefert subject + visible_text als Felder im JSON. Beide
    werden als FELDER ausgewertet (BUG-2026-10-03-05): Das Motiv entscheidet
    sich am Wert von subject, die Datenschutz-Warnung ("das hast du ungewollt
    verraten") am Wert von visible_text. Der zusammengesetzte Text aus Profil
    und Karten dient nur der Auswahl der Tierart und der Kennzeichen-Suche —
    eine Zeile darin entscheidet nichts. Fehlen die Felder, gilt: Mensch,
-   kein sichtbarer Text. */
+   kein sichtbarer Text.
+   @param {KiErgebnis} profiles */
 function motivUndRisiken(profiles) {
   const pseudoDescription = buildPseudoDescription(profiles.normal);
   const visibleText = typeof profiles.visibleText === "string" ? profiles.visibleText.trim() : "";
@@ -167,17 +183,22 @@ function motivUndRisiken(profiles) {
   return { motiv, privacyRisks };
 }
 
-/* Was die KI zum Alter sagte — fuer den Werbe-Auftrag wie fuer den Filter. */
+/** Was die KI zum Alter sagte — fuer den Werbe-Auftrag wie fuer den Filter.
+ * @param {KiErgebnis} profiles */
 const altersAngaben = (profiles) => ({
   alterText: profiles.alterAnker || undefined,
   alterUnlesbar: profiles.alterUnlesbar === true,
 });
 
-/* v2.8: Beast-Werbung in einem zweiten, kleinen Aufruf ohne Bild erzeugen.
+/** v2.8: Beast-Werbung in einem zweiten, kleinen Aufruf ohne Bild erzeugen.
    Im gemeinsamen Aufruf klebt sie an der Produktwelt des Fotos statt an der
    Schwachstelle (gemessen ueber fuenf A/B-Runden). Faellt der Aufruf aus,
    bleibt die Liste aus dem Hauptaufruf stehen — die Analyse scheitert nie
-   daran. */
+   daran.
+   @param {typeof import("./mistral")} mistral
+   @param {KiErgebnis} profiles
+   @param {string} lang
+   @param {Lauf} lauf */
 async function ersetzeBeastWerbung(mistral, profiles, lang, lauf) {
   if (!hasCategories(profiles.boost) || typeof mistral.generateBeastAds !== "function") return;
   if (!(await isBeastAdsCallEnabledSafe())) return;
@@ -186,18 +207,20 @@ async function ersetzeBeastWerbung(mistral, profiles, lang, lauf) {
   try {
     const liste = profiles.normal?.ad_targeting;
     const neueAds = await mistral.generateBeastAds(profiles.boost, liste, lang, messung, altersAngaben(profiles));
-    if (neueAds) profiles.boost.ad_targeting = neueAds;
+    if (neueAds) /** @type {Profil} */ (profiles.boost).ad_targeting = neueAds;
     /* Geht das Guthaben genau hier aus, scheitert nur die Werbung. */
     await vermerkeAblehnung(messung.werbeFehler);
   } catch (err) {
     /* Nie die Analyse daran scheitern lassen — die Liste aus dem
        Hauptaufruf bleibt als Rueckfall stehen. */
-    console.log(JSON.stringify({ step: "beast-ads-skip", error: err.message }));
+    console.log(JSON.stringify({ step: "beast-ads-skip", error: /** @type {Fehler} */ (err).message }));
   }
   lauf.kiMs += Date.now() - werbeStart;
 }
 
-/* Ein Profil, wie der Browser es bekommt: nur diese vier Felder, nie `undefined`. */
+/** Ein Profil, wie der Browser es bekommt: nur diese vier Felder, nie `undefined`.
+ * @param {KiProfil|null} profil
+ * @returns {Profil} */
 function fuerDieAnzeige(profil) {
   const p = profil || {};
   return {
@@ -208,10 +231,14 @@ function fuerDieAnzeige(profil) {
   };
 }
 
-/* Tier-Easter-Egg: Nur reines Tier-Bild → vordefinierte Profile.
+/** Tier-Easter-Egg: Nur reines Tier-Bild → vordefinierte Profile.
    Die frueher hier stehende Widerspruchspruefung ist mit dem Audit
    2026-08-10 entfernt — sie pruefte nicht die Bildbeschreibung, sondern
-   den erzeugten Profiltext (siehe animal.js). */
+   den erzeugten Profiltext (siehe animal.js).
+   @param {string|null} animalType
+   @param {string} lang
+   @param {{ privacyRisks: string[], exif: Kameradaten }} angaben
+   @returns {Ergebnis} */
 function tierErgebnis(animalType, lang, { privacyRisks, exif }) {
   const { normalProfile, boostProfile } = buildAnimalProfiles(animalType || "generic", lang);
   return {
@@ -222,6 +249,12 @@ function tierErgebnis(animalType, lang, { privacyRisks, exif }) {
   };
 }
 
+/** @param {typeof import("./mistral")} mistral
+ * @param {KiErgebnis} profiles
+ * @param {string} lang
+ * @param {Lauf} lauf
+ * @param {{ subject: string, privacyRisks: string[], exif: Kameradaten }} angaben
+ * @returns {Promise<Ergebnis>} */
 async function profilErgebnis(mistral, profiles, lang, lauf, { subject, privacyRisks, exif }) {
   await ersetzeBeastWerbung(mistral, profiles, lang, lauf);
   /* Serverseitiges Netz, bevor irgendetwas ausgeliefert wird: Pornografie,
@@ -229,6 +262,7 @@ async function profilErgebnis(mistral, profiles, lang, lauf, { subject, privacyR
      zusaetzlich bei moeglicherweise Minderjaehrigen (Schwelle mit Puffer,
      siehe minor-safety.js). Ein Modell KANN die Prompt-Regel ignorieren —
      im Modellvergleich ist genau das passiert. */
+  /** @type {Kinderschutzbericht} */
   const safety = applyMinorSafety(profiles, { lang, ...altersAngaben(profiles) });
   loggeMinorSafety(safety, lang);
   return {
@@ -245,9 +279,13 @@ async function profilErgebnis(mistral, profiles, lang, lauf, { subject, privacyR
   };
 }
 
-/* Kein Profil. "zu sensibel" steht nur da, wenn die KI wirklich
+/** Kein Profil. "zu sensibel" steht nur da, wenn die KI wirklich
    abgelehnt hat (istAbsage, mistral-nachfrage.js); eine leere oder kaputte
-   Antwort ist ein Fehler (P3-K05). */
+   Antwort ist ein Fehler (P3-K05).
+   @param {string|null} sperrgrund
+   @param {KiErgebnis} profiles
+   @param {{ privacyRisks: string[], exif: Kameradaten }} angaben
+   @returns {Ergebnis} */
 function gesperrtesErgebnis(sperrgrund, profiles, { privacyRisks, exif }) {
   const ohneFehler = profiles.absage === true ? "blocked.profileBlocked" : "blocked.apiError";
   return {
@@ -261,7 +299,8 @@ function gesperrtesErgebnis(sperrgrund, profiles, { privacyRisks, exif }) {
 
 /**
  * Führt die Analyse für einen Job aus.
- * @returns {Promise<{result: object, success: boolean, kennzahlen: object}>}
+ * @param {Auftrag} job
+ * @returns {Promise<{result: Ergebnis, success: boolean, kennzahlen: Kennzahlen}>}
  *          result hat dieselbe Struktur wie die synchrone /analyze-Antwort;
  *          success=false bei einem blocked-Ergebnis; kennzahlen siehe
  *          kennzahlenAus.
@@ -276,10 +315,15 @@ async function runPipeline(job) {
   const remainingBudget = () => Math.max(0, requestBudgetMs - (Date.now() - start));
   const lang = job.lang || "de";
   const exif = job.exif || {};
+  /** @type {Lauf} */
   const lauf = { jobId: job.id, messung: {}, kiMs: 0 };
-  const fertig = (result, success) => ({ result, success, kennzahlen: kennzahlenAus(lauf.messung, lauf.kiMs) });
+  const fertig = (/** @type {Ergebnis} */ result, /** @type {boolean} */ success) => ({
+    result,
+    success,
+    kennzahlen: kennzahlenAus(lauf.messung, lauf.kiMs),
+  });
 
-  const { buffer, mimeType } = await loadImage(job.imagePath);
+  const { buffer, mimeType } = await loadImage(/** @type {string} */ (job.imagePath));
   const { profiles, sperrgrund } = await frageKi(mistral, { buffer, mimeType }, remainingBudget, lang, lauf);
   const { motiv, privacyRisks } = motivUndRisiken(profiles);
 

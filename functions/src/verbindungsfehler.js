@@ -47,11 +47,12 @@ const VERBINDUNGS_CODES = new Set([
 ]);
 
 /** Ist das ein Abriss der Verbindung (und nicht unser Zeitlimit, nicht eine
- *  Antwort des Dienstes)? */
+ *  Antwort des Dienstes)?
+ * @param {Fehler|null|undefined} err */
 function istVerbindungsabbruch(err) {
   if (!err || err.name === "AbortError") return false;
   if (err instanceof TypeError && (err.message === "terminated" || err.message === "fetch failed")) return true;
-  const code = err.cause && err.cause.code;
+  const code = err.cause && /** @type {Fehler} */ (err.cause).code;
   return typeof code === "string" && VERBINDUNGS_CODES.has(code);
 }
 
@@ -82,9 +83,10 @@ const BEKANNTE_TEXTE = new Set([
  * Grund eines Fehlers als { code, text } — oder null, wenn es keinen gibt.
  * `code` nur als feste Grossbuchstaben-Kennung, `text` nur aus der
  * Positivliste (sonst null). Nie Adressen, Ports oder freier Text.
+ * @param {Fehler|null|undefined} err
  */
 function ursacheVon(err) {
-  const grund = err && err.cause;
+  const grund = err && /** @type {Fehler|undefined} */ (err.cause);
   if (!grund || typeof grund !== "object") return null;
   const code = typeof grund.code === "string" && /^[A-Z][A-Z0-9_]{1,40}$/.test(grund.code) ? grund.code : null;
   const roh = typeof grund.message === "string" ? grund.message.trim() : "";
@@ -97,6 +99,8 @@ function ursacheVon(err) {
  * Markiert einen Abriss fuer mistral.js (Rettung des Teiltexts, sonst ein
  * Neuversuch) und gibt den Fehler zurueck — `throw markiereAbbruch(err, text)`.
  * Alles andere bleibt unveraendert.
+ * @param {Fehler} err
+ * @param {string|undefined} teiltext
  */
 function markiereAbbruch(err, teiltext) {
   if (istVerbindungsabbruch(err)) {
@@ -111,6 +115,7 @@ function markiereAbbruch(err, teiltext) {
  * Neuversuch. Scheitert die Analyse am Ende, meldet das ihr Ausgang (jobs.js,
  * ein Alarm je gescheiterter Analyse). Felder wie die Warnung des
  * gescheiterten Aufrufs in mistral.js, der Grund nur ueber ursacheVon.
+ * @param {Abbruchangaben} angaben
  */
 function meldeAbbruchMitNeuversuch({ profil, attempt, err }) {
   console.warn(
@@ -129,12 +134,14 @@ function meldeAbbruchMitNeuversuch({ profil, attempt, err }) {
 /**
  * Fuehrt `erster()` aus; scheitert er an einem markierten Abriss (und NUR
  * dann), einmal `neuversuch()`. Alles andere wird unveraendert geworfen.
+ * @param {() => Promise<KiAntwort|null>} erster
+ * @param {() => Promise<KiAntwort|null>} neuversuch
  */
 async function mitEinemNeuversuchBeiAbbruch(erster, neuversuch) {
   try {
     return await erster();
   } catch (err) {
-    if (!(err && err.verbindungsabbruch)) throw err;
+    if (!(err && /** @type {Fehler} */ (err).verbindungsabbruch)) throw err;
     return neuversuch();
   }
 }
@@ -144,7 +151,10 @@ async function mitEinemNeuversuchBeiAbbruch(erster, neuversuch) {
 const MIN_REST_FUER_NEUVERSUCH_MS = 60_000;
 
 /** Lief ein Aufruf in die Zeitgrenze, und erlaubt das Modell einen zweiten
- *  Versuch, fuer den noch genug Budget da ist? */
+ *  Versuch, fuer den noch genug Budget da ist?
+ * @param {Fehler|null} err
+ * @param {ModellEinstellung|null} modell
+ * @param {Restbudget|undefined} restBudget */
 function neuversuchNachZeitgrenze(err, modell, restBudget) {
   if (!err || err.code !== "timeout" || !modell || !modell.neuversuchBeiZeitgrenze) return false;
   const rest = typeof restBudget === "function" ? restBudget() : 0;
@@ -155,7 +165,9 @@ function neuversuchNachZeitgrenze(err, modell, restBudget) {
  *  Token-Grenze unrettbar abgebrochen), und reicht das Budget fuer einen
  *  zweiten Versuch? Gilt fuer jedes Modell (P3-K05, 21.12.2026): Bis dahin
  *  hing er am Schalter fuer die Zeitgrenze und fiel mit der Rueckkehr zu
- *  Large 3 still weg. */
+ *  Large 3 still weg.
+ * @param {KiAntwort|null} parsed
+ * @param {Restbudget|undefined} restBudget */
 function neuversuchNachLeererAntwort(parsed, restBudget) {
   if (parsed) return false;
   const rest = typeof restBudget === "function" ? restBudget() : 0;
@@ -163,7 +175,9 @@ function neuversuchNachLeererAntwort(parsed, restBudget) {
 }
 
 /** Liegt ein gelesener Teiltext vor, der gerettet werden kann (Zeitlimit
- *  oder Abriss mitten im Strom)? */
+ *  oder Abriss mitten im Strom)?
+ * @param {Fehler|null} err
+ * @returns {err is Fehler & { teiltext: string }} */
 function hatRettbarenTeiltext(err) {
   return Boolean(
     err &&

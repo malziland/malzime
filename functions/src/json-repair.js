@@ -21,6 +21,7 @@
 
 const { alsZahl } = require("./sicherheit");
 const { isLikelyTruncated, tryParseTruncated } = require("./json-abgeschnitten");
+/** @type {typeof import("json5")|null} */
 let json5;
 try {
   json5 = require("json5");
@@ -53,6 +54,8 @@ const STRING_BOUND_PROFILE_TEXT = 2000;
 
 /* ── Stufe 1: Direkter Parse ──────────────────────────────────────── */
 
+/** @param {string} text
+ * @returns {Leseversuch} */
 function tryParseDirect(text) {
   try {
     return { parsed: JSON.parse(text), stage: "direct" };
@@ -63,12 +66,13 @@ function tryParseDirect(text) {
 
 /* ── Stufe 2: Heuristische Reparaturen ─────────────────────────────── */
 
-/* Escapet unescapte Inner-Quotes innerhalb eines JSON-Strings.
+/** Escapet unescapte Inner-Quotes innerhalb eines JSON-Strings.
    Heuristik: Wenn ein `"` auftaucht während wir inString sind, prüfen wir das
    nächste nicht-Whitespace-Zeichen. Ist es `:`, `,`, `}`, `]` oder EOF, war es
    ein legitimes String-Ende. Alles andere (Buchstabe, Ziffer etc.) deutet auf
    eine "inner quote" innerhalb des Strings hin (Mistral macht das gelegentlich
-   in Ausdrücken wie `"attraktiver"`). In dem Fall escapen wir den Quote. */
+   in Ausdrücken wie `"attraktiver"`). In dem Fall escapen wir den Quote.
+   @param {string} text */
 function escapeInnerQuotes(text) {
   let result = "";
   let inString = false;
@@ -110,9 +114,10 @@ function escapeInnerQuotes(text) {
   return result;
 }
 
-/* Escapet rohe Control-Characters (newline/carriage-return/tab) die INNERHALB
+/** Escapet rohe Control-Characters (newline/carriage-return/tab) die INNERHALB
    eines JSON-Strings stehen. Mistral liefert manchmal unescaped \n im String,
-   was JSON-strict invalid ist. Außerhalb von Strings bleiben sie unangetastet. */
+   was JSON-strict invalid ist. Außerhalb von Strings bleiben sie unangetastet.
+   @param {string} text */
 function escapeControlCharsInStrings(text) {
   let result = "";
   let inString = false;
@@ -143,13 +148,15 @@ function escapeControlCharsInStrings(text) {
   return result;
 }
 
-/* "Light"-Cleanup: behält alles Wesentliche, entfernt nur sicheren Müll.
+/** "Light"-Cleanup: behält alles Wesentliche, entfernt nur sicheren Müll.
    - Markdown-Fencing weg
    - Typografische Anführungszeichen durch gerade — NUR mit `tauschen` (siehe
      parseSafely)
    - Trailing Commas vor `}` und `]` (auch mit Leerzeichen davor)
    - Control-Chars in Strings escapen (häufig bei Mistral)
-   Bleibt KOMPATIBEL mit Truncation-Recovery — schneidet NICHT zum letzten `}`. */
+   Bleibt KOMPATIBEL mit Truncation-Recovery — schneidet NICHT zum letzten `}`.
+   @param {unknown} text
+   @param {boolean} [tauschen] */
 function cleanLight(text, tauschen = true) {
   let cleaned = String(text || "");
 
@@ -168,8 +175,10 @@ function cleanLight(text, tauschen = true) {
   return cleaned.trim();
 }
 
-/* Full-Heuristic: cleanLight + Slice zum letzten `}`. Zerstört Truncation-Tail
-   absichtlich, weil für vollständige JSONs typischer Output-Müll danach steht. */
+/** Full-Heuristic: cleanLight + Slice zum letzten `}`. Zerstört Truncation-Tail
+   absichtlich, weil für vollständige JSONs typischer Output-Müll danach steht.
+   @param {unknown} text
+   @param {boolean} [tauschen] */
 function cleanHeuristic(text, tauschen = true) {
   let cleaned = cleanLight(text, tauschen);
   const firstBrace = cleaned.indexOf("{");
@@ -180,6 +189,9 @@ function cleanHeuristic(text, tauschen = true) {
   return cleaned;
 }
 
+/** @param {unknown} text
+ * @param {boolean} [tauschen]
+ * @returns {Leseversuch} */
 function tryParseHeuristic(text, tauschen = true) {
   const cleaned = cleanHeuristic(text, tauschen);
   if (!cleaned) return { parsed: null, error: new Error("empty after cleanup") };
@@ -192,6 +204,8 @@ function tryParseHeuristic(text, tauschen = true) {
 
 /* ── Stufe 3: Toleranter Parser (json5) ─────────────────────────────── */
 
+/** @param {string} cleanedText
+ * @returns {Leseversuch} */
 function tryParseLenient(cleanedText) {
   if (!json5) return { parsed: null, error: new Error("json5 not installed") };
   try {
@@ -211,6 +225,9 @@ function tryParseLenient(cleanedText) {
    escapeHtml im Frontend. */
 const SAFE_CATEGORY_KEY = /^[a-zA-Z0-9_]{1,50}$/;
 
+/** @param {string} key
+ * @param {Record<string, unknown>} cat
+ * @returns {Karte} */
 function begrenzeKarte(key, cat) {
   return {
     label: typeof cat.label === "string" ? cat.label.slice(0, 200) : String(key),
@@ -219,20 +236,26 @@ function begrenzeKarte(key, cat) {
   };
 }
 
-/* Karten, die kein Objekt sind (etwa ein Fliesstext), sind keine Karten. */
+/** Karten, die kein Objekt sind (etwa ein Fliesstext), sind keine Karten.
+ * @param {unknown} categories
+ * @returns {Karten} */
 function begrenzeKarten(categories) {
   if (!categories || typeof categories !== "object") return {};
+  /** @type {Karten} */
   const bounded = {};
   const catKeys = Object.keys(categories)
     .filter((key) => SAFE_CATEGORY_KEY.test(key))
     .slice(0, 20);
   for (const key of catKeys) {
-    const cat = categories[key];
-    if (cat && typeof cat === "object") bounded[key] = begrenzeKarte(key, cat);
+    const cat = /** @type {Felder} */ (categories)[key];
+    if (cat && typeof cat === "object") bounded[key] = begrenzeKarte(key, /** @type {Felder} */ (cat));
   }
   return bounded;
 }
 
+/** @param {unknown} liste
+ * @param {number} zeichen
+ * @param {number} eintraege */
 const begrenzeListe = (liste, zeichen, eintraege) =>
   Array.isArray(liste)
     ? liste
@@ -241,17 +264,20 @@ const begrenzeListe = (liste, zeichen, eintraege) =>
         .slice(0, eintraege)
     : [];
 
+/** @param {unknown} text
+ * @param {number} zeichen */
 const begrenzeText = (text, zeichen) => (typeof text === "string" ? text.slice(0, zeichen) : "");
 
-/* Je Feld einer Profil-Ebene seine Grenze. */
+/** Je Feld einer Profil-Ebene seine Grenze.
+ * @type {Record<string, (wert: unknown) => unknown>} */
 const GRENZEN_JE_FELD = {
   categories: begrenzeKarten,
-  ad_targeting: (liste) => begrenzeListe(liste, STRING_BOUND_AD_TARGETING, 20),
-  manipulation_triggers: (liste) => begrenzeListe(liste, STRING_BOUND_MANIPULATION, 10),
-  profileText: (text) => begrenzeText(text, STRING_BOUND_PROFILE_TEXT),
+  ad_targeting: (/** @type {unknown} */ liste) => begrenzeListe(liste, STRING_BOUND_AD_TARGETING, 20),
+  manipulation_triggers: (/** @type {unknown} */ liste) => begrenzeListe(liste, STRING_BOUND_MANIPULATION, 10),
+  profileText: (/** @type {unknown} */ text) => begrenzeText(text, STRING_BOUND_PROFILE_TEXT),
 };
 
-/* Begrenzt EINE Profil-Ebene; ein Feld, das fehlt, bleibt weg. Die Antwort des
+/** Begrenzt EINE Profil-Ebene; ein Feld, das fehlt, bleibt weg. Die Antwort des
    Analyse-Aufrufs traegt Felder ganz oben (etwa ad_targeting) und je ein Profil
    unter "standard" und "beast" — applyBounds ruft das deshalb für jede
    vorhandene Ebene auf.
@@ -259,7 +285,8 @@ const GRENZEN_JE_FELD = {
    Vorher griffen die Bounds im Single-Large-Pfad NUR fuer das obere
    ad_targeting; Kartentexte, profileText und confidence aus standard/beast
    liefen ungeprueft durch (5.000 Zeichen blieben 5.000, confidence: 5 blieb 5),
-   obwohl SECURITY.md sie als serverseitig begrenzt zusagt. */
+   obwohl SECURITY.md sie als serverseitig begrenzt zusagt.
+   @param {Felder|null|undefined} level */
 function boundProfileLevel(level) {
   if (!level || typeof level !== "object") return;
   for (const [feld, begrenze] of Object.entries(GRENZEN_JE_FELD)) {
@@ -267,6 +294,7 @@ function boundProfileLevel(level) {
   }
 }
 
+/** @param {KiAntwort|null} parsed */
 function applyBounds(parsed) {
   if (!parsed || typeof parsed !== "object") return null;
 
@@ -288,7 +316,7 @@ function applyBounds(parsed) {
   }
 
   /* Oberste Ebene: dieselben Grenzen, und jedes Feld ist danach vorhanden. */
-  boundProfileLevel(parsed);
+  boundProfileLevel(/** @type {Felder} */ (parsed));
   parsed.categories ??= {};
   parsed.ad_targeting ??= [];
   parsed.manipulation_triggers ??= [];
@@ -299,13 +327,18 @@ function applyBounds(parsed) {
 
 /* ── Hauptfunktion ──────────────────────────────────────────────────── */
 
-/* Eine Zeile vor dem JSON („Hier das Ergebnis:“) darf die Rettung einer
-   abgeschnittenen Antwort nicht verhindern. */
+/** Eine Zeile vor dem JSON („Hier das Ergebnis:“) darf die Rettung einer
+   abgeschnittenen Antwort nicht verhindern.
+   @param {string} text */
 const ohneVorsatz = (text) => (text.includes("{") ? text.slice(text.indexOf("{")) : text);
 
-/* Was eine Stufe geliefert hat: das gelesene Objekt, wenn es brauchbar ist,
+/** Was eine Stufe geliefert hat: das gelesene Objekt, wenn es brauchbar ist,
    sonst null. Erfolg und Fehlschlag werden gemeldet; fehlt nur das verlangte
-   Schema, bleibt die Stufe still. */
+   Schema, bleibt die Stufe still.
+   @param {Leseversuch} versuch
+   @param {string} stufe
+   @param {boolean} requireSchema
+   @param {Reparaturmelder} onRepair */
 function uebernimm({ parsed, error }, stufe, requireSchema, onRepair) {
   if (parsed == null) {
     onRepair(`${stufe}-failed`, error);
@@ -316,7 +349,11 @@ function uebernimm({ parsed, error }, stufe, requireSchema, onRepair) {
   return parsed;
 }
 
-/* Stufen 2 bis 4. Gibt das gelesene Objekt zurueck oder null. */
+/** Stufen 2 bis 4. Gibt das gelesene Objekt zurueck oder null.
+ * @param {string} text
+ * @param {boolean} tauschen
+ * @param {boolean} requireSchema
+ * @param {Reparaturmelder} onRepair */
 function repariere(text, tauschen, requireSchema, onRepair) {
   /* Wenn der Text offensichtlich abgeschnitten ist (unbalancierte Klammern oder
      unclosed string), gehen wir DIREKT zu Stufe 4. Sonst würde Stufe 2 mit ihrem
@@ -351,7 +388,7 @@ function repariere(text, tauschen, requireSchema, onRepair) {
   });
 }
 
-/* parseSafely(text, options?)
+/** parseSafely(text, options?)
    - text: raw LLM output (kann Markdown, kaputtes JSON etc. enthalten)
    - options.onRepair(stage, error?): wird pro versuchter Stufe aufgerufen.
      Hilfreich für Telemetrie ("welche Stufe musste eingreifen?").
@@ -361,6 +398,9 @@ function repariere(text, tauschen, requireSchema, onRepair) {
    Rückgabe:
    - bei Erfolg: das geparste Profil (mit applyBounds gesäubert)
    - bei Misserfolg: null
+ * @param {unknown} text
+ * @param {{ onRepair?: Reparaturmelder, requireSchema?: boolean }} [options]
+ * @returns {KiAntwort|null}
 */
 function parseSafely(text, options = {}) {
   const { onRepair = () => {}, requireSchema = true } = options;

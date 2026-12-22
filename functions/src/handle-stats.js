@@ -2,6 +2,8 @@ const { getStats, getMaintenanceStatus, leseRealitaetsCheck } = require("./count
 const { geltendeWerte } = require("./betriebsprofil");
 const { MISTRAL_MODEL, wirksameZeitgrenzeMs } = require("./config");
 
+/** @param {Anfrage} req
+ * @param {Antwort} res */
 async function handleStats(req, res) {
   if (req.method !== "GET") {
     res.status(405).json({ error: "Method not allowed" });

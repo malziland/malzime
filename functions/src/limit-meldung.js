@@ -19,7 +19,12 @@
 const MELDUNG_RESERVIERT_MS = 60 * 1000;
 
 /** `marke` (optional): Findet ein Einlass nach verlorener Bestaetigung seine
- *  eigene Reservierung vor, gilt sie weiter (P2-K02). */
+ *  eigene Reservierung vor, gilt sie weiter (P2-K02).
+ * @param {Zaehlerstand} data
+ * @param {number} limit
+ * @param {number} now
+ * @param {number} windowMs
+ * @param {number} [marke] */
 function meldungFaellig(data, limit, now, windowMs, marke) {
   const m = data.limitMeldung;
   if (!m || m.limit !== limit || (marke !== undefined && m.marke === marke)) return true;

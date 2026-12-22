@@ -13,22 +13,25 @@ const { randomUUID } = require("crypto");
 const { markDelivered } = require("./jobs");
 const { safeCompare, sha256Hex } = require("./auth");
 
-/* PRIV-003: das fertige Profil nur an den Browser herausgeben, der das
+/** PRIV-003: das fertige Profil nur an den Browser herausgeben, der das
    Abhol-Ticket besitzt. Jeder Job trägt ein Ticket (createJob setzt es
    unkonditional) — fehlt es wider Erwarten, wird nie ausgeliefert statt
-   offen zu bleiben. */
+   offen zu bleiben.
+   @param {Auftrag} job
+   @param {string} token */
 function ticketPasst(job, token) {
   return Boolean(job.resultToken) && safeCompare(token, job.resultToken);
 }
 
-/* Auslieferungs-Messung (Diagnose): Beim ERSTEN Ausliefern eines fertigen
+/** Auslieferungs-Messung (Diagnose): Beim ERSTEN Ausliefern eines fertigen
    Jobs den Zeitpunkt festhalten und die Auslieferungs-Lücke loggen —
    `deliveryGapMs` = fertig gerechnet → tatsächlich beim Client angekommen,
    `totalMs` = erstellt → ausgeliefert (die volle serverseitige Kette).
    Erlaubt „done vs. wirklich abgeholt" sauber zu trennen, unabhängig von
    der best-effort Client-Telemetrie. Wiederholte Polls (Reload, zweiter
    Tab) loggen nicht erneut. Der Schreibvorgang wird ABGEWARTET, bevor die
-   Antwort hinausgeht (BUG-2026-10-03-29, siehe unten). */
+   Antwort hinausgeht (BUG-2026-10-03-29, siehe unten).
+   @param {Auftrag} job */
 async function vermerkeErstesAbholen(job) {
   const now = Date.now();
   /* KA-02 (Kurzaudit 2026-08-12): Einmal-Ticket für den Realitäts-Check.
@@ -78,11 +81,15 @@ async function vermerkeErstesAbholen(job) {
   return rcTicket;
 }
 
+/** @param {Auftrag} job
+ * @param {string} token
+ * @param {Antwort} res */
 async function antworteFertig(job, token, res) {
   if (!ticketPasst(job, token)) {
     res.status(200).json({ status: "done", result: null, tokenRequired: true });
     return;
   }
+  /** @type {Statusantwort} */
   const antwort = { status: "done", result: job.result || null };
   /* Neuversuch (01.10.2026): Sah die Anzeige den letzten Versuch nicht, wirft
      sie den Text der verworfenen Antwort weg statt ihn zu Ende zu tippen. */

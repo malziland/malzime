@@ -67,6 +67,7 @@ const HOECHSTALTER_MS = 7 * 24 * 60 * 60 * 1000;
    ohne Zwischenspeicher waere das ein Firestore-Lesevorgang je Poll. */
 const CACHE_TTL_MS = 60 * 1000;
 
+/** @type {{ data: { sekunden: number, anzahl: number, frisch: boolean }|null, expiresAt: number }} */
 let cache = { data: null, expiresAt: 0 };
 
 /** Nur fuer Tests: Zwischenspeicher verwerfen. */
@@ -74,11 +75,13 @@ function _cacheLeeren() {
   cache = { data: null, expiresAt: 0 };
 }
 
-/* Ein Fehlschlag der Messung steht als Warnung im Protokoll (OPS-2026-10-03-25).
+/** Ein Fehlschlag der Messung steht als Warnung im Protokoll (OPS-2026-10-03-25).
    Vorher schwieg sie; ein anhaltender Ausfall waere unsichtbar geblieben, und
    Wartezeit-Ansage und Einlassgrenze haetten mit stehengebliebenen Werten
    gerechnet. Nur Code und Art des Fehlers: Die Zeile entsteht im selben Aufruf
-   wie die Analyse. */
+   wie die Analyse.
+   @param {string} name
+   @param {Fehler} err */
 function meldeFehlschlag(name, err) {
   console.warn(
     JSON.stringify({
@@ -97,14 +100,17 @@ function meldeFehlschlag(name, err) {
  * Wirft nie: Die Messung ist Komfort, nie Pflicht. Ein Firestore-Ausfall darf
  * keine Analyse kosten, die bereits fertig ist. Ein Fehlschlag wird gemeldet
  * (meldeFehlschlag).
+ * @param {number} sekunden
  */
 async function merkeDauer(sekunden) {
   if (!Number.isFinite(sekunden) || sekunden < PLAUSIBEL_MIN_S || sekunden > PLAUSIBEL_MAX_S) return;
   try {
     const ref = datenbank().doc(DOKUMENT);
     await datenbank().runTransaction(async (t) => {
-      const snap = await t.get(ref);
-      const bisher = snap.exists && Array.isArray(snap.data().werte) ? snap.data().werte : [];
+      const snap = /** @type {Stand<Dauerring>} */ (await t.get(ref));
+      const bisher = /** @type {Dauerwert[]} */ (
+        snap.exists && Array.isArray(snap.data().werte) ? snap.data().werte : []
+      );
       const neu = bisher.concat([{ s: Math.round(sekunden), t: Date.now() }]).slice(-RING_GROESSE);
       t.set(ref, { werte: neu, letzterEintrag: Date.now() }, { merge: true });
     });
@@ -112,7 +118,7 @@ async function merkeDauer(sekunden) {
     cache = { data: null, expiresAt: 0 };
     await merkeTag(sekunden);
   } catch (err) {
-    meldeFehlschlag("merkeDauer", err);
+    meldeFehlschlag("merkeDauer", /** @type {Fehler} */ (err));
   }
 }
 
@@ -122,14 +128,15 @@ async function merkeDauer(sekunden) {
  * FEATURE-2026-08-29-03: Grundlage der Laufzeit-Wache. Ohne diese Historie
  * bliebe nur der Log-Bucket als Quelle — und der Standard-Bucket haelt bloss
  * einen Tag, was die Ursachensuche am 28.08. fast unmoeglich gemacht hat.
+ * @param {number} sekunden
  */
 async function merkeTag(sekunden) {
   try {
     const heute = new Date().toISOString().slice(0, 10);
     const ref = datenbank().doc(TAGE_DOKUMENT);
     await datenbank().runTransaction(async (t) => {
-      const snap = await t.get(ref);
-      const bisher = snap.exists && Array.isArray(snap.data().tage) ? snap.data().tage : [];
+      const snap = /** @type {Stand<Tageshistorie>} */ (await t.get(ref));
+      const bisher = /** @type {Messtag[]} */ (snap.exists && Array.isArray(snap.data().tage) ? snap.data().tage : []);
       const ohneHeute = bisher.filter((x) => x && x.d !== heute);
       const heutigerStand = bisher.find((x) => x && x.d === heute) || { d: heute, w: [] };
       const werte = Array.isArray(heutigerStand.w) ? heutigerStand.w : [];
@@ -143,20 +150,22 @@ async function merkeTag(sekunden) {
   } catch (err) {
     /* Die Historie ist Diagnose, nie Betrieb — aber ihr Ausfall macht die
        Laufzeit-Wache blind ("zu wenige Analysen" sieht aus wie "unauffaellig"). */
-    meldeFehlschlag("merkeTag", err);
+    meldeFehlschlag("merkeTag", /** @type {Fehler} */ (err));
   }
 }
 
 /** Liefert die Tageshistorie (aelteste zuerst), leer, wenn es noch keine gibt.
  *  Wirft, wenn sie nicht lesbar ist (P5-K03): Eine leere Liste saehe fuer die
- *  Laufzeit-Wache aus wie Ferien. */
+ *  Laufzeit-Wache aus wie Ferien.
+ * @returns {Promise<Messtag[]>} */
 async function tagesHistorie() {
-  const snap = await datenbank().doc(TAGE_DOKUMENT).get();
-  const tage = snap.exists && Array.isArray(snap.data().tage) ? snap.data().tage : [];
+  const snap = /** @type {Stand<Tageshistorie>} */ (await datenbank().doc(TAGE_DOKUMENT).get());
+  const tage = /** @type {Messtag[]} */ (snap.exists && Array.isArray(snap.data().tage) ? snap.data().tage : []);
   return tage.filter((x) => x && typeof x.d === "string" && Array.isArray(x.w));
 }
 
-/** 80-Perzentil einer Zahlenliste (aufgerundet, mindestens ein Element). */
+/** 80-Perzentil einer Zahlenliste (aufgerundet, mindestens ein Element).
+ * @param {number[]} zahlen */
 function perzentil80(zahlen) {
   const sortiert = zahlen.slice().sort((a, b) => a - b);
   const idx = Math.min(sortiert.length - 1, Math.ceil(sortiert.length * 0.8) - 1);
@@ -177,8 +186,8 @@ async function gemesseneDauer() {
   if (cache.data !== undefined && jetzt < cache.expiresAt) return cache.data;
   let ergebnis = null;
   try {
-    const snap = await datenbank().doc(DOKUMENT).get();
-    const werte = snap.exists && Array.isArray(snap.data().werte) ? snap.data().werte : [];
+    const snap = /** @type {Stand<Dauerring>} */ (await datenbank().doc(DOKUMENT).get());
+    const werte = /** @type {Dauerwert[]} */ (snap.exists && Array.isArray(snap.data().werte) ? snap.data().werte : []);
     const brauchbar = werte.filter(
       (w) => w && Number.isFinite(w.s) && w.s >= PLAUSIBEL_MIN_S && w.s <= PLAUSIBEL_MAX_S
     );
@@ -202,6 +211,7 @@ async function gemesseneDauer() {
  * Die Dauer, mit der gerechnet wird — gemessen, sonst der Code-Wert.
  * Zweiter Rueckgabewert sagt, ob die Zahl belastbar genug fuer eine
  * Sekundenangabe an den Nutzer ist.
+ * @param {boolean} flagAn
  */
 async function dauerJeAnalyse(flagAn) {
   /* Die Ausgangsdauer kommt aus dem Einstellungssatz, nicht aus dem Code —

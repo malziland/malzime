@@ -22,13 +22,16 @@
 const { isBeastAdsCallEnabled } = require("./feature-flags");
 const { lokalSchalterAn } = require("./lokale-schalter");
 
-/* Die Attrappe gibt es nur ausserhalb der Produktion — dort liefert
-   lokalSchalterAn immer "aus" (siehe lokale-schalter.js). */
+/** Die Attrappe gibt es nur ausserhalb der Produktion — dort liefert
+   lokalSchalterAn immer "aus" (siehe lokale-schalter.js).
+   @returns {typeof import("./mistral")} */
 function getMistral() {
-  return lokalSchalterAn("MISTRAL_MOCK") ? require("./mistral-mock") : require("./mistral");
+  return /** @type {typeof import("./mistral")} */ (
+    lokalSchalterAn("MISTRAL_MOCK") ? require("./mistral-mock") : require("./mistral")
+  );
 }
 
-/* Kinderschutz-Bericht: IMMER loggen, nicht nur bei einem Treffer (Audit
+/** Kinderschutz-Bericht: IMMER loggen, nicht nur bei einem Treffer (Audit
    SEC-001): Ein systematischer Ausfall (kein erkanntes Alter) erzeugte sonst
    exakt null Spuren und waere von "alles sauber" nicht zu unterscheiden.
    `alter: null` ist die wichtigste dieser Zeilen.
@@ -42,7 +45,9 @@ function getMistral() {
    Beast-Text, gemessen 2026-08-11).
 
    Nimmt BEWUSST keine Vorgangskennung entgegen (26.09.2026): Was nicht
-   uebergeben wird, kann nicht ins Log rutschen. */
+   uebergeben wird, kann nicht ins Log rutschen.
+   @param {Kinderschutzbericht} safety
+   @param {string} lang */
 function loggeMinorSafety(safety, lang) {
   console.log(
     JSON.stringify({
@@ -105,6 +110,7 @@ function loggeMinorSafety(safety, lang) {
   }
 }
 
+/** @param {KiProfil|null} normalProfile */
 function buildPseudoDescription(normalProfile) {
   if (!normalProfile) return "";
   const parts = [normalProfile.profileText || ""];
@@ -121,13 +127,14 @@ async function isBeastAdsCallEnabledSafe() {
   try {
     return await isBeastAdsCallEnabled();
   } catch (err) {
-    console.log(JSON.stringify({ warning: "beast-ads-flag-read-error", error: err.message }));
+    console.log(JSON.stringify({ warning: "beast-ads-flag-read-error", error: /** @type {Fehler} */ (err).message }));
     return true;
   }
 }
 
-/* Hat dieses Profil ueberhaupt Karten? Die Frage steht an mehreren Stellen im
-   Ablauf — ein leeres Profil ist kein Fehler, aber auch kein Ergebnis. */
+/** Hat dieses Profil ueberhaupt Karten? Die Frage steht an mehreren Stellen im
+   Ablauf — ein leeres Profil ist kein Fehler, aber auch kein Ergebnis.
+   @param {KiProfil|null|undefined} obj */
 const hasCategories = (obj) =>
   obj && obj.categories && typeof obj.categories === "object" && Object.keys(obj.categories).length > 0;
 

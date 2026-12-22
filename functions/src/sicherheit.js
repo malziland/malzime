@@ -23,8 +23,11 @@ const WORT_ZU_ZAHL = new Map(
   manifest.languages.flatMap((lang) => loadKurzauftrag(lang).sicherheit.map((wort, i) => [wort, STUFEN[i].wert]))
 );
 
+/** @param {number} zahl
+ * @param {string[]} worte */
 const alsWort = (zahl, worte) => worte[STUFEN.findIndex((s) => zahl >= s.ab)];
 
+/** @param {unknown} angabe */
 function alsZahl(angabe) {
   if (typeof angabe === "number") return Math.max(0, Math.min(1, angabe));
   const zahl = typeof angabe === "string" ? WORT_ZU_ZAHL.get(angabe.trim().toLowerCase()) : undefined;

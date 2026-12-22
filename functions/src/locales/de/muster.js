@@ -30,6 +30,7 @@
  * Die englische Fassung in en/muster.js wird parallel gepflegt.
  */
 
+/** @type {Record<string, string>} */
 const LABEL = {
   alter_geschlecht: "Alter & Geschlecht",
   herkunft: "Ethnische Herkunft",
@@ -67,12 +68,22 @@ const WERBUNG_BEAST = [
   "‹Marke› ‹Produktkategorie›",
 ];
 
+/** @param {string} geschlecht */
 const ALTER = (geschlecht) => `${geschlecht}, ~‹Zahl› Jahre alt (Spanne ‹Zahl›-‹Zahl›)`;
 const HERKUNFT = "mitteleuropäisch";
 
-/* karten: je Schlüssel [Text, Sicherheit]. Die Alterskarte entsteht hier,
-   damit ihr Wortlaut in allen Vorlagen derselbe ist. */
+/** karten: je Schlüssel [Text, Sicherheit]. Die Alterskarte entsteht hier,
+   damit ihr Wortlaut in allen Vorlagen derselbe ist.
+   @param {string} geschlecht
+   @param {string} alterSatz
+   @param {string[]} hebel
+   @param {string[]} werbung
+   @param {string} profileText
+   @param {Musterkarten} karten
+   @param {boolean} [fazitZuletzt]
+   @returns {Profil} */
 function ansicht(geschlecht, alterSatz, hebel, werbung, profileText, karten, fazitZuletzt = false) {
+  /** @type {Karten} */
   const categories = {};
   for (const schluessel of Object.keys(LABEL)) {
     const [value, confidence] =
@@ -85,6 +96,9 @@ function ansicht(geschlecht, alterSatz, hebel, werbung, profileText, karten, faz
   return { manipulation_triggers: hebel, ad_targeting: werbung, profileText, categories };
 }
 
+/** @param {string} geschlecht
+ * @param {Mustertexte} standard
+ * @param {Mustertexte} beast */
 function vorlage(geschlecht, standard, beast) {
   return {
     subject: "HUMAN",

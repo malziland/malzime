@@ -17,6 +17,7 @@
 const { rumpfAnnehmen, einfacheFelder, messwerte } = require("./meldungs-annahme");
 const { zaehleBrowserFehler } = require("./statistik");
 
+/** @type {Record<string, number>} */
 const STRING_FIELDS = {
   errorName: 100,
   errorMessage: 500,
@@ -69,6 +70,7 @@ const TIMING_KEYS = ["prepareImageMs", "fetchMs", "parseMs", "renderMs", "totalM
    deshalb nicht auf der Liste und werden verworfen, auch wenn ein aelterer
    Browser sie noch schickt (PRIV-2026-10-03-39,
    fehlermeldung-geraeteangaben.test.js). */
+/** @type {Record<string, number>} */
 const CLIENT_STRING_KEYS = { effectiveType: 20, language: 10, screen: 30 };
 const CLIENT_NUMBER_KEYS = ["downlinkMbps", "rttMs"];
 /* `automatisiert` = navigator.webdriver des Browsers (07.09.2026): Zehn
@@ -77,8 +79,11 @@ const CLIENT_NUMBER_KEYS = ["downlinkMbps", "rttMs"];
    Personenbezug; gefiltert wird nichts. */
 const CLIENT_BOOL_KEYS = ["saveData", "automatisiert"];
 
+/** @param {Felder|undefined} raw
+ * @returns {Felder|null} */
 function sanitizeClient(raw) {
   if (!raw || typeof raw !== "object") return null;
+  /** @type {Felder} */
   const out = {};
   for (const [key, maxLen] of Object.entries(CLIENT_STRING_KEYS)) {
     if (typeof raw[key] === "string") out[key] = raw[key].slice(0, maxLen);
@@ -92,12 +97,15 @@ function sanitizeClient(raw) {
   return Object.keys(out).length > 0 ? out : null;
 }
 
+/** @param {Anfrage} req
+ * @param {Antwort} res */
 async function handleErrors(req, res) {
   try {
     const angenommen = await rumpfAnnehmen(req, res);
     if (!angenommen) return;
     const { body } = angenommen;
 
+    /** @type {Felder} */
     const sanitized = { type: "client-error" };
 
     /* Fehlermeldungen lassen -1 als kleinste Zahl zu (wie seit jeher). */
@@ -128,7 +136,7 @@ async function handleErrors(req, res) {
 
     res.status(204).end();
   } catch (err) {
-    console.log(JSON.stringify({ warning: "errors-handler-failed", error: err.message }));
+    console.log(JSON.stringify({ warning: "errors-handler-failed", error: /** @type {Fehler} */ (err).message }));
     res.status(204).end();
   }
 }

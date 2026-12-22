@@ -1,6 +1,7 @@
 const { getStats, boostLimit, resetCounter, setMaintenanceMode, getMaintenanceStatus } = require("./counter");
 const { verifyAdminToken, createNonce, verifyNonce, consumeNonce, cleanupNonces, safeCompare } = require("./auth");
 
+/** @param {unknown} str */
 function escapeHtml(str) {
   return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
@@ -37,6 +38,10 @@ body::before{content:'';position:fixed;inset:0;
 /**
  * SEC-001: Bestaetigungsseite — zeigt Warnung + POST-Formular mit Nonce.
  * Wird bei GET+HMAC angezeigt, fuehrt KEINE Mutation aus.
+ * @param {string} action
+ * @param {string} title
+ * @param {string} message
+ * @param {string} nonce
  */
 function adminConfirmPage(action, title, message, nonce) {
   const safeTitle = escapeHtml(title);
@@ -63,6 +68,9 @@ function adminConfirmPage(action, title, message, nonce) {
 /**
  * Ergebnisseite nach der Mutation. Bei einer Ablehnung (`abgelehnt`) traegt sie
  * das Warnzeichen der Bestaetigungsseite statt des gruenen Hakens (P2-K06).
+ * @param {string} title
+ * @param {string} message
+ * @param {{ abgelehnt?: boolean }} [optionen]
  */
 function adminResultPage(title, message, { abgelehnt = false } = {}) {
   const zeichen = abgelehnt
@@ -88,9 +96,10 @@ function adminResultPage(title, message, { abgelehnt = false } = {}) {
    nicht lesbar, bleibt die Antwort ein Erfolg (P2-K06). */
 const statistikOderNull = () => Promise.resolve(getStats()).catch(() => null);
 
-/* Welche Aktion der Pfad meint. Fuer Token und Nonce, die an die Aktion
+/** Welche Aktion der Pfad meint. Fuer Token und Nonce, die an die Aktion
    gebunden sind; was wirklich geaendert wird, entscheidet der genaue Pfad
-   (AENDERUNGEN). */
+   (AENDERUNGEN).
+   @param {string} path */
 function aktionAus(path) {
   if (path.includes("maintenance")) return "maintenance";
   if (path.includes("boost")) return "boost";
@@ -98,9 +107,11 @@ function aktionAus(path) {
   return "";
 }
 
-/* SEC-01: Konstantzeitiger Vergleich — kein Timing-Seitenkanal aufs Admin-Secret.
+/** SEC-01: Konstantzeitiger Vergleich — kein Timing-Seitenkanal aufs Admin-Secret.
    Nur POST: Ein GET aendert nie etwas (bis 22.12.2026 schaltete es mit
-   gueltigem Schluessel trotzdem). */
+   gueltigem Schluessel trotzdem).
+   @param {Anfrage} req
+   @param {() => string} geheimnis */
 function bearerGueltig(req, geheimnis) {
   if (req.method !== "POST") return false;
   const auth = req.headers["authorization"] || "";
@@ -108,20 +119,30 @@ function bearerGueltig(req, geheimnis) {
   return Boolean(token && safeCompare(token, geheimnis()));
 }
 
-/* Der Link aus der Benachrichtigung: nur zum Oeffnen (GET), nie fuer die Wartung. */
+/** Der Link aus der Benachrichtigung: nur zum Oeffnen (GET), nie fuer die Wartung.
+ * @param {Anfrage} req
+ * @param {string} action
+ * @param {() => string} geheimnis */
 function linkGueltig(req, action, geheimnis) {
   const token = req.query.hmac || "";
   if (!token || !action || action === "maintenance" || req.method !== "GET") return false;
   return verifyAdminToken(token, action, geheimnis());
 }
 
-/* Der Knopf der Bestaetigungsseite: nur zum Absenden (POST). */
+/** Der Knopf der Bestaetigungsseite: nur zum Absenden (POST).
+ * @param {Anfrage} req
+ * @param {unknown} nonce
+ * @param {string} action
+ * @param {() => string} geheimnis */
 function nonceGueltig(req, nonce, action, geheimnis) {
   if (!nonce || !action || req.method !== "POST") return false;
   return verifyNonce(nonce, action, geheimnis());
 }
 
-/* SEC-001: GET+HMAC → Bestaetigungsseite (KEINE Mutation) */
+/** SEC-001: GET+HMAC → Bestaetigungsseite (KEINE Mutation)
+ * @param {Antwort} res
+ * @param {string} action
+ * @param {() => string} geheimnis */
 function zeigeBestaetigung(res, action, geheimnis) {
   const nonce = createNonce(action, geheimnis());
   const [titel, frage] =
@@ -131,8 +152,10 @@ function zeigeBestaetigung(res, action, geheimnis) {
   res.type("html").send(adminConfirmPage(action, titel, frage, nonce));
 }
 
-/* SEC-002: Nonce-Replay-Schutz — jede Nonce nur 1x verwendbar. `false`: schon
-   verwendet, die Antwort ist gegeben. */
+/** SEC-002: Nonce-Replay-Schutz — jede Nonce nur 1x verwendbar. `false`: schon
+   verwendet, die Antwort ist gegeben.
+   @param {Antwort} res
+   @param {string} nonce */
 async function loeseNonceEin(res, nonce) {
   const consumed = await consumeNonce(nonce);
   if (!consumed) {
@@ -146,13 +169,18 @@ async function loeseNonceEin(res, nonce) {
   return true;
 }
 
-/* SEC-002: Nonce-Auth bekommt immer 100. Custom Amount nur per Bearer. */
+/** SEC-002: Nonce-Auth bekommt immer 100. Custom Amount nur per Bearer.
+ * @param {Anfrage} req
+ * @param {boolean} perNonce */
 function boostBetrag(req, perNonce) {
   if (perNonce) return 100;
   const gewuenscht = Number((req.body && req.body.amount) || 100) || 100;
   return Math.min(Math.max(gewuenscht, 1), 500);
 }
 
+/** @param {Antwort} res
+ * @param {{ limit?: number|null }} boost
+ * @param {{ perNonce: boolean, stats: Kennzahlenstand|null }} lage */
 function antworteBoostAbgelehnt(res, boost, { perNonce, stats }) {
   /* Der Grund kommt nur aus dem Boost: Ohne Limit ist er gescheitert, nicht
      an der Obergrenze — auch wenn die Statistik gerade lesbar ist. */
@@ -165,6 +193,8 @@ function antworteBoostAbgelehnt(res, boost, { perNonce, stats }) {
   }
 }
 
+/** @param {Antwort} res
+ * @param {{ amount: number, limit: number|null|undefined, perNonce: boolean, stats: Kennzahlenstand|null }} lage */
 function antworteBoostGelungen(res, { amount, limit, perNonce, stats }) {
   if (perNonce) {
     const neu = limit == null ? "" : ` Neues Limit: ${limit}`;
@@ -174,6 +204,9 @@ function antworteBoostGelungen(res, { amount, limit, perNonce, stats }) {
   }
 }
 
+/** @param {Anfrage} req
+ * @param {Antwort} res
+ * @param {Anmeldung} anmeldung */
 async function fuehreBoostAus(req, res, { perNonce }) {
   const amount = boostBetrag(req, perNonce);
   /* SEC-2026-08-13-D: Rückgabewert auswerten. Vorher wurde er verworfen und
@@ -191,6 +224,9 @@ async function fuehreBoostAus(req, res, { perNonce }) {
   antworteBoostGelungen(res, { amount, limit, perNonce, stats });
 }
 
+/** @param {Anfrage} _req
+ * @param {Antwort} res
+ * @param {Anmeldung} anmeldung */
 async function fuehreResetAus(_req, res, { perNonce }) {
   await resetCounter();
   const stats = await statistikOderNull();
@@ -201,7 +237,10 @@ async function fuehreResetAus(_req, res, { perNonce }) {
   }
 }
 
-/* Maintenance nur per Bearer-Auth (kein HMAC/Nonce-Flow nötig) */
+/** Maintenance nur per Bearer-Auth (kein HMAC/Nonce-Flow nötig)
+ * @param {Anfrage} req
+ * @param {Antwort} res
+ * @param {Anmeldung} anmeldung */
 async function stelleWartungUm(req, res, { perBearer }) {
   if (!perBearer) {
     res.status(403).json({ error: "Maintenance requires Bearer auth" });
@@ -224,7 +263,11 @@ const AENDERUNGEN = new Map([
   ["/api/admin/maintenance", stelleWartungUm],
 ]);
 
-/* Mutation ausfuehren (POST+Bearer oder POST+Nonce) */
+/** Mutation ausfuehren (POST+Bearer oder POST+Nonce)
+ * @param {Anfrage} req
+ * @param {Antwort} res
+ * @param {string} path
+ * @param {Anmeldung} anmeldung */
 async function fuehreAenderungAus(req, res, path, anmeldung) {
   if (anmeldung.perNonce && !(await loeseNonceEin(res, anmeldung.nonce))) return;
   const aendere = AENDERUNGEN.get(path);
@@ -235,6 +278,9 @@ async function fuehreAenderungAus(req, res, path, anmeldung) {
   await aendere(req, res, anmeldung);
 }
 
+/** @param {Anfrage} req
+ * @param {Antwort} res
+ * @param {{ adminSecret: Geheimnis }} secrets */
 async function handleAdmin(req, res, secrets) {
   const path = req.path || "";
   const action = aktionAus(path);
@@ -254,7 +300,7 @@ async function handleAdmin(req, res, secrets) {
     if (perLink) zeigeBestaetigung(res, action, geheimnis);
     else await fuehreAenderungAus(req, res, path, { perBearer, perNonce, nonce });
   } catch (err) {
-    console.log(JSON.stringify({ warning: "admin-error", error: err.message }));
+    console.log(JSON.stringify({ warning: "admin-error", error: /** @type {Fehler} */ (err).message }));
     res.status(500).json({ error: "Admin action failed" });
   }
 }

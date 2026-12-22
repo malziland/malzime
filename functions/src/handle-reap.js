@@ -86,18 +86,21 @@ let laeufeOhneBetriebswerte = 0;
    Zeit, in der niemand analysiert. */
 const LAEUFE_BIS_ALARM = 5;
 
+/** @param {string} name
+ * @param {() => Promise<Auftrag[]>} fn
+ * @param {Aufraeumlauf} lauf */
 async function sicherFinden(name, fn, lauf) {
   try {
     return await fn();
   } catch (err) {
-    if (err && err.code === "config_missing") {
+    if (err && /** @type {Fehler} */ (err).code === "config_missing") {
       lauf.ohneBetriebswerte = true;
       console.warn(
         JSON.stringify({
           severity: "WARNING",
           step: "reap",
           warning: `reap-query-ohne-betriebswerte:${name}`,
-          message: err.message,
+          message: /** @type {Fehler} */ (err).message,
         })
       );
       return [];
@@ -107,14 +110,14 @@ async function sicherFinden(name, fn, lauf) {
         severity: "ERROR",
         step: "reap",
         error: `reap-query-fehlgeschlagen:${name}`,
-        message: err && err.message,
+        message: err && /** @type {Fehler} */ (err).message,
       })
     );
     return [];
   }
 }
 
-/* Geht die Auftraege eines Zweigs der Reihe nach durch und zaehlt, bei welchen
+/** Geht die Auftraege eines Zweigs der Reihe nach durch und zaehlt, bei welchen
    `schritt` mit `true` endet. Ein Fehler bei einem haelt die uebrigen nicht auf.
 
    FEHLERZEILEN DES AUFRAEUMDIENSTES OHNE jobId UND OHNE FEHLERTEXT
@@ -123,7 +126,10 @@ async function sicherFinden(name, fn, lauf) {
    jobId hier liesse sich darueber minutengenau der Abschlusszeile der
    Analyse und damit der Kinderschutz-Zeile zuordnen; ein
    Firestore-Fehlertext kann den Dokumentpfad samt jobId enthalten.
-   Fehlgeschlagene Schritte wiederholt der naechste Lauf ohnehin. */
+   Fehlgeschlagene Schritte wiederholt der naechste Lauf ohnehin.
+   @param {Auftrag[]} auftraege
+   @param {string} warnung
+   @param {(job: Auftrag) => Promise<unknown>} schritt */
 async function jeAuftrag(auftraege, warnung, schritt) {
   let erledigt = 0;
   for (const job of auftraege) {
@@ -134,8 +140,8 @@ async function jeAuftrag(auftraege, warnung, schritt) {
         JSON.stringify({
           step: "reap",
           warning: warnung,
-          code: (err && err.code) || null,
-          art: (err && err.name) || null,
+          code: (err && /** @type {Fehler} */ (err).code) || null,
+          art: (err && /** @type {Fehler} */ (err).name) || null,
         })
       );
     }
@@ -143,7 +149,8 @@ async function jeAuftrag(auftraege, warnung, schritt) {
   return erledigt;
 }
 
-/* (1) und (2b): einen wartenden Auftrag verwerfen, der nie eine Analyse machte. */
+/** (1) und (2b): einen wartenden Auftrag verwerfen, der nie eine Analyse machte.
+ * @param {Auftrag} job */
 async function nimmZurueck(job) {
   const ok = await abandonJob(job.id);
   /* Schlug der Übergang fehl, hat ein Worker den Job zwischen Query und
@@ -154,32 +161,35 @@ async function nimmZurueck(job) {
   return true;
 }
 
-/* (2) In `processing` hängende Jobs → failed. */
+/** (2) In `processing` hängende Jobs → failed.
+ * @param {Auftrag} job */
 async function lassScheitern(job) {
   await failJob(job.id, "processing_timeout");
   await deleteImage(job.imagePath);
   return true;
 }
 
-/* Das Dokument loeschen. OPS-2026-10-03-31: Was eine Fehlermeldung zeigte und
-   noch nicht gemeldet ist, wird jetzt gemeldet — in beiden Loeschzweigen. */
+/** Das Dokument loeschen. OPS-2026-10-03-31: Was eine Fehlermeldung zeigte und
+   noch nicht gemeldet ist, wird jetzt gemeldet — in beiden Loeschzweigen.
+   @param {Auftrag} job */
 async function loescheDokument(job) {
   await deleteJob(job.id);
   nachmeldenBeimLoeschen(job);
 }
 
-/* (2c) PRIV-2026-08-12-26: Erst loeschen, dann pruefen. Scheitert die Bild-
+/** (2c) PRIV-2026-08-12-26: Erst loeschen, dann pruefen. Scheitert die Bild-
    loeschung, bleibt das Job-Dokument mit seinem `imagePath` stehen — sonst
    verschwindet der einzige Verweis auf die Datei und niemand kann sie je
    wieder finden. Der naechste Reaper-Lauf versucht es erneut; spaetestens
-   Zweig (3) raeumt das Dokument nach 2 h ab. */
+   Zweig (3) raeumt das Dokument nach 2 h ab.
+   @param {Auftrag} job */
 async function loescheZugestellten(job) {
   if (job.imagePath && !(await deleteImage(job.imagePath))) return false;
   await loescheDokument(job);
   return true;
 }
 
-/* (3) BUG-002 (Audit 2026-08-10): Zuerst das Bild, dann das Dokument.
+/** (3) BUG-002 (Audit 2026-08-10): Zuerst das Bild, dann das Dokument.
    Mit dem Dokument verschwindet `imagePath` — danach kennt niemand mehr
    den Pfad, und ein Bild, das ein anderer Pfad liegen gelassen hat,
    waere endgueltig verwaist. Dieser Zweig sieht JEDEN abgelaufenen Job
@@ -195,7 +205,8 @@ async function loescheZugestellten(job) {
    dauerhaft scheitert — sonst sammelten sich abgelaufene Dokumente mit
    Nutzerdaten unbegrenzt an, und das waere der schwerere Verstoss. Der
    Fehlschlag ist dank deleteImage laut (severity ERROR) und faellt damit
-   in die Alarmrichtlinie. */
+   in die Alarmrichtlinie.
+   @param {Auftrag} job */
 async function loescheAbgelaufenen(job) {
   const bildWeg = job.imagePath ? await deleteImage(job.imagePath) : true;
   if (!bildWeg) {
@@ -211,13 +222,14 @@ async function loescheAbgelaufenen(job) {
   return true;
 }
 
-/* BUG-2026-10-03-32: Ist der Einstellungssatz gerade nicht lesbar, liefert
+/** BUG-2026-10-03-32: Ist der Einstellungssatz gerade nicht lesbar, liefert
    betriebsprofil.js den zuletzt gueltig gelesenen weiter — die Abfragen
    laufen dann durch und werfen nicht. Fuer die Zaehlung ist so ein
    Lauf trotzdem einer ohne frisch gelesene Betriebswerte: sonst kaeme der
    Alarm fuer den Dauerzustand nie mehr. Eine Warnung je Lauf, mit demselben
    Namensanfang wie die Warnungen der einzelnen Abfragen (die Abfrage im
-   RUNBOOK zaehlt sie nach Minuten). */
+   RUNBOOK zaehlt sie nach Minuten).
+   @param {Aufraeumlauf} lauf */
 function warOhneBetriebswerte(lauf) {
   if (lauf.ohneBetriebswerte) return true;
   if (!letzterLeseversuchGescheitert()) return false;
@@ -231,10 +243,11 @@ function warOhneBetriebswerte(lauf) {
   return true;
 }
 
-/* Ohne Betriebswerte in LAEUFE_BIS_ALARM Laeufen hintereinander ist es kein
+/** Ohne Betriebswerte in LAEUFE_BIS_ALARM Laeufen hintereinander ist es kein
    Ausrutscher mehr — dann alarmieren, jede Minute erneut, bis es wieder geht. Ein
    gesunder Lauf setzt die Zaehlung zurueck (KERN 4: die Pruefung kann sich
-   erholen). */
+   erholen).
+   @param {boolean} ohneBetriebswerte */
 function zaehleLaufOhneBetriebswerte(ohneBetriebswerte) {
   laeufeOhneBetriebswerte = ohneBetriebswerte ? laeufeOhneBetriebswerte + 1 : 0;
   if (laeufeOhneBetriebswerte < LAEUFE_BIS_ALARM) return;
@@ -251,9 +264,10 @@ function zaehleLaufOhneBetriebswerte(ohneBetriebswerte) {
   );
 }
 
-/* DER ABLAUF EINES LAUFS. Die Reihenfolge traegt Zusagen: Die Werbe-Wache und
+/** DER ABLAUF EINES LAUFS. Die Reihenfolge traegt Zusagen: Die Werbe-Wache und
    die dauerhaften Zaehler sehen einen Auftrag, BEVOR er geloescht wird.
-   Die drei Melder: Versandwege der Wachen (index.js: ntfy); ohne sie nur Protokoll. */
+   Die drei Melder: Versandwege der Wachen (index.js: ntfy); ohne sie nur Protokoll.
+   @param {{ melder?: Melder|null, werbeMelder?: Melder|null, guthabenMelder?: Melder|null }} [optionen] */
 async function reapJobs({ melder = null, werbeMelder = null, guthabenMelder = null } = {}) {
   const lauf = { ohneBetriebswerte: false };
   /* (1) Verlassene wartende Jobs → abandoned. */

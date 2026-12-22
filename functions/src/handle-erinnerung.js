@@ -50,7 +50,8 @@ const MISTRAL_DATENSCHUTZ_URL = "https://admin.mistral.ai/plateforme/privacy";
 const LEBENSZEICHEN_DOC = "config/erinnerung";
 const ABRUF_TIMEOUT_MS = 8000;
 
-/** Baut den Meldungstext — inklusive der drei Schritte in der richtigen Reihenfolge. */
+/** Baut den Meldungstext — inklusive der drei Schritte in der richtigen Reihenfolge.
+ * @param {Friststand} stand */
 function baueMeldung(stand) {
   const wann = stand.ueberfaellig
     ? `ÜBERFÄLLIG seit ${Math.abs(stand.tageBisFrist)} Tagen`
@@ -68,7 +69,8 @@ function baueMeldung(stand) {
   };
 }
 
-/** Dasselbe fuer die halbjaehrliche Pruefung der Barrierefreiheit. */
+/** Dasselbe fuer die halbjaehrliche Pruefung der Barrierefreiheit.
+ * @param {Friststand} stand */
 function baueMeldungBarrierefreiheit(stand) {
   const wann = stand.ueberfaellig
     ? `ÜBERFÄLLIG seit ${Math.abs(stand.tageBisFrist)} Tagen`
@@ -90,6 +92,7 @@ function baueMeldungBarrierefreiheit(stand) {
 
 /* Die datierten Zusagen, an die erinnert wird — jede mit der Seite, die ihr
    Datum oeffentlich nennt. Die Reihenfolge ist die der Abarbeitung. */
+/** @type {Zusage[]} */
 const ZUSAGEN = [
   {
     kennung: "zdr",
@@ -115,10 +118,14 @@ const ZUSAGEN = [
  * Prüft EINE Zusage: Seite lesen, Frist bewerten, bei Bedarf den Push schicken.
  * Wirft nie. `bewertet` sagt, ob die Frist WIRKLICH gelesen und bewertet wurde
  * — davon haengt das Lebenszeichen ab, nicht davon, ob ein Push hinausging.
+ * @param {Zusage} zusage
+ * @param {{ ntfyUrl?: string, ntfyTopic?: string, abruf: typeof fetch, jetzt: number, woche: string, gesendetWoche: Record<string, unknown> }} lage
  */
 async function pruefeEine(zusage, { ntfyUrl, ntfyTopic, abruf, jetzt, woche, gesendetWoche }) {
   let bewertet = false;
-  const ende = (ergebnis) => ({ ergebnis, bewertet });
+  const ende = (
+    /** @type {{ gesendet: boolean, grund?: string, tageBisFrist?: number, ueberfaellig?: boolean }} */ ergebnis
+  ) => ({ ergebnis, bewertet });
   try {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), ABRUF_TIMEOUT_MS);
@@ -195,14 +202,21 @@ async function pruefeEine(zusage, { ntfyUrl, ntfyTopic, abruf, jetzt, woche, ges
     );
     return ende({ gesendet: true, tageBisFrist: stand.tageBisFrist, ueberfaellig: stand.ueberfaellig });
   } catch (err) {
-    console.log(JSON.stringify({ warning: "erinnerung-fehler", zusage: zusage.kennung, error: err.message }));
+    console.log(
+      JSON.stringify({
+        warning: "erinnerung-fehler",
+        zusage: zusage.kennung,
+        error: /** @type {Fehler} */ (err).message,
+      })
+    );
     return ende({ gesendet: false, grund: "fehler" });
   }
 }
 
 const WIENER_TAG = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Vienna" });
 
-/** Montag der laufenden Kalenderwoche in Wien, als "2026-12-21". */
+/** Montag der laufenden Kalenderwoche in Wien, als "2026-12-21".
+ * @param {number} jetzt */
 function wochenbeginn(jetzt) {
   const tag = new Date(`${WIENER_TAG.format(new Date(jetzt))}T00:00:00Z`);
   tag.setUTCDate(tag.getUTCDate() - ((tag.getUTCDay() + 6) % 7));
@@ -213,7 +227,9 @@ function wochenbeginn(jetzt) {
    lieber eine Erinnerung doppelt als keine. */
 async function leseGesendetWoche() {
   try {
-    const snap = await mitZeitgrenze(datenbank().doc(LEBENSZEICHEN_DOC).get());
+    const snap = /** @type {Stand<{ gesendetWoche?: Felder }>} */ (
+      await mitZeitgrenze(datenbank().doc(LEBENSZEICHEN_DOC).get())
+    );
     return { ...((snap.exists && snap.data().gesendetWoche) || {}) };
   } catch (_) {
     return {};
@@ -225,6 +241,7 @@ async function leseGesendetWoche() {
  * Gibt je Zusage das Ergebnis zurueck (`{ zdr, barrierefreiheit }`).
  * `abruf` und `jetzt` sind injizierbar, damit Tests ohne Netz und ohne
  * echte Uhr laufen.
+ * @param {Erinnerungsoptionen} [optionen]
  */
 async function pruefeAlleZusagen({ ntfyUrl, ntfyTopic, abruf = fetch, jetzt = Date.now() } = {}) {
   /* OPS-2026-08-13-44: Der Reaper-Wächter darf nicht schon dann grün bleiben,
@@ -237,8 +254,10 @@ async function pruefeAlleZusagen({ ntfyUrl, ntfyTopic, abruf = fetch, jetzt = Da
      Wächter schaut auf `letzterErfolg`. */
   let checkGelang = false;
   /* Fuer den Waechter: Zeitpunkt eines nicht zugestellten Pushs, oder null. */
+  /** @type {{ pushGescheitert: number|null, gesendetWoche?: Felder }} */
   const versand = { pushGescheitert: null };
   try {
+    /** @type {Record<string, Awaited<ReturnType<typeof pruefeEine>>["ergebnis"]>} */
     const ergebnisse = {};
     let alleBewertet = true;
     const woche = wochenbeginn(jetzt);
@@ -267,23 +286,29 @@ async function pruefeAlleZusagen({ ntfyUrl, ntfyTopic, abruf = fetch, jetzt = Da
   }
 }
 
-/** Wie bisher: laeuft alle Zusagen und gibt das Ergebnis der ZDR-Zusage zurueck. */
+/** Wie bisher: laeuft alle Zusagen und gibt das Ergebnis der ZDR-Zusage zurueck.
+ * @param {Erinnerungsoptionen} [optionen] */
 async function pruefeZusagen(optionen) {
   return (await pruefeAlleZusagen(optionen)).zdr;
 }
 
-/* Lebenszeichen: kein Personenbezug, keine Nutzdaten. `letzterLauf` sagt „die
+/** Lebenszeichen: kein Personenbezug, keine Nutzdaten. `letzterLauf` sagt „die
    Funktion lief", `letzterErfolg` sagt „die Frist wurde wirklich bewertet". Der
-   Reaper-Wächter schaut auf letzteres (OPS-2026-08-13-44). */
+   Reaper-Wächter schaut auf letzteres (OPS-2026-08-13-44).
+   @param {boolean} erfolg
+   @param {object} versand */
 async function schreibeLebenszeichen(erfolg, versand) {
   try {
+    /** @type {Felder} */
     const daten = { letzterLauf: Date.now(), ...versand };
     if (erfolg) daten.letzterErfolg = Date.now();
     await datenbank().doc(LEBENSZEICHEN_DOC).set(daten, { merge: true });
   } catch (err) {
     /* Schlaegt selbst das fehl, ist der Lauf ohnehin gestoert — und der Reaper
        meldet das ausbleibende Lebenszeichen wenig spaeter. */
-    console.log(JSON.stringify({ warning: "erinnerung-lebenszeichen-fehlgeschlagen", error: err.message }));
+    console.log(
+      JSON.stringify({ warning: "erinnerung-lebenszeichen-fehlgeschlagen", error: /** @type {Fehler} */ (err).message })
+    );
   }
 }
 

@@ -14,6 +14,10 @@ const REALITAETS_CHECK_DOC = "stats/realitaetsCheck";
 /**
  * Filtert das recentAnalyses-Array: nur Timestamps der letzten windowMs behalten.
  * Behandelt sowohl Firestore-Timestamps (.toMillis()) als auch plain Numbers.
+ * @param {Zaehlerstand["recentAnalyses"]|null} arr
+ * @param {number} now
+ * @param {number} windowMs
+ * @returns {number[]}
  */
 function filterRecent(arr, now, windowMs) {
   return (arr || []).map((ts) => (ts && ts.toMillis ? ts.toMillis() : ts)).filter((ts) => now - ts < windowMs);
@@ -22,6 +26,10 @@ function filterRecent(arr, now, windowMs) {
 /**
  * Berechnet die Sekunden bis der nächste Eintrag aus dem Fenster fällt
  * und damit der Count unter das Limit sinkt.
+ * @param {number[]} recent
+ * @param {number} limit
+ * @param {number} now
+ * @param {number} windowMs
  */
 function calcRetrySeconds(recent, limit, now, windowMs) {
   if (recent.length < limit) return 0;
@@ -76,16 +84,18 @@ function calcRetrySeconds(recent, limit, now, windowMs) {
 const NETZ_MELDEABSTAND_MS = 5 * 60 * 1000;
 let netzZuletztGemeldet = 0;
 
-/** Der Versand ist gelungen: bis zum Ende des Zeitfensters keine zweite Nachricht. */
+/** Der Versand ist gelungen: bis zum Ende des Zeitfensters keine zweite Nachricht.
+ * @param {number} limit */
 async function limitGemeldet(limit) {
   await datenbank()
     .doc(CURRENT_DOC)
     .set({ limitMeldung: { limit, gemeldetAm: Date.now() } }, { merge: true });
 }
 
+/** @param {Betriebswerte} satzwerte */
 async function netzUeberZeitstempel(satzwerte) {
   try {
-    const snap = await datenbank().doc(CURRENT_DOC).get();
+    const snap = /** @type {Stand<Zaehlerstand>} */ (await datenbank().doc(CURRENT_DOC).get());
     const data = snap.exists ? snap.data() : {};
     const windowMs = satzwerte.stundenfensterMinuten * 60 * 1000;
     const now = Date.now();
@@ -129,7 +139,7 @@ async function netzUeberZeitstempel(satzwerte) {
         severity: "ERROR",
         alert: "notbremse-fehlgeschlagen",
         message: "Weder Zaehler noch Notbremse verfuegbar — KEINE Kostenbremse aktiv.",
-        error: fehler && fehler.message,
+        error: fehler && /** @type {Fehler} */ (fehler).message,
       })
     );
     return null;
@@ -192,6 +202,8 @@ function neuerZaehlerStempel() {
   return Date.now() + Math.random();
 }
 
+/** @param {number} stempel
+ * @param {Zaehllauf} lauf */
 function nachlaufMerken(stempel, lauf) {
   /* Eine Transaktion, die nie zurueckkommt, darf die Liste nicht wachsen lassen. */
   const grenze = Date.now() - NACHLAUF_HOECHSTENS_MS;
@@ -205,6 +217,7 @@ function nachlaufMerken(stempel, lauf) {
  * Ohne Transaktion: arrayUnion liest nichts, wartet auf keine Lesesperre und
  * traegt einen schon vorhandenen Wert nicht doppelt ein. Zwei Versuche; gibt
  * `true` zurueck, wenn der Schreibvorgang ankam. Wirft nie.
+ * @param {number} stempel
  */
 async function zaehlerNachtragen(stempel) {
   if (typeof stempel !== "number" || !Number.isFinite(stempel)) return false;
@@ -224,10 +237,17 @@ async function zaehlerNachtragen(stempel) {
   /* Dann fehlt dieser eine Auftrag im Fenster — genau der Fehler, den der
      Nachtrag beheben soll. Darum laut, aber ohne Alarm: Die Kostenbremse haelt
      weiter, nur die Zahl liegt um eins daneben. */
-  console.log(JSON.stringify({ step: "zaehler-nachtrag", warning: "fehlgeschlagen", error: fehler && fehler.message }));
+  console.log(
+    JSON.stringify({
+      step: "zaehler-nachtrag",
+      warning: "fehlgeschlagen",
+      error: fehler && /** @type {Fehler} */ (fehler).message,
+    })
+  );
   return false;
 }
 
+/** @returns {Promise<Einlass>} */
 async function checkAndIncrement() {
   /* Bei Andrang kollidieren Transaktionen am selben Dokument (ABORTED; das
      SDK wiederholt intern bis zu 5x). Darueber ZWEI eigene kurze Versuche —
@@ -278,14 +298,14 @@ async function checkAndIncrement() {
          75 % der Anfragen 54 Sekunden, weil Firestore selbst lange auf die
          Dokumentsperre wartet. Zwei Sekunden reichen fuer ein kleines
          Dokument; danach uebernimmt das Netz. */
-      let uhr = null;
+      let uhr = /** @type {NodeJS.Timeout|null} */ (null);
       const zeitlimit = new Promise((_, ab) => {
         uhr = setTimeout(() => {
           /* Ab jetzt entscheidet das Netz. Die Transaktion laeuft als Nachlauf
              weiter und traegt nur noch unter Bedingungen ein. */
           lauf.zeitlimit = true;
           nachlaufMerken(stempel, lauf);
-          const f = new Error(`Zeitlimit ${ZAEHLER_ZEITLIMIT_MS} ms fuer den Stundenzaehler`);
+          const f = /** @type {Fehler} */ (new Error(`Zeitlimit ${ZAEHLER_ZEITLIMIT_MS} ms fuer den Stundenzaehler`));
           /* KEIN code = 10: die Transaktion schreibt nach dem race weiter — als ABORTED zaehlte sie doppelt. */
           f.zeitlimit = true;
           ab(f);
@@ -293,7 +313,7 @@ async function checkAndIncrement() {
         if (typeof uhr.unref === "function") uhr.unref();
       });
       const transaktion = db.runTransaction(async (tx) => {
-        const snap = await tx.get(ref);
+        const snap = /** @type {Stand<Zaehlerstand>} */ (await tx.get(ref));
         const data = snap.exists ? snap.data() : {};
 
         /* NACHLAUF: Das Zeitlimit ist abgelaufen, das Netz hat entschieden.
@@ -302,7 +322,7 @@ async function checkAndIncrement() {
              Transaktion nichts mehr ein. Ein eingelassener Auftrag zaehlt dann
              ueber den Nachtrag des Workers. */
         if (lauf.zeitlimit && (lauf.verzichtet || Date.now() - lauf.start > NACHLAUF_HOECHSTENS_MS)) {
-          const verzicht = new Error("Nachlauf des Stundenzaehlers traegt nicht mehr ein");
+          const verzicht = /** @type {Fehler} */ (new Error("Nachlauf des Stundenzaehlers traegt nicht mehr ein"));
           verzicht.nachlaufVerzichtet = true;
           throw verzicht;
         }
@@ -333,7 +353,8 @@ async function checkAndIncrement() {
 
         /* Muss dieser Einlass "Stundenlimit erreicht" melden? Dann reserviert er
            die Meldung im selben Schreibvorgang (limit-meldung.js). */
-        const melden = (anzahl) => anzahl >= limit && meldungFaellig(data, limit, now, windowMs, stempel);
+        const melden = (/** @type {number} */ anzahl) =>
+          anzahl >= limit && meldungFaellig(data, limit, now, windowMs, stempel);
         const limitMeldung = { limit, reserviertAm: now, gemeldetAm: null, marke: stempel };
 
         if (schonDrin) {
@@ -377,7 +398,7 @@ async function checkAndIncrement() {
           const aenderung = boostVerfallen
             ? { recentAnalyses: recent, limit: null, limitBis: null }
             : { recentAnalyses: recent };
-          if (justReached) aenderung.limitMeldung = limitMeldung;
+          if (justReached) /** @type {Zaehlerstand} */ (aenderung).limitMeldung = limitMeldung;
           if (boostVerfallen) {
             console.log(
               JSON.stringify({
@@ -414,17 +435,17 @@ async function checkAndIncrement() {
       return { ...result, stempel };
     } catch (err) {
       lastErr = err;
-      const isAborted = err.code === 10 || /ABORTED/i.test(err.message || "");
-      if (!err.zeitlimit && isAborted && attempt < ABORTED_RETRIES) {
-        /* Kurz: 80 und 160 ms, plus bis zu 80 ms Zufall. Genug fuer eine
-           zufaellige Kollision, zu kurz, um den Einlass aufzuhalten. Bei
-           echtem Andrang uebernimmt das Netz. */
+      const isAborted =
+        /** @type {Fehler} */ (err).code === 10 || /ABORTED/i.test(/** @type {Fehler} */ (err).message || "");
+      if (!(/** @type {Fehler} */ (err).zeitlimit) && isAborted && attempt < ABORTED_RETRIES) {
+        /* Kurz: 80 und 160 ms, plus bis zu 80 ms Zufall. Genug fuer eine zufaellige Kollision,
+           zu kurz, um den Einlass aufzuhalten. Bei echtem Andrang uebernimmt das Netz. */
         const backoff = 80 * (attempt + 1) + Math.random() * 80;
         await new Promise((r) => setTimeout(r, backoff));
         continue;
       }
       let reason = "firestore-error";
-      if (err.zeitlimit) reason = "zeitlimit-kein-retry";
+      if (/** @type {Fehler} */ (err).zeitlimit) reason = "zeitlimit-kein-retry";
       else if (isAborted) reason = "aborted-retries-exhausted";
 
       /* ZUERST DAS NETZ, DANN DIE MELDUNG: Der Zaehler ist ausgefallen, die
@@ -436,9 +457,8 @@ async function checkAndIncrement() {
         if (netz) {
           /* Abgewiesen zaehlt nicht — auch nicht ueber einen spaeten Nachlauf. */
           if (!netz.allowed) lauf.verzichtet = true;
-          /* HINWEIS, kein Fehler: Die Bremse hat nur den zweiten Weg genommen.
-             Die Ernstfaelle meldet netzUeberZeitstempel selbst
-             ("notbremse-gegriffen", "notbremse-fehlgeschlagen"). */
+          /* HINWEIS, kein Fehler: Die Bremse hat nur den zweiten Weg genommen. Die Ernstfaelle meldet
+             netzUeberZeitstempel selbst ("notbremse-gegriffen", "notbremse-fehlgeschlagen"). */
           console.log(
             JSON.stringify({
               step: "kostenbremse",
@@ -451,7 +471,7 @@ async function checkAndIncrement() {
           );
           /* Eingelassen, aber nicht sicher gezaehlt: Der Worker traegt die Marke
              nach (zaehlerNachtragen). */
-          return { ...netz, error: err.message, stempel, nachtragNoetig: netz.allowed };
+          return { ...netz, error: /** @type {Fehler} */ (err).message, stempel, nachtragNoetig: netz.allowed };
         }
       }
 
@@ -463,7 +483,7 @@ async function checkAndIncrement() {
         retryAfterSeconds: 0,
         count: -1,
         limit: null,
-        error: err.message,
+        error: /** @type {Fehler} */ (err).message,
         stempel,
         nachtragNoetig: true,
       };
@@ -476,7 +496,7 @@ async function checkAndIncrement() {
     retryAfterSeconds: 0,
     count: -1,
     limit: null,
-    error: lastErr && lastErr.message,
+    error: /** @type {string|null} */ (lastErr && /** @type {Fehler} */ (lastErr).message),
     stempel,
     nachtragNoetig: true,
   };
@@ -510,6 +530,7 @@ function getDateKeys(now = new Date()) {
      Tagesschluessel wird zerlegt und ueber UTC-Mitternacht zurueckgezaehlt, wo
      ein Tag immer 24 Stunden hat. */
   const viennaDay = new Intl.DateTimeFormat("en-US", { timeZone: "Europe/Vienna", weekday: "short" }).format(now);
+  /** @type {Record<string, number>} */
   const dayMap = { Sun: 6, Mon: 0, Tue: 1, Wed: 2, Thu: 3, Fri: 4, Sat: 5 };
   const diff = dayMap[viennaDay] || 0;
   const [jahr, monat, tag] = todayDate.split("-").map(Number);
@@ -534,11 +555,12 @@ async function incrementTotals() {
     const marke = randomUUID();
 
     await db.runTransaction(async (tx) => {
-      const snap = await tx.get(ref);
+      const snap = /** @type {Stand<Summenstand>} */ (await tx.get(ref));
       const data = snap.exists ? snap.data() : {};
 
       /* Eigener Stand nach verlorener Bestaetigung: nicht zweimal zaehlen (P2-K02). */
       if (data.letzteMarke === marke) return;
+      /** @type {Summenstand} */
       const updates = { allTime: (data.allTime || 0) + 1, letzteMarke: marke };
 
       /* Tages-Zähler */
@@ -577,7 +599,7 @@ async function incrementTotals() {
     });
   } catch (err) {
     /* Totals-Fehler sind nicht kritisch — Analyse geht trotzdem weiter */
-    console.log(JSON.stringify({ warning: "totals-error", error: err.message }));
+    console.log(JSON.stringify({ warning: "totals-error", error: /** @type {Fehler} */ (err).message }));
   }
 }
 
@@ -589,13 +611,15 @@ async function getStats() {
   try {
     const { werte: satzwerte } = await geltendeWerte().catch(() => ({ werte: null }));
     const db = datenbank();
-    const [currentSnap, totalsSnap] = await Promise.all([db.doc(CURRENT_DOC).get(), db.doc(TOTALS_DOC).get()]);
+    const [currentSnap, totalsSnap] = /** @type {[Stand<Zaehlerstand>, Stand<Summenstand>]} */ (
+      await Promise.all([db.doc(CURRENT_DOC).get(), db.doc(TOTALS_DOC).get()])
+    );
 
     const current = currentSnap.exists ? currentSnap.data() : {};
     const totals = totalsSnap.exists ? totalsSnap.data() : { today: 0, week: 0, month: 0, year: 0, allTime: 0 };
 
     const wm = satzwerte?.stundenfensterMinuten ?? current.windowMinutes;
-    const windowMs = wm * 60 * 1000;
+    const windowMs = /** @type {number} */ (wm) * 60 * 1000;
     const now = Date.now();
 
     const recent = filterRecent(current.recentAnalyses, now, windowMs);
@@ -629,7 +653,7 @@ async function getStats() {
       },
     };
   } catch (err) {
-    console.log(JSON.stringify({ warning: "stats-read-error", error: err.message }));
+    console.log(JSON.stringify({ warning: "stats-read-error", error: /** @type {Fehler} */ (err).message }));
     return null;
   }
 }
@@ -667,8 +691,9 @@ async function getStats() {
  * stand `data.limit || HOURLY_LIMIT` an drei Stellen, die getrennt hätten
  * abdriften können.
  *
- * @param {object|null} daten Dokument `stats/current`.
- * @param {number} anzahlImFenster Analysen im rollenden Fenster.
+ * @param {Zaehlerstand|null|undefined} daten Dokument `stats/current`.
+ * @param {number|undefined} anzahlImFenster Analysen im rollenden Fenster.
+ * @param {number|undefined} grundlimit
  * @returns {{limit:number, verfallen:boolean}} verfallen=true → der Boost ist
  *   abgelaufen und darf zurückgeschrieben werden.
  */
@@ -698,6 +723,7 @@ function wirksamesLimit(daten, anzahlImFenster = 0, grundlimit) {
   return { limit: gesetzt, verfallen: false };
 }
 
+/** @param {number} [amount] */
 async function boostLimit(amount = 100) {
   const db = datenbank();
   const ref = db.doc(CURRENT_DOC);
@@ -731,7 +757,7 @@ async function boostLimit(amount = 100) {
   const marke = randomUUID();
   try {
     ergebnis = await db.runTransaction(async (tx) => {
-      const snap = await tx.get(ref);
+      const snap = /** @type {Stand<Zaehlerstand>} */ (await tx.get(ref));
       const daten = snap && snap.exists ? snap.data() : null;
       /* Eigener Stand nach verlorener Bestaetigung: nicht zweimal anheben (P2-K02). */
       if (daten && daten.boostMarke === marke) return { limit: daten.limit, abgelehnt: false };
@@ -753,7 +779,7 @@ async function boostLimit(amount = 100) {
       JSON.stringify({
         severity: "ERROR",
         error: "boost-limit-nicht-lesbar",
-        message: err && err.message,
+        message: err && /** @type {Fehler} */ (err).message,
         hinweis: "Boost abgelehnt, weil die Transaktion fehlschlug (Grenze nicht lesbar/schreibbar).",
       })
     );
@@ -799,7 +825,7 @@ async function resetCounter() {
  * Aufgerufen wird sie nur ueber `belegtesFreigeben` (ruecknahme.js), die
  * abwartet und danach das Foto loescht — nie direkt.
  *
- * @param {number} [stempel] die Marke des Auftrags (`zaehlerStempel` im
+ * @param {number|null|undefined} stempel die Marke des Auftrags (`zaehlerStempel` im
  *   Auftrag, `stempel` aus checkAndIncrement). Mit Marke fällt GENAU dieser
  *   Eintrag; steht er nicht im Fenster, fällt keiner.
  */
@@ -812,7 +838,7 @@ async function releaseHourlySlot(stempel) {
     const db = datenbank();
     const ref = db.doc(CURRENT_DOC);
     await db.runTransaction(async (tx) => {
-      const snap = await tx.get(ref);
+      const snap = /** @type {Stand<Zaehlerstand>} */ (await tx.get(ref));
       if (!snap.exists) return;
       const arr = snap.data().recentAnalyses;
       if (!Array.isArray(arr) || arr.length === 0) return;
@@ -841,7 +867,9 @@ async function releaseHourlySlot(stempel) {
   } catch (err) {
     /* Mit Schweregrad (STRUCT-2026-10-03-37): Eine verlorene Freigabe haelt
        einen Platz bis zum Ende des Fensters belegt — vorher ohne jedes Signal. */
-    console.warn(JSON.stringify({ severity: "WARNING", warning: "release-slot-error", error: err.message }));
+    console.warn(
+      JSON.stringify({ severity: "WARNING", warning: "release-slot-error", error: /** @type {Fehler} */ (err).message })
+    );
   }
 }
 
@@ -856,6 +884,7 @@ async function releaseHourlySlot(stempel) {
  *
  * Fehler werden still geschluckt (nur Log-Warnung) — Telemetrie darf den
  * Antwortweg nie zum Scheitern bringen.
+ * @param {number} score
  */
 async function zaehleRealitaetsCheck(score) {
   try {
@@ -869,7 +898,9 @@ async function zaehleRealitaetsCheck(score) {
       { merge: true }
     );
   } catch (err) {
-    console.log(JSON.stringify({ warning: "realitaets-check-zaehler-fehler", error: err.message }));
+    console.log(
+      JSON.stringify({ warning: "realitaets-check-zaehler-fehler", error: /** @type {Fehler} */ (err).message })
+    );
   }
 }
 
@@ -890,7 +921,7 @@ const REALITAETS_CHECK_MINDEST_EINGABEN = 100;
 async function leseRealitaetsCheck() {
   try {
     const db = datenbank();
-    const snap = await db.doc(REALITAETS_CHECK_DOC).get();
+    const snap = /** @type {Stand<Felder>} */ (await db.doc(REALITAETS_CHECK_DOC).get());
     const data = snap.exists ? snap.data() : {};
     const eingaben = typeof data.eingaben === "number" ? data.eingaben : 0;
     const summe = typeof data.summeProzent === "number" ? data.summeProzent : 0;
@@ -899,13 +930,16 @@ async function leseRealitaetsCheck() {
       mittelProzent: eingaben >= REALITAETS_CHECK_MINDEST_EINGABEN ? Math.round(summe / eingaben) : null,
     };
   } catch (err) {
-    console.log(JSON.stringify({ warning: "realitaets-check-lese-fehler", error: err.message }));
+    console.log(
+      JSON.stringify({ warning: "realitaets-check-lese-fehler", error: /** @type {Fehler} */ (err).message })
+    );
     return { eingaben: 0, mittelProzent: null };
   }
 }
 
 /* ── Maintenance-Modus (Kill-Switch) ── */
 
+/** @type {{ data: { enabled: boolean, message: string }|null, expiresAt: number }} */
 let maintenanceCache = { data: null, expiresAt: 0 };
 const MAINTENANCE_CACHE_TTL_MS = 30000;
 
@@ -920,7 +954,7 @@ async function getMaintenanceStatus() {
   }
   try {
     const db = datenbank();
-    const snap = await db.doc(MAINTENANCE_DOC).get();
+    const snap = /** @type {Stand<{ enabled?: boolean, message?: string }>} */ (await db.doc(MAINTENANCE_DOC).get());
     const result =
       snap.exists && snap.data().enabled
         ? { enabled: true, message: snap.data().message || "" }
@@ -928,13 +962,15 @@ async function getMaintenanceStatus() {
     maintenanceCache = { data: result, expiresAt: now + MAINTENANCE_CACHE_TTL_MS };
     return result;
   } catch (err) {
-    console.log(JSON.stringify({ warning: "maintenance-read-error", error: err.message }));
+    console.log(JSON.stringify({ warning: "maintenance-read-error", error: /** @type {Fehler} */ (err).message }));
     return { enabled: false, message: "" };
   }
 }
 
 /**
  * Setzt den Maintenance-Modus (Admin-Funktion).
+ * @param {boolean} enabled
+ * @param {string|null} [message]
  */
 async function setMaintenanceMode(enabled, message) {
   const db = datenbank();

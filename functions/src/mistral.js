@@ -48,10 +48,11 @@ const { baueErgebnis } = require("./mistral-ergebnis");
 const { WERBE_ANFORDERUNG, KIND_BIS } = require("./minor-safety");
 const { untereAltersgrenze } = require("./alters-auslese");
 
-/* Fuer den Werbe-Auftrag: Beginnt die Altersspanne bei 13 oder darunter?
+/** Fuer den Werbe-Auftrag: Beginnt die Altersspanne bei 13 oder darunter?
    Gelesen wird der Altersanker, nie die Karte: Dort steht auch der Beleg-Satz
    („der Kopf passt 7-mal …“), dessen Zahl einen Erwachsenen zum Kind machte.
-   Ist das Alter nicht lesbar, gilt der Auftrag fuer Kinder. */
+   Ist das Alter nicht lesbar, gilt der Auftrag fuer Kinder.
+   @param {Altersangabe} [alter] */
 function istKindBis13({ alterText, alterUnlesbar } = {}) {
   if (alterUnlesbar === true) return true;
   const untergrenze = untereAltersgrenze(alterText || "");
@@ -105,6 +106,7 @@ const { BRAND_BLOCKLIST_SETS, buildBrandBlocklistBlock, waehleAuftrag } = requir
  * Was an Mistral geht: `aufruf` (Cache-Schluessel, Schema) und
  * `nachrichten(zusatz)`. Vorlage und Marken-Sperre sind danach fest, der
  * Zusatz (Hinweis der Nachfrage) steht ganz am Ende.
+ * @param {{ imageBuffer: Buffer, mimeType: string, lang: string, modell: string, prompts: Auftragstexte, opts: AnalyseOptionen }} angaben
  */
 function baueAuftrag({ imageBuffer, mimeType, lang, modell, prompts, opts }) {
   const sprache = lang || "de";
@@ -142,9 +144,12 @@ function baueAuftrag({ imageBuffer, mimeType, lang, modell, prompts, opts }) {
  * Neuversuchs traegt `versuch: 2`, die erste kommt sofort und leer — der
  * Bildschirm faengt sichtbar von vorn an (jobs.setLiveText, live-anzeige.js
  * vonVornBeginnen). Weil er streamt, kann auch sein Teiltext gerettet werden.
+ * @param {(versuch: string, live?: LiveEmpfaenger) => Promise<KiAntwort|null>} frage
+ * @param {LiveEmpfaenger|undefined} onLiveText
+ * @param {Restbudget|undefined} remainingBudget
  */
 async function frageMitNeuversuch(frage, onLiveText, remainingBudget) {
-  const liveNeu = onLiveText && ((texte) => onLiveText({ ...texte, versuch: 2 }));
+  const liveNeu = onLiveText && ((/** @type {LiveStand} */ texte) => onLiveText({ ...texte, versuch: 2 }));
   let zweiterVersuchLief = false;
   const zweiterVersuch = () => {
     try {
@@ -160,7 +165,9 @@ async function frageMitNeuversuch(frage, onLiveText, remainingBudget) {
   return parsed;
 }
 
-/* Zeile zur Nachfrage nach fehlenden Karten. */
+/** Zeile zur Nachfrage nach fehlenden Karten.
+ * @param {string} status
+ * @param {object} angaben */
 function meldeNachfrage(status, angaben) {
   console.log(JSON.stringify({ step: "mistral-single-large-details", status, ...angaben }));
 }
@@ -174,6 +181,9 @@ function meldeNachfrage(status, angaben) {
  * sonst aendert sich der statische Anfang und der Treffer faellt aus. Statisch
  * oben, dynamisch unten. Die Marken-Sperre gilt auch hier: Sonst duerfte das
  * Modell im zweiten Anlauf wieder auf die verbrauchten Marken zurueckfallen.
+ * @param {KiAntwort} parsed
+ * @param {Auftragstexte} prompts
+ * @param {(hinweis: string) => Promise<KiAntwort|null>} frage
  */
 async function ergaenzeFehlendeKarten(parsed, prompts, frage) {
   const missing = fehlendeKarten(parsed);
@@ -185,16 +195,22 @@ async function ergaenzeFehlendeKarten(parsed, prompts, frage) {
     const nachgeliefert = await frage(hinweis);
     if (nachgeliefert) ergaenze(parsed, nachgeliefert);
   } catch (err) {
-    meldeNachfrage("incomplete-retry-failed", { error: err.message });
+    meldeNachfrage("incomplete-retry-failed", { error: /** @type {Fehler} */ (err).message });
   }
 }
 
-/* ── v2.2: Single-Large-Call ──
+/** ── v2.2: Single-Large-Call ──
    Macht in EINEM Large-Call:
      Bild sehen + Beschreibung + hard_facts + ads + triggers + Standard + Beast.
    Hat die fruehere Kette aus drei Aufrufen (Beschreibung + 2× Profil)
    abgeloest; Token-Einsparung in lokalen Tests (3 Bilder): ~70%
-   (21.300 → ~5.700). Die Kette selbst ist seit 10.09.2026 ausgebaut. */
+   (21.300 → ~5.700). Die Kette selbst ist seit 10.09.2026 ausgebaut.
+   @param {Buffer} imageBuffer
+   @param {string} mimeType
+   @param {Restbudget|undefined} remainingBudget
+   @param {string} lang
+   @param {AnalyseOptionen} [opts]
+   @returns {Promise<KiErgebnis>} */
 async function runSingleLargeCall(imageBuffer, mimeType, remainingBudget, lang, opts = {}) {
   const prompts = loadPrompts(lang || "de");
   /* WELCHES MODELL RECHNET (seit 19.11.2026 im Einstellungssatz, Feld `modell`,
@@ -216,6 +232,7 @@ async function runSingleLargeCall(imageBuffer, mimeType, remainingBudget, lang, 
   /* `opts.messung` (statistik.js) ist dieses Objekt: Textmenge und zusaetzliche
      Versuche, lesbar auch, wenn der Aufruf wirft — nicht fuer die 30-Tage-Zeile. */
   const dauer = Object.assign(opts.messung || {}, { httpMs: 0, waitMs: 0, wiederholungen: 0, gemessen: false, modell });
+  /** @type {(attemptLabel: string, live?: LiveEmpfaenger, zusatz?: string) => Promise<KiAntwort|null>} */
   const frage = (attemptLabel, live, zusatz) =>
     callSingleLarge({ messages: nachrichten(zusatz), remainingBudget, attemptLabel, aufruf, onLiveText: live, dauer });
 
@@ -238,17 +255,24 @@ async function runSingleLargeCall(imageBuffer, mimeType, remainingBudget, lang, 
    Der Aufruf ist klein (~870 Tokens) und laeuft auf demselben Modell wie die
    Analyse. Faellt er aus, bleibt die Werbung aus dem Hauptaufruf stehen — eine
    Analyse darf daran NIE scheitern. */
-/* Textmenge und zusaetzliche Versuche eines KI-Aufrufs, aufaddiert fuer die
-   dauerhaften Zaehler (statistik.js, 16.10.2026). Ohne Ziel: nichts. */
+/** Textmenge und zusaetzliche Versuche eines KI-Aufrufs, aufaddiert fuer die
+   dauerhaften Zaehler (statistik.js, 16.10.2026). Ohne Ziel: nichts.
+   @param {Messung|null} ziel
+   @param {{ promptTokens?: number, cachedTokens?: number, outputTokens?: number, wiederholungen?: number }} result */
 function textmengeZaehlen(ziel, result) {
   if (!ziel || typeof ziel !== "object") return;
-  const n = (wert) => (typeof wert === "number" && wert > 0 ? wert : 0);
+  const n = (/** @type {unknown} */ wert) => (typeof wert === "number" && wert > 0 ? wert : 0);
   ziel.tokenEingabe = n(ziel.tokenEingabe) + n(result.promptTokens);
   ziel.tokenZwischenspeicher = n(ziel.tokenZwischenspeicher) + n(result.cachedTokens);
   ziel.tokenAusgabe = n(ziel.tokenAusgabe) + n(result.outputTokens);
   ziel.zusatzversuche = n(ziel.zusatzversuche) + n(result.wiederholungen);
 }
 
+/** @param {KiProfil|null} boostProfile
+ * @param {string[]|undefined} standardAds
+ * @param {string} lang
+ * @param {Messung|null} [messung]
+ * @param {Altersangabe} [alter] */
 async function generateBeastAds(boostProfile, standardAds, lang, messung = null, alter = {}) {
   if (!boostProfile || !boostProfile.categories) return null;
   const prompts = loadPrompts(lang || "de");
@@ -280,20 +304,24 @@ async function generateBeastAds(boostProfile, standardAds, lang, messung = null,
     });
     return leseWerbung(result, modell, messung);
   } catch (err) {
-    meldeWerbeFehler(err, messung);
+    meldeWerbeFehler(/** @type {Fehler} */ (err), messung);
     return null;
   }
 }
 
-/* Das Profil als Daten fuer den Werbe-Auftrag.
+/** Das Profil als Daten fuer den Werbe-Auftrag.
    SEC-2026-08-12-18: Maskieren wie im ersten Aufruf. Alle diese Werte stammen
    mittelbar aus dem hochgeladenen Bild — ein Foto mit lesbarem Text kann
    Saetze ins Profil tragen, die hier wie Anweisungen aussehen. Ohne escapeXml
    koennte ein praepariertes Foto die Blockgrenze schliessen und den Rest des
    Prompts als eigene Anweisung fortsetzen. Warnung und Blockgrenzen stehen in
-   der Prompt-Vorlage (beastAdsUser). */
+   der Prompt-Vorlage (beastAdsUser).
+   @param {KiProfil} boostProfile
+   @param {string[]|undefined} standardAds
+   @param {Auftragstexte} prompts */
 function werbeNutzerteil({ categories, profileText }, standardAds, prompts) {
-  const karte = (schluessel) => escapeXml(categories[schluessel]?.value || "");
+  const karte = (/** @type {string} */ schluessel) =>
+    escapeXml(/** @type {Karten} */ (categories)[schluessel]?.value || "");
   return prompts.beastAdsUser({
     alter: karte("alter_geschlecht"),
     verletzlichkeit: karte("verletzlichkeit"),
@@ -304,7 +332,10 @@ function werbeNutzerteil({ categories, profileText }, standardAds, prompts) {
   });
 }
 
-/* Liest die Werbeliste aus der Antwort, protokolliert und zaehlt. Liste oder null. */
+/** Liest die Werbeliste aus der Antwort, protokolliert und zaehlt. Liste oder null.
+ * @param {KiAufrufErgebnis} result
+ * @param {string} modell
+ * @param {Messung|null} messung */
 function leseWerbung(result, modell, messung) {
   textmengeZaehlen(messung, result);
   const parsed = parseSafely(result.text, { requireSchema: false });
@@ -331,7 +362,7 @@ function leseWerbung(result, modell, messung) {
   return ads.length ? ads : null;
 }
 
-/* Der Rueckfall greift (Werbeliste aus dem Hauptaufruf), das Kind hat
+/** Der Rueckfall greift (Werbeliste aus dem Hauptaufruf), das Kind hat
    sein Ergebnis. Ein kurzer Aussetzer von Mistral (istKurzerAussetzer,
    ueberlast.js) ist deshalb nur eine Warnung (seit OPS-2026-10-03-31 fuer
    429). Beleg 21.10.2026, 10:25–10:40 Wien: 14-mal 503, 4-mal Zeitgrenze,
@@ -339,7 +370,9 @@ function leseWerbung(result, modell, messung) {
    Fehlschlag bleibt eine Fehlerzeile mit Alarm (OPS-004: ein dauerhaft
    kaputter Zweitaufruf faellt sofort auf). Einen langen Aussetzer meldet
    die Werbe-Wache. Vorgabe Christoph 21.10.2026; Abwaegung:
-   docs/SECURITY-MODEL.md, "Kurze Aussetzer beim Werbe-Aufruf". */
+   docs/SECURITY-MODEL.md, "Kurze Aussetzer beim Werbe-Aufruf".
+   @param {Fehler} err
+   @param {Messung|null} messung */
 function meldeWerbeFehler(err, messung) {
   const aussetzer = istKurzerAussetzer(err);
   if (messung) Object.assign(messung, { werbeAufruf: aussetzer ? "aussetzer" : "fehler", werbeFehler: err });
@@ -356,13 +389,14 @@ function meldeWerbeFehler(err, messung) {
   );
 }
 
-/* BUG-2026-08-28-02: Traegt ein geretteter Profilblock ueberhaupt Text? Reine
-   Formpruefung — ohne sie wuerde ein leeres Geruest als Rettung durchgehen. */
+/** BUG-2026-08-28-02: Traegt ein geretteter Profilblock ueberhaupt Text? Reine
+   Formpruefung — ohne sie wuerde ein leeres Geruest als Rettung durchgehen.
+   @param {KiProfil|undefined} block */
 function hatProfilText(block) {
   return Boolean(block && typeof block.profileText === "string" && block.profileText.trim().length > 0);
 }
 
-/* EINE 30-TAGE-ZEILE JE ANALYSE (27.09.2026): Die Zeile
+/** EINE 30-TAGE-ZEILE JE ANALYSE (27.09.2026): Die Zeile
    `mistral-single-large` geht 30 Tage in den Diagnose-Speicher (Filter
    vergleicht `step` exakt, scripts/log-sink-analyse-zeilen.sh). Der
    Datenschutztext nennt dafuer nur, wie lange die KI gebraucht hat, und
@@ -378,7 +412,8 @@ function hatProfilText(block) {
    dessen Beschreibung auch "wie viel Text die KI verarbeitet hat" nennt. Die
    Eingabe-Token verraten zudem das Format des Fotos. Feldmenge
    festgeschrieben in ki-zeile-ohne-tokens.test.js, gegen den Text geprueft
-   in public/__tests__/datenschutz-deckung.test.js. */
+   in public/__tests__/datenschutz-deckung.test.js.
+   @param {Messung} dauer */
 function loggeKiDauer(dauer) {
   console.log(
     JSON.stringify({
@@ -394,18 +429,22 @@ function loggeKiDauer(dauer) {
   );
 }
 
-/* Liest den JSON-Text einer Antwort; dazu, welche Reparatur-Stufen liefen. */
+/** Liest den JSON-Text einer Antwort; dazu, welche Reparatur-Stufen liefen.
+ * @param {string} text */
 function liesMitStufen(text) {
+  /** @type {string[]} */
   const stufen = [];
   const parsed = parseSafely(text, {
     requireSchema: false /* unser Schema unterscheidet sich vom Live-Schema (categories sitzt unter standard/beast) */,
-    onRepair: (stufe, err) => stufen.push(stufe + (err ? `:${err.name || "Error"}` : "")),
+    onRepair: (stufe, err) => stufen.push(stufe + (err ? `:${/** @type {Fehler} */ (err).name || "Error"}` : "")),
   });
   return { parsed, stufen };
 }
 
-/* Sammelt Dauer und Textmenge einer Antwort; geschrieben wird die Dauer einmal
-   je Analyse (loggeKiDauer). */
+/** Sammelt Dauer und Textmenge einer Antwort; geschrieben wird die Dauer einmal
+   je Analyse (loggeKiDauer).
+   @param {Messdauer} dauer
+   @param {KiAufrufErgebnis} result */
 function zaehleAntwort(dauer, result) {
   dauer.httpMs += result.httpMs || 0;
   dauer.waitMs += result.waitMs || 0;
@@ -418,6 +457,8 @@ function zaehleAntwort(dauer, result) {
  * EIN Versuch, die Analyse zu bekommen: fragen, lesen, protokollieren. Liefert
  * die gelesene Antwort, null bei unlesbarer, oder wirft.
  * `attemptLabel`: "first", "neuversuch" oder "retry" (Nachfrage).
+ * @param {{ messages: KiAufruf["messages"], remainingBudget: Restbudget|undefined, attemptLabel: string, aufruf: { cacheKey: string, antwortSchema?: object }, onLiveText?: LiveEmpfaenger, dauer: Messdauer }} anfrage
+ * @returns {Promise<KiAntwort|null>}
  */
 async function callSingleLarge({ messages, remainingBudget, attemptLabel, aufruf, onLiveText, dauer }) {
   /* VOR dem try: Der Fehlerpfad protokolliert das Profil ebenfalls, und eine
@@ -476,32 +517,42 @@ async function callSingleLarge({ messages, remainingBudget, attemptLabel, aufruf
     );
     return parsed;
   } catch (err) {
-    const folgtNeuversuch = attemptLabel === "first" && loestNeuversuchAus(err, dauer.modell, remainingBudget);
-    const gerettet = retteTeiltext(err, attemptLabel, folgtNeuversuch);
+    const folgtNeuversuch =
+      attemptLabel === "first" && loestNeuversuchAus(/** @type {Fehler} */ (err), dauer.modell, remainingBudget);
+    const gerettet = retteTeiltext(/** @type {Fehler} */ (err), attemptLabel, folgtNeuversuch);
     if (gerettet) return gerettet;
-    textmengeZaehlen(Object.assign(dauer, { kiFehler: err }), { wiederholungen: err.wiederholungen });
+    textmengeZaehlen(Object.assign(dauer, { kiFehler: err }), {
+      wiederholungen: /** @type {Fehler} */ (err).wiederholungen,
+    });
     if (folgtNeuversuch) {
-      err.verbindungsabbruch = true; /* Zeitgrenze: derselbe Weg wie ein Abriss, ein stiller zweiter Versuch */
+      /** @type {Fehler} */ (err).verbindungsabbruch =
+        true; /* Zeitgrenze: derselbe Weg wie ein Abriss, ein stiller zweiter Versuch */
       /* Erster Abriss: Warnung, es folgt ein Neuversuch (frageMitNeuversuch). */
-      meldeAbbruchMitNeuversuch({ profil: aktivesProfil, attempt: attemptLabel, err });
+      meldeAbbruchMitNeuversuch(/** @type {Abbruchangaben} */ ({ profil: aktivesProfil, attempt: attemptLabel, err }));
       throw err;
     }
-    meldeGescheitertenVersuch(err, attemptLabel, aktivesProfil);
-    throw isRateLimitError(err) ? alsUeberlast() : err;
+    meldeGescheitertenVersuch(/** @type {Fehler} */ (err), attemptLabel, aktivesProfil);
+    throw isRateLimitError(/** @type {Fehler} */ (err)) ? alsUeberlast() : err;
   }
 }
 
-/* Folgt auf diesen Fehlschlag des ersten Versuchs ein zweiter? */
+/** Folgt auf diesen Fehlschlag des ersten Versuchs ein zweiter?
+ * @param {Fehler} err
+ * @param {string} modell
+ * @param {Restbudget|undefined} remainingBudget */
 const loestNeuversuchAus = (err, modell, remainingBudget) =>
   Boolean(err.verbindungsabbruch) || neuversuchNachZeitgrenze(err, modellEinstellungen(modell), remainingBudget);
 
-/* BUG-2026-08-28-02: Rettung vor dem Fehlerpfad. Reisst die Uhr, steht im
+/** BUG-2026-08-28-02: Rettung vor dem Fehlerpfad. Reisst die Uhr, steht im
    Strom oft ein fast vollstaendiges Ergebnis — am 28.08. lagen bei jedem
    gescheiterten Lauf beide Profiltexte fertig in Firestore und wurden
    trotzdem verworfen. `parseSafely` bringt die Reparatur fuer
    abgeschnittenes JSON bereits mit (Stufe truncation-recovery); sie war
    hier nur nie erreichbar, weil der Teiltext mit dem Stack-Frame starb.
-   Greift die Rettung nicht (null), laeuft der Fehlerpfad weiter. */
+   Greift die Rettung nicht (null), laeuft der Fehlerpfad weiter.
+   @param {Fehler} err
+   @param {string} attemptLabel
+   @param {boolean} folgtNeuversuch */
 function retteTeiltext(err, attemptLabel, folgtNeuversuch) {
   if (!hatRettbarenTeiltext(err)) return null;
   const { parsed, stufen } = liesMitStufen(err.teiltext);
@@ -518,21 +569,26 @@ function retteTeiltext(err, attemptLabel, folgtNeuversuch) {
   return brauchbar ? parsed : null;
 }
 
-/* Der seriöse Text steht seit 01.11.2026 hinter den Karten: Bricht die Antwort
+/** Der seriöse Text steht seit 01.11.2026 hinter den Karten: Bricht die Antwort
    davor ab und folgt kein zweiter Versuch mehr, sind die Karten mehr wert als
-   gar kein Ergebnis. Folgt einer, ist er der bessere Weg. */
+   gar kein Ergebnis. Folgt einer, ist er der bessere Weg.
+   @param {KiAntwort|null} gerettet
+   @param {boolean} folgtNeuversuch */
 function istBrauchbareRettung(gerettet, folgtNeuversuch) {
   if (!gerettet) return false;
   if (hatProfilText(gerettet.standard) || hatProfilText(gerettet.beast)) return true;
   return !folgtNeuversuch && Object.keys(gerettet.standard?.categories || {}).length > 0;
 }
 
-/* BUG-2026-08-17-06: Zwei abgebrochene Laeufe (11.08. und 14.08.2026)
+/** BUG-2026-08-17-06: Zwei abgebrochene Laeufe (11.08. und 14.08.2026)
    erreichten niemanden — die Analyse starb still. Den Alarm loest seit
    01.10.2026 der Ausgang des Auftrags aus (jobs.js, einer je gescheiterter
    Analyse, ob nun der erste Aufruf, der Neuversuch oder die Nachfrage
    scheiterte). Diese Warnung sagt, WARUM; ein Tierfoto, das trotzdem
-   sein Profil bekommt, loest so keinen Fehlalarm mehr aus. */
+   sein Profil bekommt, loest so keinen Fehlalarm mehr aus.
+   @param {Fehler} err
+   @param {string} attemptLabel
+   @param {string|null} profil */
 function meldeGescheitertenVersuch(err, attemptLabel, profil) {
   console.warn(
     JSON.stringify({

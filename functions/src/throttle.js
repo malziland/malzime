@@ -45,6 +45,7 @@
 /**
  * Erzeugt einen neuen Semaphore.
  * Für Tests: man kann mehrere unabhängige Semaphoren erstellen.
+ * @param {{ maxConcurrent?: number, queueTimeoutMs?: number }} [options]
  */
 function createSemaphore(options = {}) {
   /* Startwerte nur fuer den Moment zwischen Modulladen und erstem Aufruf —
@@ -54,12 +55,14 @@ function createSemaphore(options = {}) {
   let queueTimeoutMs = options.queueTimeoutMs || 60000;
 
   let inFlight = 0;
+  /** @type {Wartender[]} */
   const waiters = [];
 
   /**
    * Wartet auf einen freien Slot. Returnt eine `release`-Funktion, die
    * der Caller aufrufen MUSS um den Slot freizugeben (auch im Error-Fall —
    * darum am besten try/finally).
+   * @returns {Promise<() => void>}
    */
   async function acquire() {
     if (inFlight < maxConcurrent) {
@@ -68,11 +71,13 @@ function createSemaphore(options = {}) {
     }
 
     return new Promise((resolve, reject) => {
+      /** @type {Wartender} */
       const waiter = { resolve, reject, timeoutId: null };
 
       waiter.timeoutId = setTimeout(() => {
         const idx = waiters.indexOf(waiter);
         if (idx !== -1) waiters.splice(idx, 1);
+        /** @type {Fehler} */
         const e = new Error(`Throttle queue timeout after ${queueTimeoutMs}ms`);
         e.code = "throttle_timeout";
         reject(e);
@@ -102,12 +107,14 @@ function createSemaphore(options = {}) {
     return { inFlight, queued: waiters.length, maxConcurrent };
   }
 
-  /* Setter, damit die Werte aus dem Einstellungssatz greifen koennen. Ein
+  /** Setter, damit die Werte aus dem Einstellungssatz greifen koennen. Ein
      Semaphore lebt so lange wie die Instanz — ohne sie waere eine Umstellung
-     erst nach einem Neustart wirksam geworden. */
+     erst nach einem Neustart wirksam geworden.
+     @param {number} n */
   function setMaxConcurrent(n) {
     if (typeof n === "number" && n > 0) maxConcurrent = n;
   }
+  /** @param {number} ms */
   function setQueueTimeoutMs(ms) {
     if (typeof ms === "number" && ms > 0) queueTimeoutMs = ms;
   }
@@ -141,6 +148,7 @@ const INITIAL_JITTER_MAX_MS = 2000;
 /**
  * Erzeugt einen unabhaengigen Token-Bucket (im Betrieb genau einer je
  * Instanz; Tests erzeugen eigene).
+ * @param {number} defaultIntervalMs
  */
 function createRateBucket(defaultIntervalMs) {
   let intervalMs = defaultIntervalMs;
@@ -177,9 +185,11 @@ function createRateBucket(defaultIntervalMs) {
 
   return {
     acquire,
+    /** @param {number} ms */
     setIntervalMs(ms) {
       intervalMs = Math.max(0, ms || 0);
     },
+    /** @param {number} ms */
     setInitialJitterMs(ms) {
       initialJitterMs = Math.max(0, ms || 0);
     },
@@ -198,17 +208,10 @@ function createRateBucket(defaultIntervalMs) {
    Modell. Bis dahin gab es einen zweiten Takt fuer das kleine Modell. */
 const rateBucket = createRateBucket(0);
 
-/**
- * Wrapper-Helper: führt eine Mistral-Operation aus, sobald ein Slot frei ist
- * UND ein Rate-Token verfuegbar ist. Slot wird IMMER released — auch wenn
- * die Operation wirft.
- *
- * @param {Function} fn     auszufuehrende Mistral-Operation
- * @param {object}   werte  Einstellungssatz (Drosselwerte)
- */
-/* Uebernimmt die Drosselwerte aus dem Einstellungssatz. Wird vor jedem
+/** Uebernimmt die Drosselwerte aus dem Einstellungssatz. Wird vor jedem
    Mistral-Aufruf gerufen; die Setter gab es schon, sie wurden bisher nur von
-   Tests benutzt. So gibt es die Zahlen nur EINMAL — im Satz. */
+   Tests benutzt. So gibt es die Zahlen nur EINMAL — im Satz.
+   @param {Betriebswerte|null|undefined} werte */
 function drosselEinstellen(werte) {
   if (!werte) return;
   mistralSemaphore.setMaxConcurrent(werte.drosselMaxParallel);
@@ -216,6 +219,16 @@ function drosselEinstellen(werte) {
   rateBucket.setIntervalMs(werte.tokenAbstandGrossMs);
 }
 
+/**
+ * Wrapper-Helper: führt eine Mistral-Operation aus, sobald ein Slot frei ist
+ * UND ein Rate-Token verfuegbar ist. Slot wird IMMER released — auch wenn
+ * die Operation wirft.
+ *
+ * @template T
+ * @param {() => Promise<T>} fn  auszufuehrende Mistral-Operation
+ * @param {Betriebswerte|null} werte  Einstellungssatz (Drosselwerte)
+ * @returns {Promise<T>}
+ */
 async function withMistralSlot(fn, werte) {
   drosselEinstellen(werte);
   const release = await mistralSemaphore.acquire();
@@ -231,8 +244,9 @@ function getMistralStats() {
   return mistralSemaphore.stats();
 }
 
-/* Fuer Tests: den Takt konfigurieren/zuruecksetzen — sonst
-   serialisiert der Rate-Limiter parallele Test-Operationen auf Sekunden. */
+/** Fuer Tests: den Takt konfigurieren/zuruecksetzen — sonst
+   serialisiert der Rate-Limiter parallele Test-Operationen auf Sekunden.
+   @param {number} ms */
 function _setRateIntervalMs(ms) {
   rateBucket.setIntervalMs(ms);
 }

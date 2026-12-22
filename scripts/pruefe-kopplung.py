@@ -59,6 +59,10 @@ WURZEL = Path(__file__).resolve().parent.parent
 #
 # Deshalb: jede Datei in der Liste, und rund 5 % Luft. Das laesst Raum fuer
 # Begruendungen und schlaegt trotzdem an, bevor eine Datei wirklich waechst.
+#
+# ANGEHOBEN 22.12.2026 bei 32 Dateien (gemessener Stand plus rund 3 Prozent): Seit
+# der Typpruefung steht vor jeder Funktion, was sie nimmt und gibt. Dazu kamen nur
+# Kommentare, keine Zeile Programm (docs/WAECHTER.md, typpruefung.mjs).
 ZEILEN_GRENZEN = {
     # BEFUND 01.09.2026 (Runde 6): Diese vier fand die Nachsuche erst, seit sie
     # dieselben Baeume abdeckt wie die Liste (vorher nur functions/src/*.js,
@@ -75,33 +79,34 @@ ZEILEN_GRENZEN = {
     # beiden Dateien 650 Zeilen Luft, und die Grenze saehe nichts mehr.
     # ANGEHOBEN 01.11.2026 fuer den Wechsel auf Large 4: der eigene Werbe-Auftrag fuer Kinder ist
     # eine Vorlage neben den anderen, keine Logik.
-    "functions/src/locales/de/prompts.js": 545,  # 21.12.2026 von 540/500: Hinweis der Nachfrage
-    "functions/src/locales/en/prompts.js": 505,  # steht je Sprache hier statt in mistral.js (P3-K06)
+    "functions/src/locales/de/prompts.js": 565,  # 21.12.2026 von 540/500: Hinweis der Nachfrage
+    "functions/src/locales/en/prompts.js": 525,  # steht je Sprache hier statt in mistral.js (P3-K06)
     # Die Vorlagen selbst: reine Daten, drei Stueck je Sprache. Eine weitere
     # Vorlage aendert, was die KI schreibt, und braucht eine Messung
     # (Regeln im Kopf von de/muster.js) — die Grenze schlaegt dann an, und
     # das soll sie.
     "functions/src/locales/de/muster.js": 470,
     "functions/src/locales/en/muster.js": 445,
-    "public/js/realitaets-check.js": 460,
+    "public/js/exif.js": 445,  # neu 22.12.2026, vorher knapp unter 400 Zeilen
+    "public/js/realitaets-check.js": 505,
     "public/js/sprachumschalter.js": 680,
     # BEFUND 31.08.2026 (Runde 3): Diese vier standen in KEINER Grenze und
     # waren damit von der Sperrklinke nicht erfasst. Die Grenzen sind der
     # gemessene Stand plus rund 5 Prozent Luft — wie bei allen anderen auch.
     # GESENKT 22.12.2026 von 455: Den Datenbankzugriff mit seiner Zeitgrenze
     # macht betriebsprofil-lesen.js.
-    "functions/src/betriebsprofil.js": 405,
+    "functions/src/betriebsprofil.js": 425,
     "functions/src/betriebsprofil-lesen.js": 103,
     # GESENKT 22.12.2026 von 480: Was in der Anfrage steht, liest und prueft
     # foto-pruefung.js; hier stehen der Ablauf und jede Entscheidung, die an
     # Betriebswerten, Zaehlern oder Auftraegen haengt.
-    "functions/src/handle-enqueue.js": 360,
-    "functions/src/foto-pruefung.js": 127,
-    "functions/src/foto-laden.js": 178,
+    "functions/src/handle-enqueue.js": 410,
+    "functions/src/foto-pruefung.js": 140,
+    "functions/src/foto-laden.js": 200,
     # GESENKT 22.12.2026 von 585: Die Rettung abgeschnittener Antworten steht
     # in json-abgeschnitten.js.
-    "functions/src/json-repair.js": 422,
-    "functions/src/json-abgeschnitten.js": 154,
+    "functions/src/json-repair.js": 460,
+    "functions/src/json-abgeschnitten.js": 170,
     "functions/src/mistral-mock.js": 465,
     # Der grosse Brocken. Nach drei Schnitten (Antwort-Parser, Live-Text,
     # HTTP-Schicht) von 1681 auf 1090 Zeilen gefallen. Die Grenze sinkt mit
@@ -124,8 +129,8 @@ ZEILEN_GRENZEN = {
     # das gehoert in den Ablauf des Aufrufs, nicht in eine Hilfsdatei.
     # GESENKT 22.12.2026 von 850: Alter, Karten und Profile entstehen in
     # mistral-ergebnis.js, der Datenstrom wird in mistral-strom.js gelesen.
-    "functions/src/mistral.js": 615,
-    "functions/src/mistral-ergebnis.js": 205,
+    "functions/src/mistral.js": 660,
+    "functions/src/mistral-ergebnis.js": 235,
     # Abgetrennt 13.10.2026: was am Auftrag je Analyse wechselt (Marken-Sperre,
     # Formvorlage). mistral.js waere mit der Vorlagenwahl auf 814 gewachsen.
     "functions/src/auftrag-wechsel.js": 95,
@@ -135,11 +140,11 @@ ZEILEN_GRENZEN = {
     # Mustern und ist eine Liste, keine Logik.
     # ANGEHOBEN 01.11.2026 fuer den Wechsel auf Large 4: zwei kurze Entscheidungen zum zweiten
     # Versuch, gleiche Aufgabe wie der Rest der Datei.
-    "functions/src/verbindungsfehler.js": 190,
+    "functions/src/verbindungsfehler.js": 210,
     # Der Netzzugriff, dritter Schnitt. GESENKT 22.12.2026 von 450: Das Lesen
     # des Datenstroms steht in mistral-strom.js.
-    "functions/src/mistral-http.js": 392,
-    "functions/src/mistral-strom.js": 150,
+    "functions/src/mistral-http.js": 435,
+    "functions/src/mistral-strom.js": 170,
     # Die abgetrennte Haelfte — sonst waere die Grenze oben umgehbar.
     #
     # ANGEHOBEN 31.08.2026 von 260 auf 340, zweiter Schnitt: Die Live-Text- und
@@ -155,15 +160,15 @@ ZEILEN_GRENZEN = {
     # wie der Rest der Datei.
     # ANGEHOBEN 22.12.2026 von 360: Die Begruendungen zu Live-Text und Karten
     # standen noch in mistral.js und liegen jetzt bei ihren Funktionen.
-    "functions/src/mistral-antwort.js": 415,
+    "functions/src/mistral-antwort.js": 455,
     # 1410 seit 01.11.2026: Der Schlusstext fuer Large 4 gehoert zur Tipp-Schleife.
-    "public/js/live-anzeige.js": 1410,
+    "public/js/live-anzeige.js": 1500,
     # Der Netzzugriff des Frontends. 10.09.2026: Wake-Lock und
     # Auftragsgedaechtnis ausgelagert (js/wake-lock.js, js/auftrag-speicher.js),
     # 1079 -> 952 Zeilen; die Grenze sinkt mit, sonst waechst die Datei
     # unbemerkt zurueck.
     "public/js/api.js": 1000,
-    "public/js/render.js": 830,
+    "public/js/render.js": 875,
     # ANGEHOBEN 11.09.2026 von 790 auf 975 (gemessen 928 plus rund 5 Prozent):
     # Der Stundenzaehler zaehlt seitdem jeden Auftrag genau einmal — Marke je
     # Einlass, Nachtrag, Nachlauf-Riegel. Das gehoert in DIESE Datei: Einlass
@@ -171,12 +176,12 @@ ZEILEN_GRENZEN = {
     # Zustand der offenen Nachlaeufe; getrennt muesste er ueber eine
     # Modulgrenze gereicht werden. Der naechste Schnitt, wenn die Datei wieder
     # waechst: Wartungsmodus und Realitaets-Check gehoeren am wenigsten dazu.
-    "functions/src/counter.js": 975,
-    "functions/src/jobs.js": 770,
+    "functions/src/counter.js": 1045,
+    "functions/src/jobs.js": 860,
     # Nach zwei Schnitten (Helfer, Analyse-Wege) von 679 auf 285 Zeilen.
-    "functions/src/handle-process-job.js": 320,
+    "functions/src/handle-process-job.js": 380,
     # Der Analyseweg. GESENKT 22.12.2026 von 400.
-    "functions/src/job-pipelines.js": 312,
+    "functions/src/job-pipelines.js": 355,
     # Die kleinen Entscheidungen, die alle Wege brauchen.
     "functions/src/job-helfer.js": 150,
     # Die Sprachdateien sind Inhalt, kein Code — sie duerfen wachsen.
@@ -223,30 +228,30 @@ ZEILEN_GRENZEN = {
     # die ohne Grenze nahe an der 400er-Schwelle lagen, und die Wochen-
     # Erinnerung, die eine zweite Zusage bekommen hat. Gemessener Stand plus
     # rund 5 Prozent.
-    "functions/src/betriebsprofil-kopplung.js": 150,
-    "functions/src/meldungs-annahme.js": 115,
-    "functions/src/erinnerungs-waechter.js": 240,  # 21.12.2026: drei Zustaende statt einem (P5-K01/K03/K06)
+    "functions/src/betriebsprofil-kopplung.js": 160,
+    "functions/src/meldungs-annahme.js": 125,
+    "functions/src/erinnerungs-waechter.js": 265,  # 21.12.2026: drei Zustaende statt einem (P5-K01/K03/K06)
     "functions/src/warteschlangen-rechnung.js": 91,
-    "functions/src/analyse-ausgang.js": 83,
+    "functions/src/analyse-ausgang.js": 90,
     "functions/src/oeffentliche-huelle.js": 57,
     # 07./08.10.2026 (Pruefrunden): +50 — Loeschen und Freigabe beginnen
     # gleichzeitig, auf beide wird begrenzt gewartet, samt Begruendung.
     "functions/src/ruecknahme.js": 95,
-    "functions/src/index.js": 425,  # 21.12.2026: Einstiege fangen je Pruefung ab, lesen dreimal (P5-K03/K10)
+    "functions/src/index.js": 460,  # 21.12.2026: Einstiege fangen je Pruefung ab, lesen dreimal (P5-K03/K10)
     "functions/src/handle-reap.js": 326,  # 22.12.2026 von 357: eine Schleife fuer alle fuenf Zweige
     # GESENKT 22.12.2026 von 354: Das fertige Ergebnis gibt ergebnis-abholung.js heraus.
-    "functions/src/handle-job-status.js": 281,
-    "functions/src/ergebnis-abholung.js": 100,
-    "functions/src/handle-erinnerung.js": 300,  # 21.12.2026: taeglicher Lauf, ein Push je Woche (P5-K01)
-    "public/js/auftrag-abfrage.js": 183,  # 22.12.2026 von 160: benannte Schritte samt Koepfen, keine neue Logik
+    "functions/src/handle-job-status.js": 305,
+    "functions/src/ergebnis-abholung.js": 110,
+    "functions/src/handle-erinnerung.js": 330,  # 21.12.2026: taeglicher Lauf, ein Push je Woche (P5-K01)
+    "public/js/auftrag-abfrage.js": 200,  # 22.12.2026 von 160: benannte Schritte samt Koepfen, keine neue Logik
     # 08.10.2026: aus api.js herausgeloest, als die Datei ueber ihre Grenze wuchs.
-    "public/js/auftrag-abmelden.js": 115,
+    "public/js/auftrag-abmelden.js": 120,
     "public/js/netz-hilfen.js": 115,  # 21.12.2026: Fristen fuer Antwort-Rumpf und Laden (P1-K03, P1-K06)
     "public/js/foto-vorschau.js": 60,
     # 16.10.2026, neu: die dauerhaften Zaehler (Rechnung, Zaehlen vor dem
     # Loeschen, Sammler der oeffentlichen Schnittstellen). Gemessen 563 plus
     # rund 5 Prozent; die Haelfte sind Begruendungen der Abwaegungen.
-    "functions/src/statistik.js": 590,
+    "functions/src/statistik.js": 660,
 }
 
 # Wo nach Dateien OHNE Grenze gesucht wird (TEST-2026-10-03-44): Ordner,

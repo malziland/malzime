@@ -52,6 +52,8 @@ const BRAND_BLOCKLIST_SETS = [
   ["Red Bull", "Apple", "PlayStation", "Nintendo", "Xbox", "Netflix", "Spotify", "TikTok"],
 ];
 
+/** @param {string} lang
+ * @param {number} [index] */
 function buildBrandBlocklistBlock(lang, index) {
   /* Ohne vorgegebenen Index zufaellig rotieren. Determinismus ist hier nicht
      noetig (es geht nur um Abwechslung), aber Tests koennen ihn vorgeben. */
@@ -67,13 +69,15 @@ function buildBrandBlocklistBlock(lang, index) {
   return prompts.brandBlocklistBlock(set.join(", "));
 }
 
-/* ── Wechselnde Formvorlage (13.10.2026) ──────────────────────────────────
+/** ── Wechselnde Formvorlage (13.10.2026) ──────────────────────────────────
    Der Auftrag endet mit einem ausgefuellten Beispiel. Solange es genau eines
    gab, praegte es jede Antwort und wurde bei aehnlichen Fotos abgeschrieben
    (Messung und Regeln in locales/de/muster.js). Je Analyse geht deshalb eine
    von mehreren Vorlagen mit. Anders als ein gewuerfelter Inhalt gibt die
    Vorlage nichts vor, was im Ergebnis stehen soll — sie zeigt nur die Form.
-   Der Teil davor ist in allen Auftraegen derselbe. */
+   Der Teil davor ist in allen Auftraegen derselbe.
+   @param {Pick<Auftragstexte, "singleLargePromptVarianten">} prompts
+   @param {number} [index] */
 function waehleAuftrag(prompts, index) {
   const varianten = prompts.singleLargePromptVarianten;
   /* Ohne vorgegebene Nummer zufaellig; Tests und Messungen geben sie vor. */

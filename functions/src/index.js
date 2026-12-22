@@ -173,8 +173,10 @@ exports.jobStatus = onRequest(
 
 /* Die Wachen des Aufraeumdienstes versuchen einen gescheiterten Push selbst
    wieder; notify.js meldet ihn deshalb erst nach mehreren Versuchen (P5-K04). */
+/** @type {(titel: string) => Melder} */
 const pushMitTitel = (titel) => (text) =>
   sendeNtfy({ ntfyUrl: ntfyUrl.value(), ntfyTopic: ntfyTopic.value(), text, titel, beiFehlschlag: "wiederholt" });
+/** @param {string} text */
 const push = (text) => sendeNtfy({ ntfyUrl: ntfyUrl.value(), ntfyTopic: ntfyTopic.value(), text });
 
 /* Liest den Einstellungssatz fuer die zwei Wachen unten, bei einem Lesefehler
@@ -203,12 +205,16 @@ exports.reapJobs = onSchedule(
        21.10.2026 auch fuer die Werbe-Wache, seit 19.12.2026 fuer die Guthaben-Wache. */
     secrets: [ntfyUrl, ntfyTopic],
   },
-  () =>
-    reapJobs({
-      melder: pushMitTitel("malziME: lange Wartezeit"),
-      werbeMelder: pushMitTitel("malziME: Beast-Werbung faellt aus"),
-      guthabenMelder: pushMitTitel("malziME: Mistral-Guthaben pruefen"),
-    })
+  /** @type {() => Promise<void>} */ (
+    /** @type {unknown} */ (
+      () =>
+        reapJobs({
+          melder: pushMitTitel("malziME: lange Wartezeit"),
+          werbeMelder: pushMitTitel("malziME: Beast-Werbung faellt aus"),
+          guthabenMelder: pushMitTitel("malziME: Mistral-Guthaben pruefen"),
+        })
+    )
+  )
 );
 
 /* erinnerung — geplanter Lauf (taeglich 9 Uhr Wien): schickt einen ntfy-Push,
@@ -226,7 +232,9 @@ exports.erinnerung = onSchedule(
     timeoutSeconds: 60,
     secrets: [ntfyUrl, ntfyTopic],
   },
-  () => pruefeZusagen({ ntfyUrl: ntfyUrl.value(), ntfyTopic: ntfyTopic.value() })
+  /** @type {() => Promise<void>} */ (
+    /** @type {unknown} */ (() => pruefeZusagen({ ntfyUrl: ntfyUrl.value(), ntfyTopic: ntfyTopic.value() }))
+  )
 );
 
 /* FEATURE-2026-08-29-03: Laufzeit-Wache.
@@ -259,7 +267,13 @@ exports.laufzeitWache = onSchedule(
          (KERN 4: ein stiller Ausfall darf nie wie ein Bestehen aussehen). */
       console.log(JSON.stringify({ step: "laufzeit-wache", ...ergebnis }));
     } catch (fehler) {
-      console.error(JSON.stringify({ step: "laufzeit-wache", status: "fehler", grund: String(fehler.message) }));
+      console.error(
+        JSON.stringify({
+          step: "laufzeit-wache",
+          status: "fehler",
+          grund: String(/** @type {Fehler} */ (fehler).message),
+        })
+      );
     }
 
     /* Zweite Pruefung im selben taeglichen Lauf: Stimmen Code und echte
@@ -294,7 +308,13 @@ exports.laufzeitWache = onSchedule(
         console.log(JSON.stringify({ step: "betriebsprofil-wache", status: "ok", quelle, profil }));
       }
     } catch (fehler) {
-      console.error(JSON.stringify({ step: "betriebsprofil-wache", status: "fehler", grund: String(fehler.message) }));
+      console.error(
+        JSON.stringify({
+          step: "betriebsprofil-wache",
+          status: "fehler",
+          grund: String(/** @type {Fehler} */ (fehler).message),
+        })
+      );
     }
 
     try {
@@ -304,7 +324,13 @@ exports.laufzeitWache = onSchedule(
       }
       console.log(JSON.stringify({ step: "kapazitaets-wache", ...kapazitaet }));
     } catch (fehler) {
-      console.error(JSON.stringify({ step: "kapazitaets-wache", status: "fehler", grund: String(fehler.message) }));
+      console.error(
+        JSON.stringify({
+          step: "kapazitaets-wache",
+          status: "fehler",
+          grund: String(/** @type {Fehler} */ (fehler).message),
+        })
+      );
     }
 
     /* P5-K03: Bleibt dieser Lauf aus, meldet es der Aufraeumdienst. */

@@ -31,6 +31,7 @@ const { isLocalQueueMode } = require("./config");
 const FLAGS_DOC = "featureFlags/current";
 const CACHE_TTL_MS = 30 * 1000;
 
+/** @type {{ data: { useBeastAdsCall: boolean, useGemesseneDauer: boolean }|null, expiresAt: number }} */
 let cache = { data: null, expiresAt: 0 };
 
 /**
@@ -49,7 +50,7 @@ async function getFeatureFlags() {
   const now = Date.now();
   if (cache.data && now < cache.expiresAt) return cache.data;
   try {
-    const snap = await datenbank().doc(FLAGS_DOC).get();
+    const snap = /** @type {Stand<Felder>} */ (await datenbank().doc(FLAGS_DOC).get());
     const data = snap.exists ? snap.data() : {};
     const flags = {
       /* OPS-009 (Audit 2026-08-10): Notausschalter fuer den zweiten
@@ -70,7 +71,7 @@ async function getFeatureFlags() {
     cache = { data: flags, expiresAt: now + CACHE_TTL_MS };
     return flags;
   } catch (err) {
-    console.log(JSON.stringify({ warning: "feature-flags-read-error", error: err.message }));
+    console.log(JSON.stringify({ warning: "feature-flags-read-error", error: /** @type {Fehler} */ (err).message }));
     /* Fail-safe: Der Zweitaufruf bleibt AN, denn er ist der Normalbetrieb und
        sein Ausfall waere ein stiller Qualitaetsverlust statt einer
        Absicherung. Die gemessene Dauer faellt auf den Wert aus dem

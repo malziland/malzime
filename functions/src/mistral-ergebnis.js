@@ -33,6 +33,8 @@ const {
    denselben nackten Anker. */
 /* BLEIBT IM CODE — Notbremse gegen ueberlange Angaben der KI, kein Betriebswert. */
 const ANKER_MAX = 120;
+/** @param {unknown} anker
+ * @param {unknown} modellwert */
 function mitAnkerVoran(anker, modellwert) {
   const a = String(anker || "")
     .trim()
@@ -44,7 +46,7 @@ function mitAnkerVoran(anker, modellwert) {
      Satz: dann bleibt es beim reinen Anker wie bisher, statt den Anker
      doppelt zu schreiben. Wo der Alterssatz endet, sagt dieselbe Regel wie
      bei der Altersauslese (nachAlterssatz) — nicht hinter "ca." oder "etw.". */
-  const rest = nachAlterssatz(modellwert, a);
+  const rest = nachAlterssatz(/** @type {string} */ (modellwert), a);
   /* BUG-2026-08-20-26: Der Anker wird NACH applyBounds vorangestellt und umging
      damit die Laengengrenze der Karte. Ein praepariertes Foto (Prompt-Injection
      ueber Bildinhalt) oder ein durchdrehendes Modell konnte so einen bis zu
@@ -59,13 +61,15 @@ function mitAnkerVoran(anker, modellwert) {
   return zusammen.slice(0, STRING_BOUND_CATEGORY);
 }
 
-/* Text der Alterskarte eines Modus, wie ihn die KI geschrieben hat. */
+/** Text der Alterskarte eines Modus, wie ihn die KI geschrieben hat.
+ * @param {KiAntwort} parsed
+ * @param {"standard"|"beast"} modus */
 function rohAlterskarte(parsed, modus) {
   const wert = parsed[modus]?.categories?.alter_geschlecht?.value;
   return typeof wert === "string" ? wert : "";
 }
 
-/* Was die Antwort ueber das Alter sagt: `{ ankerRoh, alterUnlesbar, alterAnker }`.
+/** Was die Antwort ueber das Alter sagt: `{ ankerRoh, alterUnlesbar, alterAnker }`.
 
    Nicht lesbares Alter (17.09.2026, siehe alters-lesbarkeit.js): aus den
    ROHWERTEN bestimmt, bevor eine Karte umgeschrieben wird. Unlesbar ist das
@@ -74,7 +78,9 @@ function rohAlterskarte(parsed, modus) {
    hat und der Anker oder eine Karte irgendwo einen Altersversuch zeigt
    (hatAltersversuch). Nur der ERSTE Satz einer Karte zaehlt als Altersangabe
    — eine Zahl im Beleg-Satz danach ("Trikot mit der Nummer acht") wird nicht
-   als Alter gelesen, ist aber ein Altersversuch (SEC-2026-10-03-02). */
+   als Alter gelesen, ist aber ein Altersversuch (SEC-2026-10-03-02).
+   @param {KiAntwort} parsed
+   @param {unknown} anker */
 function bestimmeAlter(parsed, anker) {
   const ankerRoh = typeof anker === "string" ? anker : "";
   const rohKarten = [rohAlterskarte(parsed, "standard"), rohAlterskarte(parsed, "beast")];
@@ -101,14 +107,16 @@ function bestimmeAlter(parsed, anker) {
   return { ankerRoh, alterUnlesbar, alterAnker };
 }
 
-/* Welche Altersangabe vorn auf der Karte steht: der Anker — ausser er nennt
-   kein lesbares Alter und der erste Satz der Karte schon. */
+/** Welche Altersangabe vorn auf der Karte steht: der Anker — ausser er nennt
+   kein lesbares Alter und der erste Satz der Karte schon.
+   @param {string} ankerRoh
+   @param {string} wert */
 function vorderAngabe(ankerRoh, wert) {
   const satz = ersterSatz(wert);
   return !hatLesbaresAlter(ankerRoh) && hatLesbaresAlter(satz) ? satz : ankerRoh;
 }
 
-/* Was die Alterskarte zeigt. Normalfall wie bisher: Anker vorn, Beleg-Satz
+/** Was die Alterskarte zeigt. Normalfall wie bisher: Anker vorn, Beleg-Satz
    des Modells dahinter. Hat der Anker kein lesbares Alter (etwa nur
    "weiblich"), der erste Satz der Karte aber schon, steht dieser vorn — der
    Anker wuerde das Alter sonst verdraengen. Traegt der Beleg-Satz einen
@@ -116,7 +124,10 @@ function vorderAngabe(ankerRoh, wert) {
    lesbar, steht ein fester Satz da — nie ein geflickter Text mit Luecken.
    Dasselbe gilt, wenn ohne den Platzhalter nichts uebrig bleibt (Anker
    fehlt, Alter nur auf der anderen Karte): fester Satz, nie eine Karte
-   ohne Text. */
+   ohne Text.
+   @param {unknown} modellwert
+   @param {{ ankerRoh: string, alterUnlesbar: boolean }} alter
+   @param {Auftragstexte} prompts */
 function alterskarteText(modellwert, { ankerRoh, alterUnlesbar }, prompts) {
   const wert = String(modellwert || "");
   const festerSatz = () => alterNichtLesbarText([ankerRoh, wert], prompts);
@@ -130,17 +141,23 @@ function alterskarteText(modellwert, { ankerRoh, alterUnlesbar }, prompts) {
   return ohneZiffernKlammern(text);
 }
 
-/* Schreibt die verbindlichen Angaben aus hard_facts auf die Karten. Mistral
-   kann die Vorgabe ignorieren; hier garantieren wir Konsistenz in beiden Modi. */
+/** Schreibt die verbindlichen Angaben aus hard_facts auf die Karten. Mistral
+   kann die Vorgabe ignorieren; hier garantieren wir Konsistenz in beiden Modi.
+   @param {Karten} karten
+   @param {unknown} herkunft
+   @param {{ ankerRoh: string, alterUnlesbar: boolean }} alter
+   @param {Auftragstexte} prompts */
 function schreibeAngabenAufKarten(karten, herkunft, alter, prompts) {
   const karteAlter = karten.alter_geschlecht;
   if (karteAlter) karteAlter.value = alterskarteText(karteAlter.value, alter, prompts);
   if (herkunft && karten.herkunft) karten.herkunft.value = mitAnkerVoran(herkunft, karten.herkunft.value);
 }
 
+/** @param {unknown} wert
+ * @returns {string[]} */
 const alsListe = (wert) => (Array.isArray(wert) ? wert : []);
 
-/* v2.7: ad_targeting kommt jetzt PRO MODUS aus dem Modell — Standard zeigt
+/** v2.7: ad_targeting kommt jetzt PRO MODUS aus dem Modell — Standard zeigt
    den passenden Lebensstil, Beast beutet die benannte Schwachstelle aus.
    Vorher landete eine einzige Liste in beiden Modi, was den Beast-Modus
    didaktisch entwertete (zynischer Text, brave Werbung darunter).
@@ -152,9 +169,15 @@ const alsListe = (wert) => (Array.isArray(wert) ? wert : []);
    unterschiedlicher Werbung wirken widerspruechlich. Standard bleibt
    sachlich-aufklaerend, Beast beschreibt dieselben Hebel aus Taetersicht.
    Gleicher Rueckfall wie bei der Werbung: liefert das Modell die alte Form,
-   gilt die obere Liste fuer beide Modi. */
+   gilt die obere Liste fuer beide Modi.
+   @param {string[]} eigene
+   @param {string[]} obere */
 const eigeneOderObere = (eigene, obere) => (eigene.length > 0 ? eigene : obere);
 
+/** @param {KiProfil|undefined} src
+ * @param {{ herkunft?: unknown, alter: { ankerRoh: string, alterUnlesbar: boolean }, ads: string[], triggers: string[] }} gemeinsam
+ * @param {Auftragstexte} prompts
+ * @returns {Profil|null} */
 function baueProfil(src, { herkunft, alter, ads, triggers }, prompts) {
   if (!src || !src.categories) return null;
   schreibeAngabenAufKarten(src.categories, herkunft, alter, prompts);
@@ -170,6 +193,10 @@ function baueProfil(src, { herkunft, alter, ads, triggers }, prompts) {
  * Das Ergebnis einer Analyse aus der gelesenen (und ergaenzten) Antwort.
  * Schreibt dabei die Karten von `parsed` um. `absage` ist nur von Belang, wenn
  * beide Profile fehlen (job-pipelines.js).
+ * @param {KiAntwort} parsed
+ * @param {boolean} absage
+ * @param {Auftragstexte} prompts
+ * @returns {KiErgebnis}
  */
 function baueErgebnis(parsed, absage, prompts) {
   const alter = bestimmeAlter(parsed, parsed.hard_facts?.alter_geschlecht);

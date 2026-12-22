@@ -44,6 +44,9 @@ const KARTEN_LABEL_SCHLUESSEL = '"label"';
  *       ende          Index des schliessenden `"` (bzw. Praefix-Ende) — der
  *                     Startpunkt fuer die Suche nach dem naechsten Vorkommen.
  *       abgeschlossen true, wenn das schliessende `"` schon angekommen ist.
+ * @param {string} jsonPraefix
+ * @param {number} abIdx
+ * @param {string} [schluessel]
  */
 function findeProfileTextWert(jsonPraefix, abIdx, schluessel = PROFILE_TEXT_SCHLUESSEL) {
   const schluesselIdx = jsonPraefix.indexOf(schluessel, abIdx);
@@ -93,7 +96,9 @@ function findeProfileTextWert(jsonPraefix, abIdx, schluessel = PROFILE_TEXT_SCHL
   return { text: dekodiereJsonEscapes(jsonPraefix.slice(start, ende)), schluesselIdx, ende, abgeschlossen };
 }
 
+/** @param {string} roh */
 function dekodiereJsonEscapes(roh) {
+  /** @type {Partial<Record<string, string>>} */
   const einfacheEscapes = { '"': '"', "\\": "\\", "/": "/", n: "\n", t: "\t", r: "\r", b: "\b", f: "\f" };
   let klartext = "";
   for (let i = 0; i < roh.length; i++) {
@@ -185,13 +190,20 @@ const STANDARD_SCHLUESSEL = '"standard"';
 
 const BEAST_SCHLUESSEL = '"beast"';
 
-/* Ein Wert unter dem Kartenschluessel, sobald er ganz da und nicht leer ist. */
+/** Ein Wert unter dem Kartenschluessel, sobald er ganz da und nicht leer ist.
+ * @param {string} bereich
+ * @param {number} abIdx
+ * @param {string} schluessel */
 function fertigerWert(bereich, abIdx, schluessel) {
   const fund = findeProfileTextWert(bereich, abIdx, schluessel);
   return fund && fund.abgeschlossen && fund.text ? fund : null;
 }
 
-/* Eine Karte aus dem angefangenen JSON, oder null, solange sie nicht fertig ist. */
+/** Eine Karte aus dem angefangenen JSON, oder null, solange sie nicht fertig ist.
+ * @param {string} bereich
+ * @param {number} vonIdx
+ * @param {string} schluessel
+ * @returns {LiveKarte|null} */
 function leseKarte(bereich, vonIdx, schluessel) {
   const marke = `"${schluessel}"`;
   const idx = bereich.indexOf(marke, vonIdx);
@@ -210,7 +222,7 @@ function leseKarte(bereich, vonIdx, schluessel) {
   return { schluessel, bezeichnung: bezeichnung.text, wert: wert.text };
 }
 
-/* FEATURE-2026-08-29-01: Fertige Kategorie-Karten aus dem laufenden Strom lesen.
+/** FEATURE-2026-08-29-01: Fertige Kategorie-Karten aus dem laufenden Strom lesen.
 
    WARUM: Ein Profil besteht aus `profileText` UND 13 Karten; der Prompt verlangte
    damals den Text ZUERST (seit 01.11.2026 im Standard-Teil zuletzt). Bis hierher wanderte nur der Text in die Live-
@@ -221,7 +233,12 @@ function leseKarte(bereich, vonIdx, schluessel) {
 
    Zurueckgegeben werden NUR abgeschlossene Werte. Eine halb angekommene Karte
    zu zeigen waere schlechter als keine — sie wuerde sich beim naechsten Poll
-   veraendern und wirkte wie ein Fehler. */
+   veraendern und wirkte wie ein Fehler.
+   @param {string} jsonPraefix
+   @param {number} vonIdx
+   @param {number} bisIdx
+   @param {(karte: string) => boolean} alterVerbergen
+   @returns {LiveKarte[]} */
 function extrahiereKarten(jsonPraefix, vonIdx, bisIdx, alterVerbergen) {
   if (vonIdx < 0) return [];
   const bereich = bisIdx > vonIdx ? jsonPraefix.slice(0, bisIdx) : jsonPraefix;
@@ -232,8 +249,11 @@ function extrahiereKarten(jsonPraefix, vonIdx, bisIdx, alterVerbergen) {
      Beast-Karte — oder ein Anker, der entgegen dem Schema hinter den
      Profilen steht — einen Altersversuch ohne lesbares Alter, steht die
      Standard-Karte schon da und wechselt am Ende auf den festen Satz. */
-  const zeigbar = (karte) => karte && !(karte.schluessel === "alter_geschlecht" && alterVerbergen(karte.wert));
-  return REQUIRED_CARDS.map((schluessel) => leseKarte(bereich, vonIdx, schluessel)).filter(zeigbar);
+  const zeigbar = (/** @type {LiveKarte|null} */ karte) =>
+    karte && !(karte.schluessel === "alter_geschlecht" && alterVerbergen(karte.wert));
+  return /** @type {LiveKarte[]} */ (
+    REQUIRED_CARDS.map((schluessel) => leseKarte(bereich, vonIdx, schluessel)).filter(zeigbar)
+  );
 }
 
 /* Was sagt der Altersanker aus hard_facts (steht im Schema VOR den Profilen)?
@@ -245,6 +265,8 @@ function extrahiereKarten(jsonPraefix, vonIdx, bisIdx, alterVerbergen) {
 const HARD_FACTS_SCHLUESSEL = '"hard_facts"';
 const ALTER_SCHLUESSEL = '"alter_geschlecht"';
 
+/** @param {string} jsonPraefix
+ * @param {number} standardIdx */
 function liveAnker(jsonPraefix, standardIdx) {
   const hf = jsonPraefix.indexOf(HARD_FACTS_SCHLUESSEL);
   if (hf < 0 || (standardIdx >= 0 && hf > standardIdx)) return null;
@@ -256,14 +278,17 @@ function liveAnker(jsonPraefix, standardIdx) {
   return hatAltersversuch(anker.text) ? "versuch" : null;
 }
 
-/* Dieselbe Regel wie beim Endergebnis (mistral-ergebnis.js): Es zaehlt der Anker, sonst
+/** Dieselbe Regel wie beim Endergebnis (mistral-ergebnis.js): Es zaehlt der Anker, sonst
    der erste Satz einer Karte. Ohne lesbares Alter an diesen Stellen macht ein
    Altersversuch im Anker oder in einer Karte das Alter "nicht lesbar" — die
    Karte erscheint dann live nicht, statt erst mit einer Zahl aus dem Beleg-Satz
    dazustehen und am Ende auf den festen Satz zu springen. Ein Platzhalter
    erscheint live nie. `vorher` ist die Standard-Karte, wenn die Beast-Karte
    ankommt; umgekehrt ist die Beast-Karte noch nicht da — bringt erst sie das
-   Alter, wartet die Standard-Karte auf das Endergebnis. */
+   Alter, wartet die Standard-Karte auf das Endergebnis.
+   @param {string|null} anker
+   @param {string} karte
+   @param {string} [vorher] */
 function alterskarteVerbergen(anker, karte, vorher = "") {
   if (anker === "unlesbar" || hatAltersPlatzhalter(karte)) return true;
   if (anker === "lesbar") return false;
@@ -293,6 +318,8 @@ function alterskarteVerbergen(anker, karte, vorher = "") {
  *
  * `halbfertig` bekommt jeden Profiltext, an dem die KI noch schreibt; der
  * Aufrufer haelt damit das angefangene Ende zurueck (P3-K10, mistral-strom.js).
+ * @param {unknown} jsonPraefix
+ * @param {(text: string) => string} [halbfertig]
  */
 function extrahiereLiveText(jsonPraefix, halbfertig = (text) => text) {
   /* Dieselbe Form wie im Normalfall — ein Aufrufer, der `kartenStandard.length`
@@ -336,29 +363,36 @@ function extrahiereLiveText(jsonPraefix, halbfertig = (text) => text) {
   const kartenBeast = extrahiereKarten(jsonPraefix, beastIdx, -1, (karte) =>
     alterskarteVerbergen(anker, karte, alterStandard)
   );
-  const lesbar = (fund) => (fund ? (fund.abgeschlossen ? fund.text : halbfertig(fund.text)) : null);
+  const lesbar = (/** @type {ReturnType<typeof findeProfileTextWert>} */ fund) =>
+    fund ? (fund.abgeschlossen ? fund.text : halbfertig(fund.text)) : null;
   return { standard: lesbar(erster), beast: lesbar(zweiter), kartenStandard, kartenBeast };
 }
 
 /* HERGEZOGEN 31.08.2026: Welche Karten in einer Antwort fehlen — das ist
    Auswertung (genutzt vom Analyse-Aufruf in mistral.js fuer die
    Nachforderung fehlender Karten). */
-/* v2.1: Vollständigkeits-Check. Mistral hat sich in Live-Tests trotz Schema-
+/** v2.1: Vollständigkeits-Check. Mistral hat sich in Live-Tests trotz Schema-
    Pflicht "alle 13 Karten" gelegentlich entschieden, früh aufzuhören —
    `finishReason: "stop"`, aber categories enthielt nur 7 von 13. Wir prüfen
    das selbst und triggern einen Retry mit explizitem Hinweis auf die
-   fehlenden Karten. */
+   fehlenden Karten.
+   @param {KiProfil|null|undefined} parsed */
 function findMissingCards(parsed) {
   if (!parsed || !parsed.categories || typeof parsed.categories !== "object") {
     return REQUIRED_CARDS.slice();
   }
-  return REQUIRED_CARDS.filter((key) => !parsed.categories[key] || !parsed.categories[key].value);
+  return REQUIRED_CARDS.filter(
+    (key) =>
+      !(/** @type {Karten} */ (parsed.categories)[key]) ||
+      !(/** @type {Record<string, Karte>} */ (parsed.categories)[key].value)
+  );
 }
 
-/* HERGEZOGEN 31.08.2026: Ein reines Textwerkzeug — es sichert Text ab, bevor
+/** HERGEZOGEN 31.08.2026: Ein reines Textwerkzeug — es sichert Text ab, bevor
    er in einen Prompt geht, damit ein Foto-Text nicht wie eine Anweisung an die
    KI aussieht (genutzt vom Werbe-Aufruf in mistral.js). Diese Datei ist der
-   Ort fuer Funktionen, die nur Text verarbeiten und sonst nichts. */
+   Ort fuer Funktionen, die nur Text verarbeiten und sonst nichts.
+   @param {unknown} str */
 function escapeXml(str) {
   return String(str)
     .replace(/&/g, "&amp;")
@@ -377,11 +411,14 @@ const MAX_WOERTER_WERBE_EINTRAG = 8;
 const WERBE_ABSAGE_ANFANG =
   /^(ich (kann|darf|werde|erstelle|m(?:oe|\u00f6)chte)|das kann ich|tut mir|i (can|cannot|can't|won't|will not|am|'m|apologi[sz]e)|i['\u2019]m|sorry|leider|entschuldigung|unfortunately)\b/i;
 
+/** @param {string} eintrag */
 function istWerbeAbsage(eintrag) {
   const text = eintrag.trim();
   return text.split(/\s+/).length > MAX_WOERTER_WERBE_EINTRAG || WERBE_ABSAGE_ANFANG.test(text);
 }
 
+/** @param {unknown} liste
+ * @returns {string[]} */
 function ohneWerbeAbsagen(liste) {
   if (!Array.isArray(liste)) return [];
   return liste.filter((e) => typeof e === "string" && e.trim() && !istWerbeAbsage(e));

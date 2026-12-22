@@ -67,10 +67,11 @@ async function aeltesterWartenderSeit() {
   return typeof createdAt === "number" ? createdAt : null;
 }
 
-/* Wartezeiten (Start minus Einreihen) der Auftraege, die seit `seitMs`
+/** Wartezeiten (Start minus Einreihen) der Auftraege, die seit `seitMs`
    gestartet sind, gleich welcher Status jetzt. Nur die zwei Zeitstempel;
    automatischer Einzelfeld-Index auf startedAt, ungestartete (null) fallen
-   von selbst heraus. */
+   von selbst heraus.
+   @param {number} seitMs */
 async function wartezeitenGestartetSeit(seitMs) {
   const snap = await datenbank()
     .collection("jobs")
@@ -83,18 +84,22 @@ async function wartezeitenGestartetSeit(seitMs) {
     .map(([c, s]) => s - c);
 }
 
-/** Liegt die Wartezeit ueber der Grenze? 300000 ms (5:00) nein, 300001 ja. */
+/** Liegt die Wartezeit ueber der Grenze? 300000 ms (5:00) nein, 300001 ja.
+ * @param {number|null} wartezeitMs */
 function zuLang(wartezeitMs) {
   return typeof wartezeitMs === "number" && Number.isFinite(wartezeitMs) && wartezeitMs > GRENZE_MS;
 }
 
-/** "7 min 05 s" — fuer die Nachricht, in klarer Sprache. */
+/** "7 min 05 s" — fuer die Nachricht, in klarer Sprache.
+ * @param {number} ms */
 function alsMinuten(ms) {
   const s = Math.max(0, Math.round(ms / 1000));
   return `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, "0")} s`;
 }
 
-/** Text der Nachricht (reine Rechnung). */
+/** Text der Nachricht (reine Rechnung).
+ * @param {number} laengsteMs
+ * @param {number|null} wartende */
 function baueMeldung(laengsteMs, wartende) {
   const wer =
     typeof wartende !== "number"
@@ -103,7 +108,7 @@ function baueMeldung(laengsteMs, wartende) {
   return `malziME: Eine Analyse hat ${alsMinuten(laengsteMs)} auf ihren Start gewartet (Grenze ${alsMinuten(GRENZE_MS)}). ${wer}`;
 }
 
-/* Setzt die Marke, wenn die Ruhezeit um ist — in einer Transaktion, damit
+/** Setzt die Marke, wenn die Ruhezeit um ist — in einer Transaktion, damit
    zwei gleichzeitige Laeufe nicht beide melden. Die Marke ist zunaechst nur
    eine Reservierung: Geht die Nachricht nicht hinaus, nimmt markeZuruecknehmen
    sie zurueck (Abnahme-Befund P2, 16.10.2026 — vorher blieb sie stehen, und
@@ -112,11 +117,14 @@ function baueMeldung(laengsteMs, wartende) {
    den Durchlauf und trifft auf die eigene Marke — erkannt an `lauf`, einer
    Zufallszahl je Aufruf. Vorher galt sie als fremd, und der Alarm fiel 30
    Minuten aus (Bauart von P2-K02).
-   Rueckgabe: { gesetzt, vorher } — vorher = die Marke davor (oder null). */
+   Rueckgabe: { gesetzt, vorher } — vorher = die Marke davor (oder null).
+   @param {number} jetzt
+   @returns {Promise<{ gesetzt: boolean, vorher: number|null }>} */
 async function markeSetzen(jetzt) {
   const db = datenbank();
   const ref = db.doc(MARKE_DOKUMENT);
   const lauf = randomUUID();
+  /** @type {{ gesetzt: boolean, vorher: number|null }|null} */
   let geschrieben = null;
   return db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
@@ -129,10 +137,12 @@ async function markeSetzen(jetzt) {
   });
 }
 
-/* Nimmt die eigene Reservierung zurueck — nur, wenn sie noch die eigene ist
+/** Nimmt die eigene Reservierung zurueck — nur, wenn sie noch die eigene ist
    (sonst haette eine andere Instanz inzwischen gemeldet). Danach darf der
    naechste Lauf es wieder versuchen. Wirft nicht; scheitert es, bleibt die
-   Sperre stehen, und die Warnzeile sagt es. */
+   Sperre stehen, und die Warnzeile sagt es.
+   @param {number} jetzt
+   @param {unknown} vorher */
 async function markeZuruecknehmen(jetzt, vorher) {
   try {
     const db = datenbank();
@@ -149,9 +159,9 @@ async function markeZuruecknehmen(jetzt, vorher) {
 
 /**
  * Ein Durchgang der Wache. Wirft nie.
- * @param {{melder?: (text: string) => Promise<unknown>, jetzt?: number}} [opts]
+ * @param {{ melder?: Melder|null, jetzt?: number }} [opts]
  *   melder: schickt die Nachricht (index.js: sendeNtfy); ohne melder nur Protokoll
- * @returns {Promise<{status: string, laengsteMs?: number, wartende?: number}>}
+ * @returns {Promise<{status: string, laengsteMs?: number, wartende?: number|null}>}
  */
 async function pruefeWartezeit({ melder = null, jetzt = Date.now() } = {}) {
   try {
@@ -220,8 +230,8 @@ async function pruefeWartezeit({ melder = null, jetzt = Date.now() } = {}) {
       step: "wartezeit-wache",
       warning: "wartezeit-wache-nicht-messbar",
       laeufeInFolge: fehlerInFolge,
-      code: (err && err.code) || null,
-      art: (err && err.name) || null,
+      code: (err && /** @type {Fehler} */ (err).code) || null,
+      art: (err && /** @type {Fehler} */ (err).name) || null,
     };
     (fehlerInFolge >= FEHLER_BIS_ALARM ? console.error : console.warn)(JSON.stringify(zeile));
     return { status: "nicht-messbar" };

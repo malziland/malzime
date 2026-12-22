@@ -36,6 +36,7 @@ const { deleteImage } = require("./queue-storage");
 async function betriebswerteOderAbbruch() {
   const { werte, grund } = await geltendeWerte();
   if (!werte) {
+    /** @type {Fehler} */
     const fehler = new Error(`Betriebswerte fehlen: ${grund || "unbekannt"}`);
     fehler.code = "config_missing";
     throw fehler;
@@ -48,12 +49,13 @@ async function betriebswerteOderAbbruch() {
    vorliegt. Der naechste Lauf eine Minute spaeter nimmt den Rest. */
 const LOESCH_STAPEL_OHNE_SATZ = 200;
 
-/* Frist und Stapel fuer die zwei LOESCHABFRAGEN (PRIV-2026-10-03-26). Mit
+/** Frist und Stapel fuer die zwei LOESCHABFRAGEN (PRIV-2026-10-03-26). Mit
    gueltigem Satz gelten seine Werte. Ohne ihn gilt die Zusage selbst
    (2 Stunden, 15 Minuten ab Abholung) — das Loeschen haengt nicht daran, ob
    gerade Analysen laufen koennen. Die drei Abfragen nach wartenden und
    haengenden Auftraegen brechen ohne Satz weiter ab: Fuer sie gibt es keine
-   zugesagte Frist. */
+   zugesagte Frist.
+   @param {"jobAufbewahrungMs"|"zustellfensterMs"} feld */
 async function loeschfrist(feld) {
   const { werte } = await geltendeWerte();
   if (werte) return { fristMs: werte[feld], stapel: werte.aufraeumStapel };
@@ -79,39 +81,46 @@ const JOBS_COLLECTION = "jobs";
    Jobs (≈480s + Overhead) NICHT fälschlich gescheitert — und die jetzt
    bedingten Statusübergänge (s. completeJob/failJob) verhindern jede Race. */
 
+/** @returns {AuftragsSammlung} */
 function jobsRef() {
-  return datenbank().collection(JOBS_COLLECTION);
+  return /** @type {AuftragsSammlung} */ (datenbank().collection(JOBS_COLLECTION));
 }
 
 /* Welche Fehlermeldung ein Endzustand dem Kind zeigt und die eine Fehlerzeile
    dazu ("ein Alarm je gescheiterter Analyse"): analyse-ausgang.js. */
 const { fehlerGrund, meldeGescheiterteAnalyse } = require("./analyse-ausgang");
 
-/* Schreibt die Meldung und vermerkt sie am Auftrag (OPS-2026-10-03-31). In
+/** Schreibt die Meldung und vermerkt sie am Auftrag (OPS-2026-10-03-31). In
    dieser Reihenfolge: Scheitert der Vermerk, bleibt `gemeldet: false` stehen,
    und der Aufraeumdienst meldet beim Loeschen ein zweites Mal — lieber zwei
-   Nachrichten als keine. */
+   Nachrichten als keine.
+   @param {AuftragsVerweis} ref
+   @param {unknown} grund */
 async function meldenUndVermerken(ref, grund) {
   meldeGescheiterteAnalyse(grund);
   await ref.update({ gemeldet: true }).catch(() => {});
 }
 
-/* EIN ZUSTANDSWECHSEL, fuer Uebernahme, Scheitern und Verwerfen (P2-K02).
+/** EIN ZUSTANDSWECHSEL, fuer Uebernahme, Scheitern und Verwerfen (P2-K02).
    `darf` entscheidet am gelesenen Stand, `felder` liefert, was mitgeschrieben
    wird. Endet der Wechsel mit einem Fehler, wird er EINMAL wiederholt; auch die
    Firestore-Bibliothek wiederholt von selbst. Jeder Durchlauf traegt dieselbe
    Marke: Hat ein frueherer doch geschrieben und nur die Bestaetigung kam nicht
    an, erkennt der naechste den EIGENEN Stand — sonst hielte er ihn fuer einen
-   fremden, und niemand rechnete oder raeumte auf. */
+   fremden, und niemand rechnete oder raeumte auf.
+   @param {string} jobId
+   @param {AuftragsStatus} ziel
+   @param {(daten: AuftragsDaten) => boolean} darf
+   @param {(daten: AuftragsDaten) => Partial<AuftragsDaten>} felder */
 async function zustandswechsel(jobId, ziel, darf, felder) {
   const db = datenbank();
-  const ref = db.collection(JOBS_COLLECTION).doc(jobId);
+  const ref = /** @type {AuftragsVerweis} */ (db.collection(JOBS_COLLECTION).doc(jobId));
   const marke = crypto.randomUUID();
   const versuch = () =>
     db.runTransaction(async (tx) => {
       const snap = await tx.get(ref);
       if (!snap.exists) return false;
-      const daten = snap.data();
+      const daten = /** @type {AuftragsDaten} */ (snap.data());
       if (daten.status === ziel && daten.abschlussMarke === marke) return true;
       if (!darf(daten)) return false;
       tx.update(ref, { status: ziel, abschlussMarke: marke, ...felder(daten) });
@@ -119,31 +128,37 @@ async function zustandswechsel(jobId, ziel, darf, felder) {
     });
   return versuch().catch(versuch);
 }
+/** @param {AuftragsDaten} daten */
 const nurWartend = (daten) => daten.status === "queued";
-/* Nimmt der EINLASS einen Auftrag zurueck, darf ihn kein anderer Versuch
-   desselben Fotos schon eingereiht haben (P2-K04, einreichung.js). */
+/** Nimmt der EINLASS einen Auftrag zurueck, darf ihn kein anderer Versuch
+   desselben Fotos schon eingereiht haben (P2-K04, einreichung.js).
+   @param {AuftragsDaten} daten */
 const nurImEinlass = (daten) => daten.status === "queued" && !daten.eingereihtAm;
 const EINLASS_GRUENDE = ["store_failed", "enqueue_failed"];
 
-/* Meldet beim Loeschen nach, was im Endzustand eine Fehlermeldung zeigte und
+/** Meldet beim Loeschen nach, was im Endzustand eine Fehlermeldung zeigte und
    noch nicht gemeldet ist — fuer den Aufraeumdienst, NACH dem Loeschen des
    Auftrags. `gemeldet` ist nur dann `false`, wenn der Uebergang es so gesetzt
-   hat; Auftraege aus der Zeit vor diesem Feld bleiben still. */
+   hat; Auftraege aus der Zeit vor diesem Feld bleiben still.
+   @param {Auftrag} job */
 function nachmeldenBeimLoeschen(job) {
   if (job && job.gemeldet === false && fehlerGrund(job)) meldeGescheiterteAnalyse(fehlerGrund(job));
 }
 
-/* Code 6 heisst "gibt es schon" — auch dann, wenn die Bibliothek nach einer
+/** Code 6 heisst "gibt es schon" — auch dann, wenn die Bibliothek nach einer
    verlorenen Bestaetigung ihr EIGENES Anlegen wiederholt (P2-K02). Das
    Abhol-Ticket ist je Versuch neu: Traegt der vorhandene Auftrag das eigene,
-   ist er der eigene. Laesst er sich nicht lesen, geht DIESER Fehler hinaus. */
+   ist er der eigene. Laesst er sich nicht lesen, geht DIESER Fehler hinaus.
+   @param {AuftragsVerweis} ref
+   @param {AuftragsDaten} daten */
 async function anlegenOhneUeberschreiben(ref, daten) {
   try {
     await ref.create(daten);
   } catch (err) {
-    if (!err || err.code !== 6 || !daten.resultToken) throw err;
+    if (!err || /** @type {Fehler} */ (err).code !== 6 || !daten.resultToken) throw err;
     const vorhanden = await ref.get().catch(() => ref.get());
-    if (!vorhanden.exists || vorhanden.data().resultToken !== daten.resultToken) throw err;
+    if (!vorhanden.exists || /** @type {AuftragsDaten} */ (vorhanden.data()).resultToken !== daten.resultToken)
+      throw err;
   }
 }
 
@@ -157,11 +172,14 @@ async function anlegenOhneUeberschreiben(ref, daten) {
  *                                   die der Worker an die Profil-Stufe weiterreicht
  * @param {number} [params.zaehlerStempel]  Marke des Einlasses im Stundenfenster
  * @param {boolean} [params.zaehlerNachtrag] true = der Worker traegt die Marke nach
+ * @param {string} [params.resultToken]
+ * @param {string|null} [params.jobId]
  */
 async function createJob({ lang, imagePath, exif, resultToken, zaehlerStempel, zaehlerNachtrag, jobId }) {
   /* Feste Nummer (17.12.2026, einreichung.js): anlegen, nie ueberschreiben (Code 6). */
   const ref = jobId ? jobsRef().doc(jobId) : jobsRef().doc();
   const now = Date.now();
+  /** @type {AuftragsDaten} */
   const daten = {
     status: "queued",
     createdAt: now,
@@ -207,9 +225,13 @@ async function createJob({ lang, imagePath, exif, resultToken, zaehlerStempel, z
   return ref.id;
 }
 
-/* Vermerk "steht in Cloud Tasks" fuer Wiederholungen (einreichung.js). Wirft nie. */
+/** Vermerk "steht in Cloud Tasks" fuer Wiederholungen (einreichung.js). Wirft nie.
+ * @param {string} jobId */
 async function alsEingereihtMarkieren(jobId) {
-  const warnen = (err) => ({ warning: "eingereiht-vermerk-fehlgeschlagen", code: err?.code ?? null });
+  const warnen = (/** @type {Fehler} */ err) => ({
+    warning: "eingereiht-vermerk-fehlgeschlagen",
+    code: err?.code ?? null,
+  });
   await Promise.resolve()
     .then(() => jobsRef().doc(jobId).update({ eingereihtAm: Date.now() }))
     .catch((err) => console.log(JSON.stringify(warnen(err))));
@@ -218,10 +240,12 @@ async function alsEingereihtMarkieren(jobId) {
 /**
  * Liest einen Job. Gibt `{ id, ...data }` zurück oder `null`, wenn es ihn
  * nicht gibt.
+ * @param {string} jobId
+ * @returns {Promise<Auftrag|null>}
  */
 async function getJob(jobId) {
   const snap = await jobsRef().doc(jobId).get();
-  return snap.exists ? { id: snap.id, ...snap.data() } : null;
+  return snap.exists ? /** @type {Auftrag} */ ({ id: snap.id, ...snap.data() }) : null;
 }
 
 /**
@@ -235,6 +259,7 @@ async function getJob(jobId) {
  *
  * Die Firestore-Transaction garantiert: bei parallelen Aufrufen gewinnt
  * genau einer.
+ * @param {string} jobId
  */
 async function claimJob(jobId) {
   return zustandswechsel(jobId, "processing", nurWartend, (daten) => ({
@@ -256,18 +281,21 @@ async function claimJob(jobId) {
  * das zaehlt als gelungen, nicht als "ein anderer war schneller".
  * `meldeGrund`: Grund fuer die Meldung "Analyse gescheitert", wenn er ein
  * anderer ist als der, den das Kind sieht (`result.blockedReason`).
+ * @param {string} jobId
+ * @param {Ergebnis} result
+ * @param {{ marke?: string|null, meldeGrund?: string|null, kennzahlen?: Kennzahlen|null }} [optionen]
  * @returns {Promise<boolean>} true, wenn dieser Aufruf den Übergang gemacht hat
  */
 async function completeJob(jobId, result, { marke = null, meldeGrund = null, kennzahlen = null } = {}) {
   const db = datenbank();
-  const ref = db.collection(JOBS_COLLECTION).doc(jobId);
+  const ref = /** @type {AuftragsVerweis} */ (db.collection(JOBS_COLLECTION).doc(jobId));
   /* Zeigt dieses Ergebnis dem Kind eine Fehlermeldung (blockiert oder leeres
      Profil)? Dann traegt der Auftrag ab dem Uebergang `gemeldet: false`. */
   const grund = fehlerGrund({ status: "done", result, errorReason: meldeGrund });
   const gemacht = await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     if (!snap.exists) return false;
-    const daten = snap.data();
+    const daten = /** @type {AuftragsDaten} */ (snap.data());
     if (marke && daten.status === "done" && daten.abschlussMarke === marke) return true;
     if (daten.status !== "processing") return false;
     tx.update(ref, {
@@ -303,6 +331,9 @@ const SPEICHER_VERSUCHE = 3;
  *
  * Die Warnung je gescheitertem Versuch traegt nur Code und Art des Fehlers:
  * Ein Firestore-Fehlertext kann den Dokumentpfad samt jobId enthalten.
+ * @param {string} jobId
+ * @param {Ergebnis} result
+ * @param {Kennzahlen|null} [kennzahlen]
  * @returns {Promise<boolean>} wie completeJob
  */
 async function ergebnisSpeichern(jobId, result, kennzahlen = null) {
@@ -317,11 +348,12 @@ async function ergebnisSpeichern(jobId, result, kennzahlen = null) {
           step: "process-job",
           warning: "ergebnis-speichern-fehlgeschlagen",
           versuch,
-          code: (err && err.code) || null,
-          art: (err && err.name) || null,
+          code: (err && /** @type {Fehler} */ (err).code) || null,
+          art: (err && /** @type {Fehler} */ (err).name) || null,
         })
       );
       if (versuch >= SPEICHER_VERSUCHE) {
+        /** @type {Fehler} */
         const fehler = new Error("Ergebnis nicht speicherbar");
         fehler.code = "ergebnis_speichern";
         throw fehler;
@@ -335,6 +367,8 @@ async function ergebnisSpeichern(jobId, result, kennzahlen = null) {
  * unerwartet scheitert — ein sauberes, renderbares Ergebnis statt eines
  * haengenden Auftrags. Das Kind sieht in jedem Fall `blocked.apiError`;
  * `meldeGrund` nennt der Meldung den wahren Grund, wenn es nicht die KI war.
+ * @param {Auftrag} job
+ * @returns {Ergebnis}
  */
 function ersatzErgebnis(job) {
   return {
@@ -346,6 +380,9 @@ function ersatzErgebnis(job) {
   };
 }
 
+/** @param {string} jobId
+ * @param {Auftrag} job
+ * @param {string|null} meldeGrund */
 async function ersatzErgebnisSpeichern(jobId, job, meldeGrund) {
   return completeJob(jobId, ersatzErgebnis(job), { meldeGrund: meldeGrund || null });
 }
@@ -357,11 +394,13 @@ async function ersatzErgebnisSpeichern(jobId, job, meldeGrund) {
  * OPS-2026-10-03-31: Endet der Uebergang mit einem Fehler, wird er einmal
  * wiederholt (zustandswechsel) — kam nur die Bestaetigung nicht an, meldet die
  * Wiederholung.
+ * @param {string} jobId
+ * @param {string} reason
  * @returns {Promise<boolean>} true, wenn dieser Aufruf den Übergang gemacht hat
  */
 async function failJob(jobId, reason) {
   const errorReason = typeof reason === "string" ? reason.slice(0, 300) : "unknown";
-  const offen = (daten) => daten.status === "queued" || daten.status === "processing";
+  const offen = (/** @type {AuftragsDaten} */ daten) => daten.status === "queued" || daten.status === "processing";
   const darf = EINLASS_GRUENDE.includes(reason) ? nurImEinlass : offen;
   const felder = () => ({ finishedAt: Date.now(), errorReason, gemeldet: false });
   const gemacht = await zustandswechsel(jobId, "failed", darf, felder);
@@ -381,6 +420,7 @@ async function failJob(jobId, reason) {
  * (status ASC, createdAt ASC) aus firestore.indexes.json.
  *
  * Für Jobs, die nicht (mehr) `queued` sind, gibt die Funktion 0 zurück.
+ * @param {Auftrag|null} job
  */
 async function getQueuePosition(job) {
   if (!job || job.status !== "queued") return 0;
@@ -409,6 +449,8 @@ async function getQueuePosition(job) {
  * Der Preis: Ein abgewiesener Auftrag wurde kurz angelegt. Das kostet einen
  * Schreib- und einen Loeschvorgang — verschwindend gegen eine Analyse.
  *
+ * @param {Auftrag|null} job
+ * @param {number} grenze
  * @returns {Promise<boolean>} true = der Platz ist bestaetigt, false = zu spaet
  */
 async function platzBestaetigen(job, grenze) {
@@ -448,6 +490,8 @@ async function countQueuedJobs() {
  *
  * Gibt den (ggf. aktualisierten) Job-Status zurück. Wird vom job-status-
  * Handler beim Pollen aufgerufen, damit kein Client unendlich wartet.
+ * @param {Auftrag} job
+ * @returns {Promise<Auftrag>}
  */
 async function markFailedIfStale(job) {
   if (!job || job.status !== "processing") return job;
@@ -475,6 +519,7 @@ async function markFailedIfStale(job) {
  * Aktualisiert den Liveness-Herzschlag (`lastSeenAt`) eines Jobs. `job-status`
  * ruft das bei jedem Client-Poll — solange der Browser pollt, gilt der Client
  * als anwesend.
+ * @param {string} jobId
  */
 async function touchJob(jobId) {
   await jobsRef().doc(jobId).update({ lastSeenAt: Date.now() });
@@ -491,8 +536,11 @@ async function touchJob(jobId) {
  * Schreibvorgang — der HASH des Realitäts-Check-Einmal-Tickets abgelegt.
  * Das Ticket selbst geht nur an den Browser; die Datenbank kennt nur den
  * Hash und kann daraus kein gültiges Ticket machen.
+ * @param {string} jobId
+ * @param {string} [rcTicketHash]
  */
 async function markDelivered(jobId, rcTicketHash) {
+  /** @type {{ deliveredAt: number, rcTicketHash?: string }} */
   const patch = { deliveredAt: Date.now() };
   if (typeof rcTicketHash === "string" && rcTicketHash.length > 0) {
     patch.rcTicketHash = rcTicketHash;
@@ -518,6 +566,7 @@ async function markDelivered(jobId, rcTicketHash) {
  * Tickets können so nie beide zählen: Die zweite Transaktion sieht den Hash
  * nicht mehr. Läuft die 15-Minuten-Löschfrist (PRIV-107b) vorher ab, ist das
  * Dokument weg und das Ticket damit von selbst wertlos.
+ * @param {string} rcTicketHash
  */
 async function verbraucheRcTicket(rcTicketHash) {
   if (typeof rcTicketHash !== "string" || rcTicketHash.length === 0) return false;
@@ -528,8 +577,8 @@ async function verbraucheRcTicket(rcTicketHash) {
   const marke = crypto.randomUUID(); /* eigener Stand nach verlorener Bestaetigung, wie zustandswechsel */
   return db.runTransaction(async (tx) => {
     const doc = await tx.get(ref);
-    if (doc.exists && doc.data().rcTicketMarke === marke) return true;
-    if (!doc.exists || doc.data().rcTicketHash !== rcTicketHash) return false;
+    if (doc.exists && /** @type {AuftragsDaten} */ (doc.data()).rcTicketMarke === marke) return true;
+    if (!doc.exists || /** @type {AuftragsDaten} */ (doc.data()).rcTicketHash !== rcTicketHash) return false;
     /* null statt FieldValue.delete(): Zeitstempel/Werte sind in dieser Datei
        bewusst plain (s. Datei-Kopf), und die Gleichheits-Suche oben findet
        ein null-Feld nie wieder — entwertet ist entwertet. */
@@ -561,11 +610,14 @@ async function verbraucheRcTicket(rcTicketHash) {
  * und das eigentliche Ergebnis liefert completeJob unabhaengig davon. Auch
  * kein console.log je Welle: Bei ~1100 Chunks pro Analyse waere selbst ein
  * sparsames Fehler-Log nur Rauschen in Cloud Logging.
+ * @param {string} jobId
+ * @param {string|LiveStand} texte
  */
 async function setLiveText(jobId, texte) {
   try {
     /* Abwaertskompatibel: ein nackter String (alter Aufrufstil) zaehlt als
        Standard-Text ohne Beast. */
+    /** @type {LiveEingabe} */
     const eingabe = typeof texte === "string" ? { standard: texte } : texte || {};
     /* Neuversuch nach einem Verbindungsabriss (01.10.2026, mistral.js): JEDE
        Welle traegt ihren Versuch. Eine verspaetet ankommende Welle des ersten
@@ -574,6 +626,7 @@ async function setLiveText(jobId, texte) {
        Welle der GANZE Stand: Beast-Text und Karten der verworfenen Antwort
        werden geleert, solange der neue Versuch keine eigenen liefert. */
     const versuch = Number.isInteger(eingabe.versuch) && eingabe.versuch > 1 ? eingabe.versuch : 1;
+    /** @type {Partial<AuftragsDaten>} */
     const patch = {
       liveText: String(eingabe.standard || "").slice(0, 4000),
       liveTextStand: Date.now(),
@@ -588,10 +641,10 @@ async function setLiveText(jobId, texte) {
        Absicherung gegen ein aufgeblaehtes Job-Dokument, nicht Sparsamkeit:
        13 Karten sind das Maximum laut Schema, 400 Zeichen decken die im Prompt
        verlangten 20-30 Woerter mit Reserve. */
-    for (const [feld, quelle] of [
+    for (const [feld, quelle] of /** @type {const} */ ([
       ["liveKartenStandard", eingabe.kartenStandard],
       ["liveKartenBeast", eingabe.kartenBeast],
-    ]) {
+    ])) {
       if (!Array.isArray(quelle)) continue;
       patch[feld] = quelle.slice(0, 13).map((k) => ({
         schluessel: String(k.schluessel || "").slice(0, 40),
@@ -614,6 +667,8 @@ async function setLiveText(jobId, texte) {
  * zurueck, weil die Warteschlange voll war. Sie zaehlt ihn selbst als
  * Abweisung; die Marke sagt den dauerhaften Zaehlern (statistik.js), dass er
  * nicht noch einmal als "in der Schlange verworfen" zaehlt.
+ * @param {string} jobId
+ * @param {string|null} [art]
  */
 async function abandonJob(jobId, art = null) {
   /* BUG-001: nur einen noch `queued` Job verlassen — ein inzwischen in
@@ -628,10 +683,12 @@ async function abandonJob(jobId, art = null) {
  * Prüft, ob ein noch wartender Job als verlassen gilt: Status `queued` und
  * seit über LIVENESS_GRACE_MS kein Client-Poll mehr.
  */
-/* Die Gnadenfrist kommt seit 30.08.2026 aus dem Einstellungssatz und wird
+/** Die Gnadenfrist kommt seit 30.08.2026 aus dem Einstellungssatz und wird
    hereingereicht — diese Funktion bleibt synchron, weil sie in Schleifen ueber
    viele Jobs laeuft. Fehlt der Wert, gilt die Konstante: Eine Aufraeum-Frist
-   darf nie fehlen, sonst blieben verwaiste Jobs ewig liegen. */
+   darf nie fehlen, sonst blieben verwaiste Jobs ewig liegen.
+   @param {Auftrag|null} job
+   @param {number} gnadenfristMs */
 function isAbandoned(job, gnadenfristMs) {
   /* Die Frist ist Pflicht. Frueher stand hier ein Rueckfall auf eine Konstante
      — damit gab es dieselbe Zahl an zwei Orten, und welche galt, hing vom
@@ -657,6 +714,7 @@ async function countProcessingJobs() {
  * Liefert wartende Jobs, deren Client-Herzschlag älter als das Karenz-Fenster
  * ist — die Arbeitsliste des Reapers. `limit` deckelt die Batch-Größe pro
  * Lauf. Benötigt den zusammengesetzten Index (status, lastSeenAt).
+ * @param {number} [limit]
  */
 async function findAbandonedJobs(limit) {
   const werte = await betriebswerteOderAbbruch();
@@ -678,6 +736,7 @@ async function findAbandonedJobs(limit) {
    Eine ehrliche Wartezeit liegt bei wenigen Minuten; der Browser gibt nach
    30 Minuten ohnehin auf. Alles darueber ist kein wartender Nutzer mehr. */
 
+/** @param {number} [limit] */
 async function findUeberfaelligeJobs(limit) {
   const werte = await betriebswerteOderAbbruch();
   const cutoff = Date.now() - werte.wartendesHoechstalterMs;
@@ -691,6 +750,7 @@ async function findUeberfaelligeJobs(limit) {
  * (Worker abgestürzt, niemand pollt mehr → `markFailedIfStale` greift nie).
  * Arbeitsliste des Reapers, damit solche Dokumente nicht ewig liegen bleiben.
  * Benötigt den zusammengesetzten Index (status, startedAt).
+ * @param {number} [limit]
  */
 async function findStaleProcessingJobs(limit) {
   const werte = await betriebswerteOderAbbruch();
@@ -706,6 +766,7 @@ async function findStaleProcessingJobs(limit) {
  * derart altes Dokument ist in jedem Status fertig (ein realer Job lebt
  * Sekunden bis Minuten). Einfache Ungleichheit auf `createdAt`, daher vom
  * automatischen Einzelfeld-Index abgedeckt — kein zusammengesetzter Index.
+ * @param {number} [limit]
  */
 async function findExpiredJobs(limit) {
   const { fristMs, stapel } = await loeschfrist("jobAufbewahrungMs");
@@ -721,6 +782,7 @@ async function findExpiredJobs(limit) {
  * Dokument hat ab da keinen Zweck mehr — der Browser zeigt das Ergebnis
  * ohnehin nicht mehr an. Die Ungleichheits-Abfrage überspringt Dokumente
  * ohne `deliveredAt` (nie zugestellt) von selbst.
+ * @param {number} [limit]
  */
 async function findZugestellteJobs(limit) {
   const { fristMs, stapel } = await loeschfrist("zustellfensterMs");
@@ -732,6 +794,7 @@ async function findZugestellteJobs(limit) {
 
 /**
  * Löscht ein Job-Dokument endgültig.
+ * @param {string} jobId
  */
 async function deleteJob(jobId) {
   await jobsRef().doc(jobId).delete();

@@ -49,6 +49,7 @@ const VERALTET_MS = 24 * 60 * 60 * 1000;
    hintereinander, dann eine Fehlerzeile. */
 const FEHLER_BIS_ALARM = 5;
 
+/** @type {Record<string, string>} */
 const URSACHEN = {
   2300: "Die Ausgabengrenze bei Mistral ist erreicht.",
   2302: "Eine Zahlung an Mistral ist gescheitert.",
@@ -67,7 +68,8 @@ const URSACHEN = {
 
 let fehlerInFolge = 0;
 
-/** Lehnt Mistral wegen der Abrechnung ab? Status und Code entscheiden, nie der Text. */
+/** Lehnt Mistral wegen der Abrechnung ab? Status und Code entscheiden, nie der Text.
+ * @param {Fehler|null|undefined} err */
 const istAbrechnungsfehler = (err) =>
   Boolean(err && (err.status === 402 || (err.status === 403 && /^23\d\d$/.test(err.abrechnungsCode || ""))));
 
@@ -75,14 +77,16 @@ const istAbrechnungsfehler = (err) =>
  * Vermerkt eine Ablehnung wegen der Abrechnung (Zeitpunkt und der vierstellige
  * Code aus mistral-http.js, nie der Text der Antwort). Jeder andere Fehler ist
  * hier egal. Wirft nie; die Analyse laeuft danach weiter wie bisher.
+ * @param {unknown} err
+ * @param {number} [jetzt]
  */
 async function vermerkeAblehnung(err, jetzt = Date.now()) {
-  if (!istAbrechnungsfehler(err)) return false;
+  if (!istAbrechnungsfehler(/** @type {Fehler} */ (err))) return false;
   try {
     await mitZeitgrenze(
       datenbank()
         .doc(DOKUMENT)
-        .set({ letzteAblehnung: jetzt, code: err.abrechnungsCode || null }, { merge: true })
+        .set({ letzteAblehnung: jetzt, code: /** @type {Fehler} */ (err).abrechnungsCode || null }, { merge: true })
     );
     return true;
   } catch (e) {
@@ -91,22 +95,28 @@ async function vermerkeAblehnung(err, jetzt = Date.now()) {
         severity: "ERROR",
         step: "guthaben-wache",
         error: "guthaben-wache-nicht-vermerkt",
-        code: (e && e.code) || null,
+        code: (e && /** @type {Fehler} */ (e).code) || null,
       })
     );
     return false;
   }
 }
 
-/** Ist diese Ablehnung eine Nachricht wert? (reine Rechnung) */
-function meldepflichtig(letzteAblehnung, letzteMeldung, jetzt = letzteAblehnung) {
+/** Ist diese Ablehnung eine Nachricht wert? (reine Rechnung)
+ * @param {unknown} letzteAblehnung
+ * @param {unknown} letzteMeldung
+ * @param {number} [jetzt] */
+function meldepflichtig(letzteAblehnung, letzteMeldung, jetzt = /** @type {number} */ (letzteAblehnung)) {
   if (typeof letzteAblehnung !== "number" || jetzt - letzteAblehnung > VERALTET_MS) return false;
   return typeof letzteMeldung !== "number" || letzteAblehnung - letzteMeldung >= RUHE_MS;
 }
 
-/** Text der Nachricht (reine Rechnung). */
+/** Text der Nachricht (reine Rechnung).
+ * @param {unknown} code
+ * @param {number|null} [letzteAblehnung] */
 function baueMeldung(code, letzteAblehnung = null) {
-  const ursache = URSACHEN[code] || `Mistral lehnt wegen der Abrechnung ab (Code ${code || "unbekannt"}).`;
+  const ursache =
+    URSACHEN[/** @type {string} */ (code)] || `Mistral lehnt wegen der Abrechnung ab (Code ${code || "unbekannt"}).`;
   const zuletzt = letzteAblehnung === null ? "" : `Letzte Ablehnung: ${wienerZeit(letzteAblehnung)} (Wiener Zeit). `;
   return (
     `malziME: ${ursache} Es geht keine Analyse mehr durch. ${zuletzt}` +
@@ -114,12 +124,16 @@ function baueMeldung(code, letzteAblehnung = null) {
   );
 }
 
-/* Reserviert die Nachricht, falls eine faellig ist — in einer Transaktion,
-   damit zwei Laeufe nicht zugleich senden. Rueckgabe: { status, code, abgelehntUm }. */
+/** Reserviert die Nachricht, falls eine faellig ist — in einer Transaktion,
+   damit zwei Laeufe nicht zugleich senden. Rueckgabe: { status, code, abgelehntUm }.
+   @param {Verweis} ref
+   @param {number} jetzt
+   @returns {Promise<{ status: string, code?: unknown, abgelehntUm?: number }>} */
 function reservieren(ref, jetzt) {
   /* Zufallszahl je Aufruf: Geht nur die Bestaetigung der Datenbank verloren,
      trifft die Wiederholung auf die EIGENE Reservierung (Bauart von P2-K02). */
   const lauf = randomUUID();
+  /** @type {{ status: string, code: unknown, abgelehntUm: number }|null} */
   let reserviert = null;
   return datenbank().runTransaction(async (tx) => {
     const snap = await tx.get(ref);
@@ -136,7 +150,7 @@ function reservieren(ref, jetzt) {
 
 /**
  * Ein Durchgang der Wache. Wirft nie.
- * @param {{melder?: (text: string) => Promise<unknown>, jetzt?: number}} [opts]
+ * @param {{ melder?: Melder|null, jetzt?: number }} [optionen]
  * @returns {Promise<{status: string}>}
  */
 async function pruefeGuthaben({ melder = null, jetzt = Date.now() } = {}) {
@@ -177,7 +191,7 @@ async function pruefeGuthaben({ melder = null, jetzt = Date.now() } = {}) {
         step: "guthaben-wache",
         warning: "guthaben-wache-nicht-messbar",
         laeufeInFolge: fehlerInFolge,
-        code: (err && err.code) || null,
+        code: (err && /** @type {Fehler} */ (err).code) || null,
       })
     );
     return { status: "nicht-messbar" };

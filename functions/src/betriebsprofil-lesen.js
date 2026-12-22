@@ -29,13 +29,15 @@ const LESE_ZEITLIMIT_MS = 2000;
 const ERSTES_LESE_ZEITLIMIT_MS = 5000;
 let schonGelesen = false;
 
-/* Workshop 01.10.2026: Bei einer Zeitueberschreitung stand bisher nur
+/** Workshop 01.10.2026: Bei einer Zeitueberschreitung stand bisher nur
    "laenger als 2000 ms" im Protokoll — wie lange der Zugriff WIRKLICH
    brauchte, blieb offen (SECURITY-MODEL, "Ein Ausrutscher der Datenbank
    ist kein Alarm": gemessen am 10.09. auf Googles Seite <= 0,15 s, die Zeit
    ging dazwischen verloren). Kommt die Antwort nach dem Zeitlimit doch
    noch, wird ihre Dauer einmal protokolliert. Nur eine Zahl, nichts sonst
-   (Datenschutzerklaerung: "wie lange er dauerte"). */
+   (Datenschutzerklaerung: "wie lange er dauerte").
+   @param {Promise<unknown>} lesen
+   @param {() => boolean} istZuSpaet */
 function meldeSpaeteAntwort(lesen, istZuSpaet) {
   const leseStart = Date.now();
   lesen.then(
@@ -72,6 +74,7 @@ async function leseEinstellungsdokument() {
      einem Workshop mit tausend Analysen entsprechend viele offene Timer, die
      die Instanz am Herunterfahren hindern. Im Test brach es die Suite ab,
      weil die Ablehnung nach dem Testende ankam. */
+  /** @type {NodeJS.Timeout|null} */
   let zeitgeber = null;
   const zeitlimit = new Promise((_, ab) => {
     zeitgeber = setTimeout(() => {

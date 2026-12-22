@@ -34,6 +34,8 @@ const { zaehleAbweisung } = require("./statistik");
    Nummer wie bisher. */
 const EINREICHUNG_MUSTER = /^[A-Za-z0-9-]{16,64}$/;
 const NUMMER_ZEICHEN = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+/** @param {unknown} einreichung
+ * @returns {string|null} */
 function auftragsNummerFuer(einreichung) {
   const h = crypto.createHash("sha256").update(`malzime-einreichung:${einreichung}`).digest();
   let nummer = "";
@@ -41,7 +43,7 @@ function auftragsNummerFuer(einreichung) {
   return nummer;
 }
 
-/* Was bekommt eine Wiederholung zurueck? (Abnahme 17.12.2026, Befunde 3 und 4;
+/** Was bekommt eine Wiederholung zurueck? (Abnahme 17.12.2026, Befunde 3 und 4;
    neu gefasst 21.12.2026, P2-K01 und P2-K04)
    - Eingereiht, laeuft oder fertig (laeuftWeiter): derselbe Auftrag samt Ticket.
    - Angelegt, aber nicht als eingereiht vermerkt (imEinlass): Ob der erste
@@ -55,10 +57,13 @@ function auftragsNummerFuer(einreichung) {
    - Beendet: dieselbe Antwort, die der erste Versuch bekommen haette — volle
      Warteschlange (verworfen beim Einlass) als 429 queueFull, sonst 503 wie ein
      gescheitertes Einreihen. KEINE zweite Abweisung in der Statistik: Das Foto
-     ist mit seinem Auftrag schon gezaehlt. */
+     ist mit seinem Auftrag schon gezaehlt.
+   Auch null (Auftrag verschwunden) ist erlaubt.
+   @param {Auftrag} job */
 const laeuftWeiter = (job) =>
   Boolean(job && job.resultToken) &&
   (job.status === "processing" || job.status === "done" || (job.status === "queued" && Boolean(job.eingereihtAm)));
+/** @param {Auftrag} job */
 const imEinlass = (job) => job.status === "queued" && !job.eingereihtAm;
 
 const SCHLANGE_VOLL = {
@@ -67,6 +72,9 @@ const SCHLANGE_VOLL = {
   message: "Gerade warten sehr viele Analysen — bitte in ein paar Minuten nochmal.",
 };
 
+/** @param {Antwort} res
+ * @param {Auftrag} vorhanden
+ * @param {string} requestId */
 function antwortAufWiederholung(res, vorhanden, requestId) {
   if (laeuftWeiter(vorhanden)) {
     console.log(JSON.stringify({ requestId, step: "enqueue", status: "wiederholung" }));
@@ -83,21 +91,30 @@ function antwortAufWiederholung(res, vorhanden, requestId) {
 /* BLEIBT IM CODE — Fehlercode von Firestore (gRPC ALREADY_EXISTS), kein Betriebswert. */
 const SCHON_VORHANDEN = 6;
 
-/* Ein Feld aus dem JSON-Rumpf oder, beim Multipart-Weg, aus den Formularfeldern. */
+/** Ein Feld aus dem JSON-Rumpf oder, beim Multipart-Weg, aus den Formularfeldern.
+ * @param {Felder|null|undefined} jsonBody
+ * @param {Felder|null|undefined} fields
+ * @param {string} name */
 const feldAus = (jsonBody, fields, name) => (jsonBody && jsonBody[name]) || (fields && fields[name]) || "";
 
-/* Die feste Nummer aus der mitgeschickten Zahl — oder null (keine oder
-   ungueltige Zahl: Firestore vergibt die Nummer wie bisher). */
+/** Die feste Nummer aus der mitgeschickten Zahl — oder null (keine oder
+   ungueltige Zahl: Firestore vergibt die Nummer wie bisher).
+   @param {Felder|null|undefined} jsonBody
+   @param {Felder|null|undefined} fields */
 function festeNummerAus(jsonBody, fields) {
   const roh = feldAus(jsonBody, fields, "einreichung");
   return typeof roh === "string" && EINREICHUNG_MUSTER.test(roh) ? auftragsNummerFuer(roh) : null;
 }
 
-/* Gibt es den Auftrag zu dieser Nummer schon, antwortet diese Funktion selbst
+/** Gibt es den Auftrag zu dieser Nummer schon, antwortet diese Funktion selbst
    und liefert true. `weiterfuehren(job)` bringt einen Auftrag zu Ende, der noch
    im Einlass steckt, und antwortet dabei. Nicht lesbar: weiter wie ein erster
    Versuch — gab es den Auftrag doch, faengt ihn das Anlegen ab
-   (zweiterVersuchVerloren). */
+   (zweiterVersuchVerloren).
+   @param {Antwort} res
+   @param {string|null} festeNummer
+   @param {string} requestId
+   @param {Weiterfuehren} weiterfuehren */
 async function wiederholungBeantwortet(res, festeNummer, requestId, weiterfuehren) {
   if (!festeNummer) return false;
   const vorhanden = await jobs.getJob(festeNummer).catch(() => null);
@@ -111,10 +128,13 @@ async function wiederholungBeantwortet(res, festeNummer, requestId, weiterfuehre
   return true;
 }
 
-/* Zwei Versuche desselben Fotos gleichzeitig (der erste war beim Blick oben
+/** Zwei Versuche desselben Fotos gleichzeitig (der erste war beim Blick oben
    noch nicht angelegt): Der zweite verliert beim Anlegen. Er gibt seinen
    Stundenplatz zurueck und macht dann weiter wie jede Wiederholung. Ein Foto
-   hat er noch nicht abgelegt — das Anlegen kommt vor dem Speichern. */
+   hat er noch nicht abgelegt — das Anlegen kommt vor dem Speichern.
+   @param {Antwort} res
+   @param {Fehler} err
+   @param {{ festeNummer: string|null, stempel?: number|null, requestId: string, weiterfuehren: Weiterfuehren }} lage */
 async function zweiterVersuchVerloren(res, err, { festeNummer, stempel, requestId, weiterfuehren }) {
   if (!festeNummer || !err || err.code !== SCHON_VORHANDEN) return false;
   await einlassZuruecknehmen({ jobId: null, grund: null, stempel, imagePath: null });
@@ -133,7 +153,9 @@ async function zweiterVersuchVerloren(res, err, { festeNummer, stempel, requestI
    Firestore genau dann, bekaeme der Browser sonst nach 60 s eine Fehlermeldung
    fuer einen Auftrag, der laengst eingereiht ist. */
 const VERMERK_HOECHSTENS_MS = 2000;
+/** @param {string} jobId */
 function alsEingereihtMarkieren(jobId) {
+  /** @type {NodeJS.Timeout|undefined} */
   let uhr;
   const frist = new Promise((fertig) => {
     uhr = setTimeout(fertig, VERMERK_HOECHSTENS_MS);
@@ -141,7 +163,7 @@ function alsEingereihtMarkieren(jobId) {
   return Promise.race([jobs.alsEingereihtMarkieren(jobId), frist]).finally(() => clearTimeout(uhr));
 }
 
-/* DIE EINE RUECKABWICKLUNG des Einlasses (STRUCT-2026-10-03-36). Ab dem
+/** DIE EINE RUECKABWICKLUNG des Einlasses (STRUCT-2026-10-03-36). Ab dem
    gezogenen Stundenplatz kann ein Auftrag an vier Stellen noch scheitern
    (Anlegen, Speichern, Warteschlange nachtraeglich voll, Einreihen).
    EINE Reihenfolge fuer alle:
@@ -157,13 +179,14 @@ function alsEingereihtMarkieren(jobId) {
    (P2-K04), gehoeren Auftrag, Foto und Platz ihm: Dann bleibt alles stehen,
    und der Auftrag kommt zurueck. Endet das Beenden mit einem FEHLER, wird
    trotzdem freigegeben (P2-K05) — beides darf doppelt laufen.
-   @returns {Promise<object|null>} der Auftrag, falls er weiterlaeuft */
+   @param {{ jobId: string|null, grund: string|null, stempel?: number|null, imagePath?: string|null }} lage
+   @returns {Promise<Auftrag|null>} der Auftrag, falls er weiterlaeuft */
 async function einlassZuruecknehmen({ jobId, grund, stempel, imagePath }) {
   if (jobId) {
     const beenden = grund ? jobs.failJob(jobId, grund) : jobs.abandonJob(jobId, "einlass");
     const beendet = await beenden.catch(() => null);
     const stand = beendet === false ? await jobs.getJob(jobId).catch(() => null) : null;
-    if (laeuftWeiter(stand)) return stand;
+    if (laeuftWeiter(/** @type {Auftrag} */ (stand))) return stand;
     if (grund && !beendet) jobs.meldeGescheiterteAnalyse(grund);
   } else if (grund) {
     jobs.meldeGescheiterteAnalyse(grund);
@@ -173,7 +196,7 @@ async function einlassZuruecknehmen({ jobId, grund, stempel, imagePath }) {
   return null;
 }
 
-/* ZWEITE STUFE der Einlassgrenze (BUG-2026-08-30-14).
+/** ZWEITE STUFE der Einlassgrenze (BUG-2026-08-30-14).
    Sie laeuft bei JEDEM Upload und kostet zwei Lesezugriffe (den Auftrag
    und eine zaehlende Abfrage). Eine Schwelle "erst ab 80 % der Grenze"
    stand hier vom 30.08. bis 01.09. als Kommentar — im Code gab es sie nie
@@ -191,7 +214,9 @@ async function einlassZuruecknehmen({ jobId, grund, stempel, imagePath }) {
 
    Nur die PRUEFUNG ist fail-open; das Zuruecknehmen liegt ausserhalb (P2-K05).
    Grenze `null`: nicht ermittelbar, Stufe ueberspringen.
-   @returns {Promise<{ platz: boolean, stand: object|null }>} */
+   @param {string} jobId
+   @param {number|null} einlassgrenze
+   @returns {Promise<{ platz: boolean, stand: Auftrag|null }>} */
 async function standUndPlatz(jobId, einlassgrenze) {
   let stand = null;
   if (einlassgrenze === null) return { platz: true, stand };
@@ -209,20 +234,26 @@ async function standUndPlatz(jobId, einlassgrenze) {
         /* Nur Code und Art (27.09.2026): Der Fehlertext von Firestore kann
            den Dokumentpfad samt jobId enthalten, und der Auftrag wird
            danach analysiert. */
-        code: (err && err.code) || null,
-        art: (err && err.name) || null,
+        code: (err && /** @type {Fehler} */ (err).code) || null,
+        art: (err && /** @type {Fehler} */ (err).name) || null,
       })
     );
     return { platz: true, stand };
   }
 }
 
-/* DIE ZWEITE HAELFTE DES EINLASSES: Der Auftrag ist angelegt; jetzt Foto
+/** DIE ZWEITE HAELFTE DES EINLASSES: Der Auftrag ist angelegt; jetzt Foto
    speichern, Platz bestaetigen, einreihen, antworten. Derselbe Weg fuer den
-   ersten Versuch und fuer eine Wiederholung, die ihn weiterfuehrt (P2-K04). */
+   ersten Versuch und fuer eine Wiederholung, die ihn weiterfuehrt (P2-K04).
+   @param {Antwort} res
+   @param {Einlasslage} lage */
 async function einlassAbschliessen(res, lage) {
   const { jobId, resultToken, imagePath, stempel, file, einlassgrenze, requestId, traceId } = lage;
-  const zuruecknehmen = async (grund, status, rumpf) => {
+  const zuruecknehmen = async (
+    /** @type {string|null} */ grund,
+    /** @type {number} */ status,
+    /** @type {object} */ rumpf
+  ) => {
     const weiter = await einlassZuruecknehmen({ jobId, grund, stempel, imagePath });
     if (weiter) return antwortAufWiederholung(res, weiter, requestId);
     if (!grund) await zaehleAbweisung("schlangeVoll");
@@ -235,7 +266,14 @@ async function einlassAbschliessen(res, lage) {
     /* Der Stunden-Slot ist hier schon gezogen, aber es entsteht nie eine
        Analyse — das Kind sieht "ueberlastet". Ein Speichern, das mit einem
        Fehler endet, kann trotzdem geschrieben haben: deshalb loeschen. */
-    console.log(JSON.stringify({ requestId, traceId, warning: "store-or-create-failed", error: err.message }));
+    console.log(
+      JSON.stringify({
+        requestId,
+        traceId,
+        warning: "store-or-create-failed",
+        error: /** @type {Fehler} */ (err).message,
+      })
+    );
     return zuruecknehmen("store_failed", 503, { error: "Queue unavailable", code: "store_failed" });
   }
 
@@ -258,7 +296,15 @@ async function einlassAbschliessen(res, lage) {
        bliebe er für immer `queued` und der Client pollt ewig. Sauber als
        `failed` markieren, den Platz zurückgeben (BIZ-001: dieser Job löst
        nie eine echte Analyse aus) und das Bild gleich wieder löschen. */
-    console.log(JSON.stringify({ requestId, traceId, jobId, warning: "enqueue-failed", error: err.message }));
+    console.log(
+      JSON.stringify({
+        requestId,
+        traceId,
+        jobId,
+        warning: "enqueue-failed",
+        error: /** @type {Fehler} */ (err).message,
+      })
+    );
     return zuruecknehmen("enqueue_failed", 503, { error: "Queue unavailable", code: "enqueue_failed" });
   }
   await alsEingereihtMarkieren(jobId); /* Vermerk fuer Wiederholungen */

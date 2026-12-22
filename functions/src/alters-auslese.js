@@ -62,6 +62,7 @@ const JAHRZEHNT_PERSON =
    Punkt weg ("12,5 Jahre" → "12 Jahre"): Sie ist kein Alter und wuerde sonst
    als 5 gelesen. "1,80" und "14.30" bleiben, wie sie sind. */
 const NACHKOMMASTELLE = /(?<!\d)(\d{1,2})[.,]\d(?!\d)/g;
+/** @param {string} text */
 function mitZiffern(text) {
   return String(text || "")
     .replace(JAHRZEHNT_PERSON, "20")
@@ -71,6 +72,7 @@ function mitZiffern(text) {
     .replace(NACHKOMMASTELLE, "$1");
 }
 
+/** @param {string} text */
 function kategorieAlter(text) {
   const s = String(text || "");
   const werte = KATEGORIEN.filter(([re]) => re.test(s)).map(([, w]) => w);
@@ -78,12 +80,13 @@ function kategorieAlter(text) {
   return KINDWOERTER.some((re) => re.test(s)) ? 8 : null;
 }
 
-/* Fuer die Anzeige: Ziffern in Klammern auspacken ("~‹14›" → "~14"). */
+/** Fuer die Anzeige: Ziffern in Klammern auspacken ("~‹14›" → "~14").
+ * @param {string} text */
 function ohneZiffernKlammern(text) {
   return String(text || "").replace(ZIFFERN_IN_KLAMMERN, "$1");
 }
 
-/* Die UNTERE Altersgrenze aus dem hard-facts-Text lesen — also das jüngste
+/** Die UNTERE Altersgrenze aus dem hard-facts-Text lesen — also das jüngste
    Alter, das die Angabe des Modells noch zulässt.
 
    Beispiele (alle real so vorgekommen):
@@ -101,10 +104,11 @@ function ohneZiffernKlammern(text) {
    kein Alter ist: Steht neben einem Kindwort nur eine Fremdzahl über der
    Schutzgrenze ("Teenager, Schuhgröße 38"), liest die Auslese 38, und der
    Schutz greift nicht. Bewusst so, als Grenze benannt in
-   docs/SECURITY-MODEL.md (Abschnitt 17.09.2026, Punkt 3). */
+   docs/SECURITY-MODEL.md (Abschnitt 17.09.2026, Punkt 3).
+   @param {string} text */
 function untereAltersgrenze(text) {
   const s = mitZiffern(text).toLowerCase();
-  const plausibel = (n) => Number.isFinite(n) && n >= 1 && n <= 100;
+  const plausibel = (/** @type {number} */ n) => Number.isFinite(n) && n >= 1 && n <= 100;
   const kandidaten = [];
 
   /* Spannen zuerst — "12-16", "12–16", "12 bis 16", "12 to 16". Die
@@ -186,6 +190,7 @@ const ALTERSZAHL =
 const JAHRZEHNT_OFFEN =
   /(?<!\p{L})(?:anfang|mitte|ende|early|mid|late)[\s-]+(?:zwanzig|dreißig|vierzig|fünfzig|sechzig|siebzig|achtzig|[2-8]0)(?!\d|\p{L})|(?<!\p{L})\p{L}*(?:zig|ßig|ssig)er(?:n|s|in|innen)?(?!\p{L})|(?<!\p{L})(?:twenties|thirties|forties|fifties|sixties|seventies)(?!\p{L})|(?<!\d)[2-8]0(?:ern?|s)(?!\p{L})/iu;
 
+/** @param {string} text */
 function obereAltersgrenze(text) {
   const roh = String(text || "").toLowerCase();
   const s = mitZiffern(ohneZiffernKlammern(text)).toLowerCase();

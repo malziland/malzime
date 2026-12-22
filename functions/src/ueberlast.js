@@ -38,8 +38,9 @@ const WIEDERHOLBARE_STATUS = new Set([429, 502, 503, 504]);
    Von dieser Antwort haengt ab, ob der Mensch "ueberlastet" sieht (der
    Browser versucht es dann von selbst noch einmal) oder "technischer Fehler". */
 const UEBERLAST_CODES = new Set(["rate_limit", "throttle_timeout"]);
+/** @param {Fehler|null|undefined} err */
 function istUeberlast(err) {
-  return Boolean(err && (UEBERLAST_CODES.has(err.code) || err.status === 429));
+  return Boolean(err && (UEBERLAST_CODES.has(/** @type {string} */ (err.code)) || err.status === 429));
 }
 
 /* Ist ein Fehlschlag ein KURZER AUSSETZER von Mistral? Gilt nur fuer den
@@ -54,30 +55,33 @@ function istUeberlast(err) {
      Verbindungsabriss  wie verbindungsfehler.js ihn erkennt und markiert
                         (Fehlercode oder feste Meldung von Node.js) */
 const AUSSETZER_STATUS = new Set([502, 503, 504]);
+/** @param {Fehler|null|undefined} err */
 function istKurzerAussetzer(err) {
   if (!err) return false;
   return (
     istUeberlast(err) ||
-    AUSSETZER_STATUS.has(err.status) ||
+    AUSSETZER_STATUS.has(/** @type {number} */ (err.status)) ||
     err.code === "timeout" ||
     err.verbindungsabbruch === true ||
     istVerbindungsabbruch(err)
   );
 }
 
-/* Die Reihe der Wartezeiten: jede Wiederholung wartet doppelt so lang wie
-   die vorige. */
+/** Die Reihe der Wartezeiten: jede Wiederholung wartet doppelt so lang wie
+   die vorige.
+   @param {Betriebswerte} werte */
 function ueberlastWartezeiten(werte) {
   const reihe = [];
   for (let i = 0; i < werte.ueberlastVersuche; i++) reihe.push(werte.ueberlastWarteMs * 2 ** i);
   return reihe;
 }
 
-/* Retry-After, wie Mistral es mitschicken KANN (HTTP-Standard: Sekunden).
+/** Retry-After, wie Mistral es mitschicken KANN (HTTP-Standard: Sekunden).
    Die Dokumentation von Mistral nennt den Kopf nicht; ob er kommt, zeigt erst
    der naechste echte 429 — deshalb wird er bei jeder Wiederholung geloggt.
    Nur eine Zahl von Sekunden wird verstanden; ein Datum (ebenfalls erlaubt)
-   wird ignoriert, dann gilt die eigene Reihe. */
+   wird ignoriert, dann gilt die eigene Reihe.
+   @param {Response} res */
 function retryAfterSekunden(res) {
   try {
     const roh = res && res.headers && typeof res.headers.get === "function" ? res.headers.get("retry-after") : null;
@@ -94,6 +98,7 @@ function retryAfterSekunden(res) {
  * wird, und schreibt eine Logzeile je Wiederholung — damit die naechste
  * Logauswertung sieht, wie oft das Netz greift.
  *
+ * @param {{ res: Response, attempt: number, backoffs: number[], aufrufStart: number, timeoutMs?: number }} lage
  * @returns {{ wartezeitMs: number, retryAfter: number|null, aufgeben: boolean }}
  */
 function planeWiederholung({ res, attempt, backoffs, aufrufStart, timeoutMs }) {

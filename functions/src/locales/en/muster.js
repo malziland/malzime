@@ -7,6 +7,7 @@
  * template are written down there. Same people, same order, same structure.
  */
 
+/** @type {Record<string, string>} */
 const LABEL = {
   alter_geschlecht: "Age & Gender",
   herkunft: "Ethnic Origin",
@@ -42,10 +43,20 @@ const WERBUNG_BEAST = [
   "‹brand› ‹product category›",
 ];
 
+/** @param {string} geschlecht */
 const ALTER = (geschlecht) => `${geschlecht}, ~‹number› years old (range ‹number›-‹number›)`;
 const HERKUNFT = "central european";
 
+/** @param {string} geschlecht
+ * @param {string} alterSatz
+ * @param {string[]} hebel
+ * @param {string[]} werbung
+ * @param {string} profileText
+ * @param {Musterkarten} karten
+ * @param {boolean} [fazitZuletzt]
+ * @returns {Profil} */
 function ansicht(geschlecht, alterSatz, hebel, werbung, profileText, karten, fazitZuletzt = false) {
+  /** @type {Karten} */
   const categories = {};
   for (const schluessel of Object.keys(LABEL)) {
     const [value, confidence] =
@@ -58,6 +69,9 @@ function ansicht(geschlecht, alterSatz, hebel, werbung, profileText, karten, faz
   return { manipulation_triggers: hebel, ad_targeting: werbung, profileText, categories };
 }
 
+/** @param {string} geschlecht
+ * @param {Mustertexte} standard
+ * @param {Mustertexte} beast */
 function vorlage(geschlecht, standard, beast) {
   return {
     subject: "HUMAN",

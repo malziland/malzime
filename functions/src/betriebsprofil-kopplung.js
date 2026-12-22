@@ -43,6 +43,8 @@ const KARENZ_MINDESTENS_MS = 120 * 1000;
 /**
  * Gibt `null` zurueck, wenn die Werte zusammenpassen, sonst den Grund im
  * Klartext.
+ * @param {Betriebswerte} werte
+ * @param {string} [modell]
  */
 function pruefeKopplungen(werte, modell = MISTRAL_MODEL) {
   /* Die Sicherung aus config.js: Die erlaubte Ausgabelaenge muss in die
@@ -61,7 +63,7 @@ function pruefeKopplungen(werte, modell = MISTRAL_MODEL) {
     return `singleLargeMaxTokens (${werte.singleLargeMaxTokens}) ist fuer ${modell} zu klein — das Modell braucht mindestens ${mindest} (modell-einstellungen.js)`;
   }
   /* Jede Einzelgrenze unter dem Gesamtbudget. */
-  for (const name of ["mistralTimeoutMs", "singleLargeTimeoutMs"]) {
+  for (const name of /** @type {const} */ (["mistralTimeoutMs", "singleLargeTimeoutMs"])) {
     if (werte[name] > werte.requestBudgetMs) {
       return `${name} (${werte[name]} ms) liegt ueber requestBudgetMs (${werte.requestBudgetMs} ms)`;
     }

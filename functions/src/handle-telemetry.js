@@ -29,6 +29,7 @@ const { sha256Hex } = require("./auth");
    FEHLERmeldungen (handle-errors.js) — dort dienen sie der Fehlersuche
    (Lesefehler je Browser und System). Pruefung:
    handle-telemetry-ohne-geraet.test.js. */
+/** @type {Record<string, number>} */
 const STRING_FIELDS = {
   eventType: 50,
   url: 200,
@@ -43,6 +44,7 @@ const BOOLEAN_FIELDS = ["online", "hidden"];
 const TIMING_KEYS = ["prepareImageMs", "fetchMs", "enqueueMs", "parseMs", "renderMs", "totalMs"];
 
 /* wakeLock verraet, was der Browser kann — ebenfalls eine Geraeteangabe. */
+/** @type {Record<string, number>} */
 const META_STRING_KEYS = { subject: 30, mode: 30, lang: 10, reason: 100 };
 const META_BOOL_KEYS = ["maintenanceTriggered"];
 
@@ -64,6 +66,8 @@ const RC_OPTIONALE_STUFEN = ["alter", "geschlecht"];
  * Validiert das stufen-Objekt strikt: nur die erlaubten Schlüssel, nur die
  * erlaubten Werte, alle Pflicht-Stufen vorhanden. Liefert das bereinigte
  * Objekt oder null (= komplette Eingabe verwerfen).
+ * @param {Felder|undefined} raw
+ * @returns {Record<string, number>|null}
  */
 function validiereRealitaetsCheckStufen(raw) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
@@ -75,9 +79,10 @@ function validiereRealitaetsCheckStufen(raw) {
   for (const key of RC_PFLICHT_STUFEN) {
     if (!(key in raw)) return null;
   }
+  /** @type {Record<string, number>} */
   const out = {};
   for (const key of keys) {
-    const wert = raw[key];
+    const wert = /** @type {number} */ (raw[key]);
     const erlaubteWerte = key === "geschlecht" ? [0, 1] : [0, 0.5, 1];
     if (!erlaubteWerte.includes(wert)) return null;
     out[key] = wert;
@@ -88,6 +93,7 @@ function validiereRealitaetsCheckStufen(raw) {
 /**
  * Berechnet die Trefferquote 0–100 serverseitig aus den Stufen — dem
  * Client wird kein fertiger Score geglaubt.
+ * @param {Record<string, number>} stufen
  */
 function berechneRealitaetsCheckScore(stufen) {
   const werte = Object.values(stufen);
@@ -115,6 +121,8 @@ const RC_TICKET_MAX_LAENGE = 100;
  * Eingabe verbrennt kein gültiges Ticket. Das Ticket selbst wird weder
  * geloggt noch gespeichert; das Log-Ereignis trägt unverändert nur
  * {stufen, score} und bleibt unverknüpfbar.
+ * @param {Meldung} body
+ * @param {Antwort} res
  */
 async function handleRealitaetsCheckEvent(body, res) {
   const stufen = validiereRealitaetsCheckStufen(body.stufen);
@@ -138,8 +146,11 @@ async function handleRealitaetsCheckEvent(body, res) {
   res.status(204).end();
 }
 
+/** @param {Felder|undefined} raw
+ * @returns {Felder|null} */
 function sanitizeMeta(raw) {
   if (!raw || typeof raw !== "object") return null;
+  /** @type {Felder} */
   const out = {};
   for (const [key, maxLen] of Object.entries(META_STRING_KEYS)) {
     if (typeof raw[key] === "string") out[key] = raw[key].slice(0, maxLen);
@@ -150,6 +161,8 @@ function sanitizeMeta(raw) {
   return Object.keys(out).length > 0 ? out : null;
 }
 
+/** @param {Anfrage} req
+ * @param {Antwort} res */
 async function handleTelemetry(req, res) {
   try {
     const angenommen = await rumpfAnnehmen(req, res);
@@ -164,6 +177,7 @@ async function handleTelemetry(req, res) {
       return;
     }
 
+    /** @type {Felder} */
     const sanitized = { type: "client-telemetry" };
 
     einfacheFelder(body, sanitized, {
@@ -184,7 +198,7 @@ async function handleTelemetry(req, res) {
 
     res.status(204).end();
   } catch (err) {
-    console.log(JSON.stringify({ warning: "telemetry-handler-failed", error: err.message }));
+    console.log(JSON.stringify({ warning: "telemetry-handler-failed", error: /** @type {Fehler} */ (err).message }));
     res.status(204).end();
   }
 }

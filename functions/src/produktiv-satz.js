@@ -189,7 +189,8 @@ const PROFILE = {
     singleLargeTimeoutMs: 450000,
     durchschnittsdauerSekunden: 110,
     /* Dieselbe Formel wie oben mit 110 s und 6 parallel (seit 31.10.2026):
-       1800 / 110 × 6 × 0,8 = 78 (vorher mit 4 parallel: 52). */
+       1800 / 110 × 6 × 0,8 = 78. Inzwischen laufen mehr gleichzeitig (parallelitaet
+       oben); die Grenze ist damit vorsichtiger als noetig und bleibt so. */
     warteschlangeTiefe: 78,
   },
 };

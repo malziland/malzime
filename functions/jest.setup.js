@@ -40,3 +40,7 @@ jest.mock("firebase-admin/firestore", () => {
  * erfundenen (wie bisher). Den Wert liest diese Datei nie. */
 delete process.env.MISTRAL_API_KEY_EU;
 delete process.env.MISTRAL_API_KEY;
+
+/* Wer lokal die Nachrichten stumm schaltet, bekam rote Tests ohne Fehler im
+ * Programm (Schluss-Audit 22.12.2026). Tests setzen den Schalter selbst. */
+delete process.env.NTFY_STUMM;

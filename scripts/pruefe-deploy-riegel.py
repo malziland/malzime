@@ -456,7 +456,7 @@ EINSTELLUNG_SUMMEN = {
     # nichts mehr und meldet trotzdem "All matched files use Prettier code style!".
     ".prettierrc": "60c6d92e0206d2b9",
     "functions/.prettierrc": "60c6d92e0206d2b9",
-    "functions/jest.setup.js": "b938133bac01c11a",
+    "functions/jest.setup.js": "c5dd2d2cd3951ce3",
     # Typpruefung (22.12.2026): `"strict": false` oder ein `"exclude"` hier, und
     # sie meldet weiter 0 Funde.
     "scripts/typen/tsconfig.json": "5de056d276598afe",

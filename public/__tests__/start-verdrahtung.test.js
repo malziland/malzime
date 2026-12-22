@@ -158,6 +158,11 @@ describe("wo der Sprachumschalter sitzt", () => {
   it("Startseite: ganz vorn im Kopfbereich, als Knoepfe ohne Absenden", async () => {
     const wahl = await baue('<header class="hero"><h1>x</h1></header>');
     expect(document.querySelector(".hero").firstChild).toBe(wahl);
-    expect([...wahl.querySelectorAll("button")].map((b) => b.type)).toEqual(["button", "button"]);
+    const knoepfe = [...wahl.querySelectorAll("button")];
+    expect(knoepfe.map((b) => b.type)).toEqual(["button", "button"]);
+    expect(knoepfe.map((b) => b.textContent)).toEqual(["DE", "EN"]);
+    /* Safari erreicht Knoepfe nur mit ausdruecklichem tabindex (BUG-2026-08-17-08). */
+    expect(knoepfe.map((b) => b.getAttribute("tabindex"))).toEqual(["0", "0"]);
+    expect(wahl.querySelector(".sprach-schieber").getAttribute("aria-hidden")).toBe("true");
   });
 });

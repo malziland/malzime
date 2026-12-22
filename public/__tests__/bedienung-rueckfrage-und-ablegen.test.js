@@ -202,6 +202,11 @@ it("waehrend der Analyse: eigene Rueckfrage mit Text und Kreuz", async () => {
 
 describe("Messfelder zum Lesefehler (Samsung)", () => {
   it.each([true, false])("Auswahlzeit und Vergleich mit der vorigen Wahl, lesbar: %s", async (lesbar) => {
+    if (!lesbar) {
+      vi.spyOn(window.FileReader.prototype, "readAsArrayBuffer").mockImplementation(function () {
+        setTimeout(() => this.dispatchEvent(new Event("error")), 0);
+      });
+    }
     seite = await ladeSeite();
     const vorher = Date.now();
     const wahl = (name, zeit) => {

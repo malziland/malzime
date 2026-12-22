@@ -270,6 +270,7 @@ public/__tests__/druck-wache.test.js
 public/__tests__/einreichen.test.js
 public/__tests__/einreihen-antwort.test.js
 public/__tests__/en-keine-doppelung.test.js
+public/__tests__/enthuellung-abfolge.test.js
 public/__tests__/error-logger-puffer.test.js
 public/__tests__/escapeHtml.test.js
 public/__tests__/exif-gps.test.js
@@ -277,6 +278,7 @@ public/__tests__/exif-lesefehler-und-heic.test.js
 public/__tests__/exif.test.js
 public/__tests__/fehler-meldewege.test.js
 public/__tests__/fehlermeldung-felder.test.js
+public/__tests__/foto-angaben-wege.test.js
 public/__tests__/foto-helfer.test.js
 public/__tests__/funktionen-hoechstens-15-wege.test.js
 public/__tests__/geocoding.test.js
@@ -287,6 +289,7 @@ public/__tests__/i18n-guardian.test.js
 public/__tests__/i18n-linksprache.test.js
 public/__tests__/i18n-rechtslinks.test.js
 public/__tests__/i18n.test.js
+public/__tests__/karte-abfolge.test.js
 public/__tests__/karten-zeitgeber.test.js
 public/__tests__/keine-rechtsrisiken-oeffentlich.test.js
 public/__tests__/klang.test.js
@@ -296,6 +299,7 @@ public/__tests__/live-karten.test.js
 public/__tests__/lizenzen-vollstaendig.test.js
 public/__tests__/marke-vollstaendig.test.js
 public/__tests__/melde-vertrag.test.js
+public/__tests__/meldeangaben-wege.test.js
 public/__tests__/modus-speicher.test.js
 public/__tests__/neue-auswahl.test.js
 public/__tests__/queue-livetext.test.js

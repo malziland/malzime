@@ -87,7 +87,7 @@ ZEILEN_GRENZEN = {
     # das soll sie.
     "functions/src/locales/de/muster.js": 470,
     "functions/src/locales/en/muster.js": 445,
-    "public/js/exif.js": 445,  # neu 22.12.2026, vorher knapp unter 400 Zeilen
+    "public/js/exif.js": 470,  # 22.12.2026 von 445: benannte Schritte samt Koepfen, keine neue Logik
     "functions/src/minor-safety.js": 450,  # neu 22.12.2026, vorher 395 Zeilen; dazu kamen nur Typangaben als Kommentare
     "public/js/realitaets-check.js": 505,
     "public/js/sprachumschalter.js": 685,  # 22.12.2026 von 680: Der laufende Wechsel steht in state.sprachwechsel
@@ -163,7 +163,9 @@ ZEILEN_GRENZEN = {
     # standen noch in mistral.js und liegen jetzt bei ihren Funktionen.
     "functions/src/mistral-antwort.js": 455,
     # 1410 seit 01.11.2026: Der Schlusstext fuer Large 4 gehoert zur Tipp-Schleife.
-    "public/js/live-anzeige.js": 1500,
+    # 22.12.2026 von 1500 (gemessen 1506): Enthuellung und Welle in benannten
+    # Schritten samt Koepfen, keine neue Logik.
+    "public/js/live-anzeige.js": 1580,
     # Der Netzzugriff des Frontends. 10.09.2026: Wake-Lock und
     # Auftragsgedaechtnis ausgelagert (js/wake-lock.js, js/auftrag-speicher.js),
     # 1079 -> 952 Zeilen; die Grenze sinkt mit, sonst waechst die Datei

@@ -132,6 +132,41 @@ describe("Realitäts-Check (v3.1)", () => {
     });
   });
 
+  /* 22.12.2026, vor der Zerlegung von zitatFuer(): jede Frage und ihr Zitat. */
+  const zitate = () => zeilen().map((z) => z.querySelector(".rc-zitat")?.textContent ?? "");
+
+  it("jede Frage zitiert ihre eigene Karte, Werbung die ersten drei, Manipulation den ersten Eintrag", () => {
+    rc.neuesErgebnis(menschDaten());
+    expect(zitate()).toEqual([
+      "weiblich, ~24 Jahre (Spanne 22-26)",
+      "weiblich, ~24 Jahre (Spanne 22-26)",
+      "Reisen, Fotografie, Kaffee-Kultur",
+      "diszipliniert im Alltag, impulsiv am Abend",
+      "Reise-Angebote, Kaffee-Abo, Foto-Kurs",
+      "Countdown-Angebote wirken am Abend",
+    ]);
+  });
+
+  it("Charakter: fehlt die Karte oder ihr Text, gilt die Persoenlichkeit", () => {
+    const persoenlichkeit = { label: "P", value: "ruhig", confidence: 0.5 };
+    for (const charakterzuege of [undefined, { label: "C", value: "", confidence: 0.5 }]) {
+      const daten = menschDaten();
+      Object.assign(daten.profiles.normal.categories, { charakterzuege, persoenlichkeit });
+      rc.neuesErgebnis(daten);
+      expect(zitate()[3]).toBe("ruhig");
+    }
+  });
+
+  it("fehlt etwas im Profil, steht die Frage ohne Zitat da", () => {
+    rc.neuesErgebnis(menschDaten({ profiles: { normal: { profileText: "Nur Text" } } }));
+    expect(zitate()).toEqual(["", "", "", "", "", ""]);
+    const leer = { alter_geschlecht: {}, interessen: { value: "" }, charakterzuege: {}, persoenlichkeit: {} };
+    rc.neuesErgebnis(
+      menschDaten({ profiles: { normal: { categories: leer, ad_targeting: [], manipulation_triggers: [] } } })
+    );
+    expect(zitate()).toEqual(["", "", "", "", "", ""]);
+  });
+
   it("bleibt bei Tier-Profil, blocked und leerem Profil verborgen", () => {
     rc.neuesErgebnis(menschDaten({ meta: { mode: "animal" } }));
     expect(elements.realCheck.hidden).toBe(true);

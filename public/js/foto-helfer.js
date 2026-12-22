@@ -44,7 +44,9 @@ const STEUERUNG_FRIST_MS = 5000;
    noch laeuft (soweit der Browser das dann noch ausfuehrt). Bei einem Absturz hilft das nicht;
    Abwaegung in docs/SECURITY-MODEL.md, „Die Foto-Hilfsdatei im Browser“. */
 export async function starteFotoHelfer() {
+  /** @type {ServiceWorkerRegistration|null} */
   let anmeldung = null;
+  /** @type {Promise<ServiceWorkerRegistration>|null} */
   let laufend = null;
   const beimVerlassen = () => {
     if (anmeldung) anmeldung.unregister().catch(() => {});
@@ -82,9 +84,11 @@ export async function starteFotoHelfer() {
   }
 }
 
-/* Liefert { bytes, ergebnis }. ergebnis ist ein festes Stichwort fuer die
+/** Liefert { bytes, ergebnis }. ergebnis ist ein festes Stichwort fuer die
    Fehlermeldung ("ok", "kein-helfer", "status-422:NotReadableError",
-   "leer", ein Fehlername) — nie Inhalt oder Dateiname. */
+   "leer", ein Fehlername) — nie Inhalt oder Dateiname.
+   @param {File} datei
+   @returns {Promise<Leseergebnis>} */
 export async function leseUeberHelfer(datei) {
   try {
     if (!swVorhanden() || !navigator.serviceWorker.controller) return { bytes: null, ergebnis: "kein-helfer" };
@@ -99,6 +103,9 @@ export async function leseUeberHelfer(datei) {
     if (!bytes || bytes.byteLength === 0) return { bytes: null, ergebnis: "leer" };
     return { bytes, ergebnis: "ok" };
   } catch (err) {
-    return { bytes: null, ergebnis: ((err && err.name) || "Fehler").slice(0, 40) };
+    return {
+      bytes: null,
+      ergebnis: /** @type {string} */ ((err && /** @type {Error} */ (err).name) || "Fehler").slice(0, 40),
+    };
   }
 }

@@ -39,14 +39,15 @@ export function initStickyToggle() {
   return observer;
 }
 
-/* ── Leseposition über den Moduswechsel retten ────────────────────────────
+/** ── Leseposition über den Moduswechsel retten ────────────────────────────
    Beast-Texte sind länger als die sachlichen (Profiltext ~150 statt ~100
    Wörter, jede Karte etwas anders). Ohne Ausgleich wächst der Inhalt beim
    Umschalten und die gerade gelesene Karte rutscht unter dem Finger weg —
    genau die Stelle, die man vergleichen wollte.
 
    Deshalb: oberste sichtbare Karte merken, nach dem Neuaufbau dieselbe Karte
-   (über data-key) wieder auf dieselbe Bildschirmhöhe holen. */
+   (über data-key) wieder auf dieselbe Bildschirmhöhe holen.
+   @param {() => void} render */
 export function renderKeepingScrollAnchor(render) {
   const anchor = findAnchorCard();
   const topBefore = anchor ? anchor.getBoundingClientRect().top : null;
@@ -81,10 +82,12 @@ export function renderKeepingScrollAnchor(render) {
   }
 }
 
-/* Die Karte mit diesem Schluessel wieder auf die Bildschirmhoehe topTarget
+/** Die Karte mit diesem Schluessel wieder auf die Bildschirmhoehe topTarget
    holen. Bewusst ABSOLUT (scrollTo) statt relativ (scrollBy): zwischen Messung
    und Korrektur kann sich die Scrollposition selbst veraendert haben, ein
-   Delta rechnet dann auf einem veralteten Stand. */
+   Delta rechnet dann auf einem veralteten Stand.
+   @param {string} anchorKey
+   @param {number} topTarget */
 function scrollAnchorTo(anchorKey, topTarget) {
   const card = cards().find((c) => c.dataset.key === anchorKey);
   if (!card) return;
@@ -100,6 +103,7 @@ function scrollAnchorTo(anchorKey, topTarget) {
   }
 }
 
+/** @returns {HTMLElement[]} */
 function cards() {
   return Array.from(document.querySelectorAll("#facts .cat-card"));
 }

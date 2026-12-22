@@ -26,6 +26,8 @@ const ERGEBNIS_WIEDERHOLUNG_MS = 15 * 60 * 1000;
    Eintrag behalten. */
 const JOB_DISCLAIMER_ACK_KEY = "malzime.queueDisclaimerAcked";
 
+/** @param {string} jobId
+ * @param {string|null} resultToken */
 export function storeJobId(jobId, resultToken) {
   try {
     sessionStorage.setItem(JOB_ID_STORAGE_KEY, jobId);

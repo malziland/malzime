@@ -154,6 +154,7 @@ const ENQUEUE_TIMEOUT_MS = 90000;
    und das Neuladen als Wege zum Ergebnis. */
 const VERBINDUNG_PRUEF_ABSTAND_MS = 12000;
 const VERBINDUNG_PRUEF_TIMEOUT_MS = 10000;
+/** @type {Zeitgeber|null} */
 let verbindungsPruefer = null;
 let wartetAufVerbindungSeit = 0;
 
@@ -188,7 +189,7 @@ async function pruefeVerbindung() {
     } else if (resp.ok) {
       /* Nur eine echte Antwort des eigenen Servers zaehlt. Die Anmeldeseite
          eines Schul-WLANs antwortet auch mit „200", aber nicht mit einem Stand. */
-      const daten = await resp.jsonMitTimeout();
+      const daten = /** @type {Statusantwort|null} */ (await resp.jsonMitTimeout());
       erreichbar = Boolean(daten && typeof daten.status === "string");
     }
   } catch (_) {
@@ -332,7 +333,7 @@ export function initHintergrundWiederaufnahme() {
   });
 }
 
-/* STRUCT-2026-10-03-54: Der EINE Ort, an dem ein Durchgang seine Flaggen
+/** STRUCT-2026-10-03-54: Der EINE Ort, an dem ein Durchgang seine Flaggen
    zuruecksetzt. `analyzeImageQueued` und `resumeQueueJob` rufen ihn aus jedem
    Ausgang — die fruehen direkt vor ihrem `return`, alle uebrigen ueber den
    `finally`-Block. Bleibt an einem Ausgang eine Flagge stehen, nimmt die
@@ -345,7 +346,8 @@ export function initHintergrundWiederaufnahme() {
 
    `wartetAufVerbindung` gehoert bewusst NICHT dazu: Der Anker muss das Ende
    des Durchgangs ueberleben (state.js); gesetzt und geloescht wird er dort,
-   wo sich die Lage der Verbindung zeigt. */
+   wo sich die Lage der Verbindung zeigt.
+   @param {number} myId */
 function beendeAnalyse(myId) {
   if (state.requestId !== myId) return;
   state.isAnalyzing = false;
@@ -373,6 +375,7 @@ async function analyzeImageQueued() {
   state.lastPollOk = Date.now();
 
   const myId = ++state.requestId;
+  /** @type {Uploadlauf} */
   const lauf = {
     myId,
     traceId: generateTraceId(),
@@ -386,7 +389,7 @@ async function analyzeImageQueued() {
   state.lastTraceId = lauf.traceId;
   wartefigurStarten();
 
-  const file = state.lastFile || elements.fileInput.files[0];
+  const file = state.lastFile || /** @type {FileList} */ (elements.fileInput.files)[0];
   if (!file) {
     zeigeDateiFehlt(lauf);
     beendeAnalyse(myId);
@@ -411,7 +414,7 @@ async function analyzeImageQueued() {
        gewaehlt wurde. Das ist kein Fehler — keine Meldung, kein Eintrag in
        der Fehlererfassung; der Bildschirm gehoert schon der neuen Auswahl. */
     if (lauf.abbruch.signal.aborted) return;
-    zeigeFehlgeschlagen(err, lauf);
+    zeigeFehlgeschlagen(/** @type {Fotofehler} */ (err), lauf);
   } finally {
     /* Der Schalter gilt nur, solange dieser Durchgang hochlaedt. */
     if (state.currentAbortController === lauf.abbruch) state.currentAbortController = null;
@@ -419,10 +422,12 @@ async function analyzeImageQueued() {
   }
 }
 
-/* Die Schritte eines Durchgangs in ihrer Reihenfolge. Nach JEDEM Warten steht
+/** Die Schritte eines Durchgangs in ihrer Reihenfolge. Nach JEDEM Warten steht
    hier die Frage, ob der Durchgang noch der juengste ist — ein abgeloester
    fasst weder Bildschirm noch gemeinsamen Zustand mehr an. Wer einen Schritt
-   mit `await` ergaenzt, ergaenzt auch die Frage. */
+   mit `await` ergaenzt, ergaenzt auch die Frage.
+   @param {File} file
+   @param {Uploadlauf} lauf */
 async function vomFotoZumErgebnis(file, lauf) {
   const { myId, timings } = lauf;
 
@@ -477,15 +482,17 @@ function wartefigurStarten() {
   liveAnzeige.augeInsBild();
 }
 
-/* UX-2026-10-03-49: „Analyse abgeschlossen" wird nur angesagt, wenn ein
+/** UX-2026-10-03-49: „Analyse abgeschlossen" wird nur angesagt, wenn ein
    Ergebnis da ist. Auf jedem Fehlerweg stoppt die Wartefigur leise — die
    Fehlermeldung traegt ihre Ansage selbst (`role="alert"`); davor
-   „abgeschlossen" zu hoeren, waere falsch. */
+   „abgeschlossen" zu hoeren, waere falsch.
+   @param {Ausgang|null} outcome */
 function wartefigurBeenden(outcome) {
   stopScanAnim(!(outcome && outcome.result));
   textSetzen(elements.scanText, "");
 }
 
+/** @param {Durchgang} lauf */
 function zeigeDateiFehlt({ myId, traceId }) {
   stopScanAnim(true);
   setStatus(t("error.noFile"), undefined, "error.noFile");
@@ -495,26 +502,30 @@ function zeigeDateiFehlt({ myId, traceId }) {
 /* Honeypot — Bots füllen unsichtbare Felder aus, Autofill-Werkzeuge auch
    (P1-K12): Meldung statt Stille, und der nächste Versuch geht durch. */
 function honigtopfGefuellt() {
-  const hp = document.getElementById("website");
+  const hp = /** @type {HTMLInputElement|null} */ (document.getElementById("website"));
   if (!hp || !hp.value) return false;
   hp.value = "";
   return true;
 }
 
+/** @param {Durchgang} lauf */
 function zeigeHonigtopf({ traceId }) {
   stopScanAnim(true);
   setStatus(t("error.queueFailed"), traceId, "error.queueFailed");
   meldeSichtbarenFehler("error.queueFailed", "analyse-blockiert", { traceId, errorDetail: "honigtopf" });
 }
 
-/* Bild komprimieren + EXIF extrahieren (client-seitig), wenn es nicht schon
+/** Bild komprimieren + EXIF extrahieren (client-seitig), wenn es nicht schon
    aufbereitet ist. Antwort: die Aufbereitung — oder null, wenn der Durchgang
    hier endet (abgeloest, oder zu gross und schon gemeldet).
    BUG-2026-10-03-45: Hier wird nur aufbereitet, nichts uebernommen. Die
    Aufbereitung eines grossen Fotos dauert; waehlt jemand in der Zeit ein
    anderes, darf das ueberholte weder den gemeinsamen Zustand noch die Vorschau
    anfassen — sonst stuenden Ort und Aufnahmedatum des ersten Fotos im Ergebnis
-   des zweiten. */
+   des zweiten.
+   @param {File} file
+   @param {Durchgang} lauf
+   @returns {Promise<Aufbereitung|null>} */
 async function holeAufbereitung(file, { myId, traceId }) {
   if (state.lastPrepared) return state.lastPrepared;
   /* Die Bytes liest app.js gleich bei der Auswahl (state.fotoLesen) — erst
@@ -536,8 +547,9 @@ async function holeAufbereitung(file, { myId, traceId }) {
   return prepareImage(file, { auswahlZeit: state.auswahlZeit, bytes });
 }
 
-/* Die Aufbereitung gilt: in den gemeinsamen Zustand, in die Vorschau, und das
-   Geocoding parallel starten, wenn GPS vorhanden ist. */
+/** Die Aufbereitung gilt: in den gemeinsamen Zustand, in die Vorschau, und das
+   Geocoding parallel starten, wenn GPS vorhanden ist.
+   @param {Aufbereitung} prepared */
 function uebernehmeAufbereitung(prepared) {
   state.lastPrepared = prepared;
   vorschauAusErgebnisFallsNoetig(prepared);
@@ -546,8 +558,10 @@ function uebernehmeAufbereitung(prepared) {
   }
 }
 
-/* ── Job einreihen ── (Abriss: still neu versuchen, nie doppelt — js/einreichen.js)
-   Haelt den Abbruch-Schalter genau so lange bereit, wie hochgeladen wird. */
+/** ── Job einreihen ── (Abriss: still neu versuchen, nie doppelt — js/einreichen.js)
+   Haelt den Abbruch-Schalter genau so lange bereit, wie hochgeladen wird.
+   @param {Aufbereitung} prepared
+   @param {Uploadlauf} lauf */
 async function sendeFoto(prepared, { myId, traceId, timings, abbruch }) {
   const enqueueStart = Date.now();
   state.currentAbortController = abbruch;
@@ -574,17 +588,23 @@ async function sendeFoto(prepared, { myId, traceId, timings, abbruch }) {
   return { antwort, daten };
 }
 
+/** @param {Netzantwort} antwort
+ * @param {Uploadlauf} lauf */
 async function behandleAblehnung(antwort, lauf) {
   /* P1-K03: Erst den Rumpf lesen, mit Frist, dann die Wartefigur stoppen —
      sonst steht nichts da, solange er haengt. Kein JSON: null. */
   const rumpf = await mitFrist(antwort.jsonMitTimeout(), KURZER_RUMPF_MS).catch(() => null);
   if (state.requestId !== lauf.myId) return;
   stopScanAnim(true);
-  zeigeAblehnung(antwort.status, rumpf, lauf);
+  zeigeAblehnung(antwort.status, /** @type {Ablehnungsrumpf|null} */ (rumpf), lauf);
 }
 
-/* Merkt den zugesagten Auftrag im Tab. Antwort: seine Nummer samt Abhol-Ticket
-   — oder null, wenn die Zusage keine Nummer trug (dann steht die Meldung da). */
+/** Merkt den zugesagten Auftrag im Tab. Antwort: seine Nummer samt Abhol-Ticket
+   — oder null, wenn die Zusage keine Nummer trug (dann steht die Meldung da).
+   @param {Netzantwort} antwort
+   @param {Partial<Auftragsmarke>|null} daten
+   @param {Durchgang} lauf
+   @returns {Auftragsmarke|null} */
 function merkeAuftrag(antwort, daten, { myId, traceId, beginn, timings }) {
   const jobId = daten && daten.jobId;
   if (!jobId) {
@@ -608,7 +628,10 @@ function merkeAuftrag(antwort, daten, { myId, traceId, beginn, timings }) {
   return { jobId, resultToken };
 }
 
-/* Womit die Abfrage endete: Ergebnis zeigen oder sagen, warum keines kommt. */
+/** Womit die Abfrage endete: Ergebnis zeigen oder sagen, warum keines kommt.
+ * @param {Ausgang|null} outcome
+ * @param {Aufbereitung} prepared
+ * @param {Durchgang} lauf */
 async function behandleAusgang(outcome, prepared, lauf) {
   wartefigurBeenden(outcome);
   if (!outcome) return;
@@ -632,6 +655,7 @@ async function behandleAusgang(outcome, prepared, lauf) {
   await renderQueueResult(outcome.result, lauf, prepared, true);
 }
 
+/** @param {Durchgang} lauf */
 function zeigeVerworfen({ myId, traceId, beginn }) {
   /* v3.0: nie halben Live-Text stehen lassen — Karte samt Text weg. */
   liveAbbrechenWegenFehler();
@@ -644,9 +668,11 @@ function zeigeVerworfen({ myId, traceId, beginn }) {
   });
 }
 
-/* Die Abfrage meldet einen Fehler. `outcome.transient` trennt zwei Lagen:
+/** Die Abfrage meldet einen Fehler. `outcome.transient` trennt zwei Lagen:
    Nur die Verbindung ist weg (der Auftrag lebt), oder der Auftrag selbst ist
-   weg (404, gescheitert, abgelaufen). */
+   weg (404, gescheitert, abgelaufen).
+   @param {Ausgang} outcome
+   @param {Durchgang} lauf */
 function zeigeGescheitert(outcome, { myId, traceId, beginn }) {
   if (outcome.transient) {
     /* v3.3.1: Beim VERBINDUNGSABBRUCH bleibt der bereits geschriebene Text
@@ -667,7 +693,7 @@ function zeigeGescheitert(outcome, { myId, traceId, beginn }) {
     state.wartetAufVerbindung = false;
     clearStoredJobId();
   }
-  setStatus(t(outcome.error), traceId, outcome.error);
+  setStatus(t(/** @type {string} */ (outcome.error)), traceId, outcome.error);
   logClientError(new Error(outcome.reason || "queue_failed"), {
     phase: "queue-poll",
     durationMs: Date.now() - beginn,
@@ -677,8 +703,10 @@ function zeigeGescheitert(outcome, { myId, traceId, beginn }) {
   });
 }
 
-/* Ein Schritt ist gescheitert (geworfen): aufraeumen, sagen, was los ist, und
-   mit den Diagnosefeldern des Fotos melden. */
+/** Ein Schritt ist gescheitert (geworfen): aufraeumen, sagen, was los ist, und
+   mit den Diagnosefeldern des Fotos melden.
+   @param {Fotofehler} err
+   @param {Durchgang} lauf */
 function zeigeFehlgeschlagen(err, { myId, traceId, beginn, timings }) {
   /* v3.0: auch beim harten Fehler keinen halben Live-Text stehen lassen. */
   liveAbbrechenWegenFehler();
@@ -747,6 +775,7 @@ export async function resumeQueueJob({ force = false } = {}) {
   verbindungsPruefungStoppen();
   const myId = ++state.requestId;
   const traceId = generateTraceId();
+  /** @type {Durchgang} */
   const lauf = { myId, traceId, beginn: Date.now(), timings: {} };
   const setztLiveTextFort = anzeigeWiederAufnehmen();
 
@@ -764,7 +793,7 @@ export async function resumeQueueJob({ force = false } = {}) {
     stopScanAnim(true);
     textSetzen(elements.scanText, "");
     setStatus(""); /* stiller Fehler beim Seitenstart — kein Banner */
-    logClientError(err, { phase: "queue-resume", requestId: String(myId), traceId });
+    logClientError(/** @type {Error} */ (err), { phase: "queue-resume", requestId: String(myId), traceId });
   } finally {
     /* Gibt auch den Bildschirm-Wachhalter frei, wenn diese Wiederaufnahme der
        juengste Durchgang ist (beendeAnalyse). */
@@ -832,9 +861,12 @@ function wartefigurFuersAbholen() {
   textSetzen(elements.scanText, t("scan.resume"));
 }
 
-/* Womit die Abfrage einer Wiederaufnahme endete. Anders als beim frischen
+/** Womit die Abfrage einer Wiederaufnahme endete. Anders als beim frischen
    Upload (behandleAusgang) endet sie beim Seitenstart im Zweifel still.
-   `anlass`: woher sie kam — { nachAbriss, force }. */
+   `anlass`: woher sie kam — { nachAbriss, force }.
+   @param {Ausgang|null} outcome
+   @param {Durchgang} lauf
+   @param {{ nachAbriss: boolean, force: boolean }} anlass */
 async function behandleAusgangDerWiederaufnahme(outcome, lauf, anlass) {
   wartefigurBeenden(outcome);
   if (outcome && outcome.error && outcome.transient) {
@@ -864,25 +896,30 @@ async function behandleAusgangDerWiederaufnahme(outcome, lauf, anlass) {
   await renderQueueResult(outcome.result, lauf, state.lastPrepared);
 }
 
-/* BUG-2026-08-17-03: Ein ABGERISSENER Versuch darf die Job-Nummer nicht
+/** BUG-2026-08-17-03: Ein ABGERISSENER Versuch darf die Job-Nummer nicht
    wegwerfen. Sie ist der einzige Weg zurueck zu einem Ergebnis, das
    serverseitig rund zwei Stunden bereitliegt. Bis v3.3.0 raeumte die
    Wiederaufnahme bei JEDEM Fehler auf — solange sie nur beim Seitenstart
    lief, blieb das folgenlos. Seit sie auch bei „wieder online" mitten im
    Lauf greift, wuerde ein zweiter Abbruch das fertige Profil endgueltig
-   unerreichbar machen. Also: erneut pausieren, Nummer behalten. */
+   unerreichbar machen. Also: erneut pausieren, Nummer behalten.
+   @param {Ausgang} outcome
+   @param {Durchgang} lauf */
 function wartetWeiterAufVerbindung(outcome, { myId, traceId }) {
   if (!liveAnzeige.pausieren()) startScanAnim(false);
   state.wartetAufVerbindung = true;
   verbindungsPruefungStarten();
-  setStatus(t(outcome.error), traceId, outcome.error);
+  setStatus(t(/** @type {string} */ (outcome.error)), traceId, outcome.error);
   meldeSichtbarenFehler("error.connectionLost", "resume-verbindung", { requestId: String(myId), traceId });
 }
 
-/* Resume ist eine stille Hintergrund-Wiederherstellung beim Seitenstart.
+/** Resume ist eine stille Hintergrund-Wiederherstellung beim Seitenstart.
    Ist der Job weg oder fehlgeschlagen (abgelaufen / abgebrochen / nach 2 h
    serverseitig gelöscht → 404), den User NICHT mit einer Fehlermeldung
-   erschrecken: still aufräumen und die normale Startseite zeigen. */
+   erschrecken: still aufräumen und die normale Startseite zeigen.
+   @param {Ausgang|null} outcome
+   @param {Durchgang} lauf
+   @param {{ nachAbriss: boolean, force: boolean }} anlass */
 function beendeOhneErgebnis(outcome, { myId, traceId }, anlass) {
   liveAbbrechenWegenFehler();
   clearStoredJobId();
@@ -897,14 +934,16 @@ function beendeOhneErgebnis(outcome, { myId, traceId }, anlass) {
   meldeSichtbarenFehler(schluessel, phase, { requestId: String(myId), traceId });
 }
 
-/* Bekommt das Kind eine Antwort, und unter welcher Phase wird sie gemeldet?
+/** Bekommt das Kind eine Antwort, und unter welcher Phase wird sie gemeldet?
    null: still bleiben.
    ANDERS mitten im Lauf — nach einem Verbindungsabriss stand eben noch
    „deine Analyse laeuft weiter — sie erscheint automatisch", nach der
    Rueckkehr aus dem Hintergrund lief die Wartefigur. Ist der Auftrag
    inzwischen gescheitert oder verworfen, bekommt das Kind eine Antwort
    statt einer leeren Zeile, und die Fehlererfassung auch. Nur `force` und die
-   Zusage kommen von einem Kind, das eben noch gewartet hat. */
+   Zusage kommen von einem Kind, das eben noch gewartet hat.
+   @param {Ausgang|null} outcome
+   @param {{ nachAbriss: boolean, force: boolean }} anlass */
 function meldePhase(outcome, { nachAbriss, force }) {
   if (nachAbriss) return "resume-nach-abriss";
   if (force) return "resume-aus-hintergrund";

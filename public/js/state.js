@@ -1,3 +1,4 @@
+/** @type {Zustand} */
 export const state = {
   gpsMapInstance: null,
   isAnalyzing: false,

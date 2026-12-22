@@ -21,7 +21,8 @@
 
 const RC_TICKET_KEY = "malzime.queueRcTicket";
 
-/** Merkt das vom Server ausgegebene Ticket (api.js, bei `done`). */
+/** Merkt das vom Server ausgegebene Ticket (api.js, bei `done`).
+ * @param {unknown} ticket */
 export function speichereRcTicket(ticket) {
   try {
     if (typeof ticket === "string" && ticket.length > 0) {

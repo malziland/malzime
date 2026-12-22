@@ -4,11 +4,12 @@ import exifr from "../lib/exifr/lite.esm.mjs";
 import { heicZuCanvas } from "./heic.js";
 import { mitFrist } from "./netz-hilfen.js";
 
-/* Erkennt die Formatklasse eines Bildes an den ersten Bytes ("Magic Bytes").
+/** Erkennt die Formatklasse eines Bildes an den ersten Bytes ("Magic Bytes").
    Dient der Diagnose, WAS hochgeladen wurde, wenn der Browser ein Bild nicht
    oeffnen kann (image_decode_failed) — z.B. heic von einem Nicht-Apple-Geraet.
    Arbeitet auf den bereits gelesenen Bytes: kein Dateiname, kein Bildinhalt,
-   nur die Format-Art. Exportiert fuer Tests. */
+   nur die Format-Art. Exportiert fuer Tests.
+   @param {Uint8Array} bytes */
 export function sniffFormat(bytes) {
   try {
     const buf = bytes.slice(0, 16);
@@ -38,7 +39,7 @@ export function sniffFormat(bytes) {
    sie nicht raten muessen. */
 export const READ_RETRY_DELAY_MS = 400;
 
-/* Liest die Datei EINMAL komplett in den Speicher — sofort und mit einem
+/** Liest die Datei EINMAL komplett in den Speicher — sofort und mit einem
    automatischen zweiten Versuch. Hintergrund (Vorfall 2026-07-06): Manche
    Android-Geraete uebergeben der Seite eine Datei-Referenz, deren Inhalt der
    Browser nicht (mehr) lesen kann — z.B. nach Speicherdruck, bei Cloud-only-
@@ -46,7 +47,11 @@ export const READ_RETRY_DELAY_MS = 400;
    Decoder und die Meldung riet faelschlich zu "JPEG oder PNG". Jetzt schlaegt
    der Lesefehler frueh, eindeutig und mit Diagnose-Daten auf (read_failed),
    und alle weiteren Schritte arbeiten auf der In-Memory-Kopie, die nicht mehr
-   kaputtgehen kann. */
+   kaputtgehen kann.
+   @param {File} file
+   @param {number|null|undefined} auswahlZeit
+   @param {{ aufgegeben?: boolean }} [stand]
+   @returns {Promise<ArrayBuffer>} */
 async function readFileBytes(file, auswahlZeit, stand = {}) {
   try {
     return await file.arrayBuffer();
@@ -81,7 +86,11 @@ async function readFileBytes(file, auswahlZeit, stand = {}) {
          Die ersten 16 Bytes zu lesen trennt beides. Gemeldet wird nur das
          Stichwort, die Bytes werden verworfen. */
       const kopf = await kopfLesetest(file);
-      const wrapped = lesefehler(file, auswahlZeit, (err && err.name) || "ReadError");
+      const wrapped = lesefehler(
+        file,
+        auswahlZeit,
+        /** @type {string} */ (err && /** @type {Error} */ (err).name) || "ReadError"
+      );
       wrapped.zweiterLeseweg = zweiter.ergebnis;
       wrapped.ausweichweg = ausweich.ergebnis;
       wrapped.kopfLesetest = kopf;
@@ -90,8 +99,11 @@ async function readFileBytes(file, auswahlZeit, stand = {}) {
   }
 }
 
+/** @param {File} file
+ * @param {number|null|undefined} auswahlZeit
+ * @param {string} detail */
 function lesefehler(file, auswahlZeit, detail) {
-  const err = new Error("read_failed");
+  const err = /** @type {Fotofehler} */ (new Error("read_failed"));
   err.errorDetail = detail;
   /* Browser-deklarierter MIME-Typ statt Magic Bytes — mehr haben wir bei
      einer unlesbaren Datei nicht. */
@@ -102,9 +114,10 @@ function lesefehler(file, auswahlZeit, detail) {
   return err;
 }
 
-/* Zeit zwischen Dateiauswahl und Leseversuch — eine der Vermutungen zum
+/** Zeit zwischen Dateiauswahl und Leseversuch — eine der Vermutungen zum
    Lesefehler ist, dass die Berechtigung auf die Datei zwischen Auswahl und
-   Lesen verfaellt. Ohne Zeitstempel bleibt das eine Vermutung. */
+   Lesen verfaellt. Ohne Zeitstempel bleibt das eine Vermutung.
+   @param {number|null|undefined} auswahlZeit */
 function msSeit(auswahlZeit) {
   return typeof auswahlZeit === "number" && auswahlZeit > 0 ? Math.max(0, Math.round(Date.now() - auswahlZeit)) : null;
 }
@@ -124,6 +137,8 @@ function msSeit(auswahlZeit) {
    dieselbe Datei im Foto-Fenster des Systems erneut gewaehlt, kommt
    "millisekunden". Exportiert fuer Tests. */
 const DATEIZEIT_NAEHE_MS = 2000;
+/** @param {File|null|undefined} file
+ * @param {number|null|undefined} auswahlZeit */
 export function dateizeitArt(file, auswahlZeit) {
   const zeit = file ? file.lastModified : null;
   if (typeof zeit !== "number" || !Number.isFinite(zeit)) return "unbekannt";
@@ -142,6 +157,8 @@ export function dateizeitArt(file, auswahlZeit) {
    "stunden" (ganze Stunden, wie bei einer verschobenen Zeitzone) oder
    "anders". Exportiert fuer Tests. */
 const STUNDE_MS = 3600000;
+/** @param {Dateikennung|null} vorige
+ * @param {Dateikennung|null} file */
 export function zeitsprungArt(vorige, file) {
   if (!vorige || !file || vorige.name !== file.name || vorige.size !== file.size) return "neu";
   const sprung = Math.abs(file.lastModified - vorige.lastModified);
@@ -153,9 +170,11 @@ export function zeitsprungArt(vorige, file) {
   return "anders";
 }
 
-/* Liest ueber den aelteren FileReader-Weg statt ueber file.arrayBuffer().
+/** Liest ueber den aelteren FileReader-Weg statt ueber file.arrayBuffer().
    Ergebnis als kurzes Stichwort: "ok:<KB>" oder der Fehlername. Kein
-   Dateiname, kein Inhalt. */
+   Dateiname, kein Inhalt.
+   @param {File} file
+   @returns {Promise<Leseergebnis>} */
 function zweiterLeseweg(file) {
   return new Promise((resolve) => {
     try {
@@ -163,30 +182,34 @@ function zweiterLeseweg(file) {
       const leser = new FileReader();
       leser.onload = () =>
         resolve({
-          bytes: leser.result,
-          ergebnis: "ok:" + Math.round(((leser.result && leser.result.byteLength) || 0) / 1024) + "kb",
+          bytes: /** @type {ArrayBuffer|null} */ (leser.result),
+          ergebnis:
+            "ok:" +
+            Math.round(((leser.result && /** @type {ArrayBuffer} */ (leser.result).byteLength) || 0) / 1024) +
+            "kb",
         });
       leser.onerror = () => resolve({ bytes: null, ergebnis: (leser.error && leser.error.name) || "ReadError" });
       leser.readAsArrayBuffer(file);
     } catch (err) {
-      resolve({ bytes: null, ergebnis: (err && err.name) || "ReadError" });
+      resolve({ bytes: null, ergebnis: /** @type {string} */ (err && /** @type {Error} */ (err).name) || "ReadError" });
     }
   });
 }
 
-/* Liest nur den Anfang der Datei. Ergebnis als Stichwort: "ok", "leer" (null
+/** Liest nur den Anfang der Datei. Ergebnis als Stichwort: "ok", "leer" (null
    Bytes) oder der Fehlername, hoechstens 40 Zeichen. Kein Inhalt verlaesst
-   diese Funktion. */
+   diese Funktion.
+   @param {File} file */
 async function kopfLesetest(file) {
   try {
     const kopf = await file.slice(0, 16).arrayBuffer();
     return kopf && kopf.byteLength > 0 ? "ok" : "leer";
   } catch (err) {
-    return String((err && err.name) || "ReadError").slice(0, 40);
+    return String((err && /** @type {Error} */ (err).name) || "ReadError").slice(0, 40);
   }
 }
 
-/* GPS nur, wenn beide Werte echte Koordinaten sind.
+/** GPS nur, wenn beide Werte echte Koordinaten sind.
    BELEG (Fehlererfassung 05.09.2026, viermal Android): Die EXIF-Bibliothek
    lieferte NaN fuer Breite und Laenge — das Foto trug GPS-Felder, aus denen
    sich keine Zahl machen liess. Die Pruefung "ist nicht null" liess NaN
@@ -194,7 +217,9 @@ async function kopfLesetest(file) {
    (NaN, NaN)" ab: Die Karte fehlte, vier Fehlermeldungen gingen an den
    Server. Jetzt gilt: keine Zahl, unendlich oder ausserhalb des
    Wertebereichs heisst kein GPS — genau wie bei einem Foto ohne Ortsangabe.
-   Exportiert fuer Tests. */
+   Exportiert fuer Tests.
+   @param {Record<string, unknown>|null|undefined} tags
+   @returns {Koordinaten|null} */
 export function gpsAusTags(tags) {
   if (!tags) return null;
   const { latitude, longitude } = tags;
@@ -204,10 +229,15 @@ export function gpsAusTags(tags) {
   return { latitude, longitude };
 }
 
-/* Oeffnet die Bytes als Bildquelle fuer den Canvas: ein Image-Element, wenn
+/** Oeffnet die Bytes als Bildquelle fuer den Canvas: ein Image-Element, wenn
    der Browser das Format kennt; sonst bei HEIC ein Canvas aus dem eigenen
-   Dekoder. Alles andere bleibt ein Dekodierfehler mit Diagnose. */
+   Dekoder. Alles andere bleibt ein Dekodierfehler mit Diagnose.
+   @param {Uint8Array<ArrayBuffer>} bytes
+   @param {File} file
+   @param {number|null|undefined} auswahlZeit
+   @returns {Promise<HTMLImageElement|HTMLCanvasElement>} */
 async function bildQuelle(bytes, file, auswahlZeit) {
+  /** @type {HTMLImageElement|null} */
   const nativ = await new Promise((resolve) => {
     const blob = new Blob([bytes], { type: file.type || "image/jpeg" });
     const url = URL.createObjectURL(blob);
@@ -228,14 +258,14 @@ async function bildQuelle(bytes, file, auswahlZeit) {
     try {
       return await heicZuCanvas(bytes);
     } catch (err) {
-      err.fileFormat = format;
-      err.fileSizeKb = Math.round((file.size || 0) / 1024);
-      err.msSeitAuswahl = msSeit(auswahlZeit);
+      /** @type {Fotofehler} */ (err).fileFormat = format;
+      /** @type {Fotofehler} */ (err).fileSizeKb = Math.round((file.size || 0) / 1024);
+      /** @type {Fotofehler} */ (err).msSeitAuswahl = msSeit(auswahlZeit);
       throw err;
     }
   }
   /* Diagnose: festhalten, welche Formatklasse der Browser nicht oeffnen konnte. */
-  const err = new Error("image_decode_failed");
+  const err = /** @type {Fotofehler} */ (new Error("image_decode_failed"));
   err.fileFormat = format;
   err.errorDetail = "decode";
   err.fileSizeKb = Math.round((file.size || 0) / 1024);
@@ -243,7 +273,8 @@ async function bildQuelle(bytes, file, auswahlZeit) {
   throw err;
 }
 
-/* Verkleinern und kodieren — unveraendert der Weg, den jedes Foto nimmt. */
+/** Verkleinern und kodieren — unveraendert der Weg, den jedes Foto nimmt.
+ * @param {HTMLImageElement|HTMLCanvasElement} quelle */
 function verkleinernUndKodieren(quelle) {
   const MAX_DIM = 1280;
   let { width, height } = quelle;
@@ -264,7 +295,7 @@ function verkleinernUndKodieren(quelle) {
        BUG-2026-08-19-01 Teil 2). */
     canvas.width = 0;
     canvas.height = 0;
-    const err = new Error("image_decode_failed");
+    const err = /** @type {Fotofehler} */ (new Error("image_decode_failed"));
     err.errorDetail = "canvas";
     throw err;
   }
@@ -315,6 +346,9 @@ function verkleinernUndKodieren(quelle) {
    das ohne Fehler. Nach der Frist gilt es als nicht lesbar. Zwei Minuten, weil
    das Laden im Schul-WLAN dauern darf (25 MB bei 2 Mbit/s: gut 100 s). */
 const LESE_FRIST_MS = 120000;
+/** @param {File} file
+ * @param {number|null} auswahlZeit
+ * @returns {Promise<ArrayBuffer>} */
 export function leseFoto(file, auswahlZeit) {
   const stand = { aufgegeben: false };
   return mitFrist(readFileBytes(file, auswahlZeit, stand), LESE_FRIST_MS, () => {
@@ -323,11 +357,15 @@ export function leseFoto(file, auswahlZeit) {
   });
 }
 
+/** @param {File} file
+ * @param {{ bytes?: ArrayBuffer, auswahlZeit?: number|null }} [optionen]
+ * @returns {Promise<Aufbereitung>} */
 export async function prepareImage(file, optionen = {}) {
   const buffer = optionen.bytes || (await readFileBytes(file, optionen.auswahlZeit));
   const bytes = new Uint8Array(buffer);
 
   /* EXIF im Browser parsen — GPS bleibt lokal, nur Kamera-Daten an Server */
+  /** @type {Kameradaten} */
   let exif = {};
   let gps = null;
   let dateTimeOriginal = null;
@@ -358,10 +396,10 @@ export async function prepareImage(file, optionen = {}) {
   } catch (err) {
     /* Dieselben Diagnosefelder wie beim Oeffnen (bildQuelle): Formatklasse,
        Groesse, Zeit seit der Auswahl — nichts aus dem Inhalt. */
-    if (err && err.fileFormat === undefined) {
-      err.fileFormat = sniffFormat(bytes);
-      err.fileSizeKb = Math.round((file.size || 0) / 1024);
-      err.msSeitAuswahl = msSeit(optionen.auswahlZeit);
+    if (err && /** @type {Fotofehler} */ (err).fileFormat === undefined) {
+      /** @type {Fotofehler} */ (err).fileFormat = sniffFormat(bytes);
+      /** @type {Fotofehler} */ (err).fileSizeKb = Math.round((file.size || 0) / 1024);
+      /** @type {Fotofehler} */ (err).msSeitAuswahl = msSeit(optionen.auswahlZeit);
     }
     throw err;
   } finally {
@@ -371,7 +409,7 @@ export async function prepareImage(file, optionen = {}) {
        mehr — freigeben, ob es geklappt hat oder nicht (Begruendung der
        Freigabe: BUG-2026-08-19-01 Teil 2, oben). Ein Bild, das der Browser
        selbst geoeffnet hat, ist keine Zeichenflaeche und bleibt unberuehrt. */
-    if (quelle && typeof quelle.getContext === "function") {
+    if (quelle && typeof (/** @type {HTMLCanvasElement} */ (quelle).getContext) === "function") {
       quelle.width = 0;
       quelle.height = 0;
     }

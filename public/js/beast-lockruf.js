@@ -57,6 +57,7 @@ const VERZOEGERUNG_MS = 3000;
    Zwei Durchlaeufe waren dem Nutzer zu wenig (2026-08-19). */
 const DAUER_MS = 6600;
 
+/** @type {Lockruf|null} */
 let zustand = null;
 
 function wacheAbbauen() {
@@ -133,7 +134,7 @@ function scharfstellen() {
  */
 export function initBeastLockruf() {
   if (zustand) return;
-  const schalter = document.getElementById("biasSwitch");
+  const schalter = /** @type {HTMLInputElement|null} */ (document.getElementById("biasSwitch"));
   const pille = document.querySelector(".bias-toggle");
   const spur = document.querySelector(".toggle-track");
   if (!schalter || !pille || !spur) return;
@@ -152,7 +153,7 @@ export function initBeastLockruf() {
   };
 
   schalter.addEventListener("change", () => {
-    zustand.benutzt = true;
+    /** @type {Lockruf} */ (zustand).benutzt = true;
     abraeumen();
   });
 

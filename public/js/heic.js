@@ -27,7 +27,9 @@ const WASM = "./lib/libheif/libheif.wasm";
    Meldung. Rund ein Megabyte, daher grosszuegig. */
 const LADE_FRIST_MS = 120000;
 
+/** @type {Promise<HeicModul>|null} */
 let dekoderVersprechen = null;
+/** @type {(() => Promise<HeicModul>)|null} */
 let laderOverride = null;
 
 /* Laedt Skript und WebAssembly-Binary genau einmal je Seite. Das Binary wird
@@ -43,20 +45,25 @@ async function ladeDekoder() {
           if (!r.ok) throw new Error(`wasm ${r.status}`);
           return r.arrayBuffer();
         }),
-        new Promise((resolve, reject) => {
-          if (typeof window.libheif === "function") return resolve();
-          const s = document.createElement("script");
-          s.src = SKRIPT;
-          s.onload = resolve;
-          s.onerror = () => reject(new Error("skript"));
-          document.head.appendChild(s);
-        }),
+        /** @type {Promise<void>} */
+        (
+          new Promise((resolve, reject) => {
+            if (typeof window.libheif === "function") return resolve();
+            const s = document.createElement("script");
+            s.src = SKRIPT;
+            s.onload = /** @type {() => void} */ (resolve);
+            s.onerror = () => reject(new Error("skript"));
+            document.head.appendChild(s);
+          })
+        ),
       ]);
-      const modul = window.libheif({ wasmBinary });
-      await new Promise((resolve) => {
-        if (modul.calledRun) resolve();
-        else modul.onRuntimeInitialized = resolve;
-      });
+      const modul = /** @type {NonNullable<typeof window.libheif>} */ (window.libheif)({ wasmBinary });
+      await /** @type {Promise<void>} */ (
+        new Promise((resolve) => {
+          if (modul.calledRun) resolve();
+          else modul.onRuntimeInitialized = resolve;
+        })
+      );
       return modul;
     })().catch((err) => {
       dekoderVersprechen = null;
@@ -70,6 +77,7 @@ async function ladeDekoder() {
  * Dekodiert HEIC-Bytes zu einem Canvas in Originalgroesse.
  * Wirft `image_decode_failed` mit `errorDetail` "heic:<grund>", damit die
  * Fehlererfassung sieht, WO es scheiterte — Laden, Dekodieren oder Zeichnen.
+ * @param {Uint8Array} bytes
  */
 export async function heicZuCanvas(bytes) {
   let modul;
@@ -79,7 +87,7 @@ export async function heicZuCanvas(bytes) {
       return new Error("zeitgrenze");
     });
   } catch (err) {
-    throw fehler("heic:laden:" + ((err && err.message) || "?"));
+    throw fehler("heic:laden:" + ((err && /** @type {Error} */ (err).message) || "?"));
   }
   let bild;
   try {
@@ -88,7 +96,7 @@ export async function heicZuCanvas(bytes) {
     bild = bilder && bilder[0];
     if (!bild) throw new Error("leer");
   } catch (err) {
-    throw fehler("heic:dekodieren:" + ((err && err.message) || "?"));
+    throw fehler("heic:dekodieren:" + ((err && /** @type {Error} */ (err).message) || "?"));
   }
   const breite = bild.get_width();
   const hoehe = bild.get_height();
@@ -110,13 +118,17 @@ export async function heicZuCanvas(bytes) {
   }
   try {
     const daten = ctx.createImageData(breite, hoehe);
-    await new Promise((resolve, reject) => {
-      try {
-        bild.display(daten, (ergebnis) => (ergebnis ? resolve() : reject(fehler("heic:zeichnen"))));
-      } catch (err) {
-        reject(fehler("heic:zeichnen:" + ((err && err.message) || "?")));
-      }
-    });
+    await /** @type {Promise<void>} */ (
+      new Promise((resolve, reject) => {
+        try {
+          bild.display(daten, (/** @type {ImageData|null} */ ergebnis) =>
+            ergebnis ? resolve() : reject(fehler("heic:zeichnen"))
+          );
+        } catch (err) {
+          reject(fehler("heic:zeichnen:" + ((err && /** @type {Error} */ (err).message) || "?")));
+        }
+      })
+    );
     ctx.putImageData(daten, 0, 0);
   } catch (err) {
     freigeben();
@@ -125,13 +137,15 @@ export async function heicZuCanvas(bytes) {
   return canvas;
 }
 
+/** @param {string} detail */
 function fehler(detail) {
-  const err = new Error("image_decode_failed");
+  const err = /** @type {Fotofehler} */ (new Error("image_decode_failed"));
   err.errorDetail = detail.slice(0, 60);
   return err;
 }
 
-/* Nur fuer Tests. */
+/** Nur fuer Tests.
+ * @param {(() => Promise<HeicModul>)|null} fn */
 export function setDekoderLaderForTest(fn) {
   laderOverride = fn || null;
   dekoderVersprechen = null;

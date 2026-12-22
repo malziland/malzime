@@ -8,11 +8,14 @@ import * as liveAnzeige from "./live-anzeige.js";
 import { logClientError } from "./error-logger.js";
 import { wakeLockStatus } from "./wake-lock.js";
 
-/* SICHTBAR HEISST GEMELDET (16.09.2026): Sechs Fehlermeldungen, die ein Kind
+/** SICHTBAR HEISST GEMELDET (16.09.2026): Sechs Fehlermeldungen, die ein Kind
    auf dem Bildschirm sieht, gingen nie an die Fehlererfassung — die Auswertung
    des Workshop-Tags konnte deshalb nur die Faelle zaehlen, die ohnehin gemeldet
    wurden. Die Meldung traegt den Schluessel des angezeigten Textes als
-   Fehlerart; weitere Felder nur aus der festen Liste des Melders. */
+   Fehlerart; weitere Felder nur aus der festen Liste des Melders.
+   @param {string} schluessel
+   @param {string} phase
+   @param {Fehlerkontext} [zusatz] */
 export function meldeSichtbarenFehler(schluessel, phase, zusatz = {}) {
   logClientError(new Error(schluessel), { phase, wakeLock: wakeLockStatus(), ...zusatz });
 }

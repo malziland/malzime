@@ -21,6 +21,8 @@ import { apiUrl } from "./api-basis.js";
 /* Im Betrieb direkt Cloud Run (EU), sonst relativ — siehe api-basis.js. */
 const TELEMETRY_ENDPOINT = apiUrl("/api/telemetry");
 
+/** @param {string} eventType
+ * @param {Messkontext} [context] */
 export function logTelemetry(eventType, context = {}) {
   try {
     const payload = {
@@ -60,6 +62,7 @@ export function logTelemetry(eventType, context = {}) {
  * sofort entwertet — er loggt und speichert es nicht. Ohne Ticket zählt die
  * Stimme nicht; gesendet wird trotzdem NICHT anders (der Bildschirm-Check
  * funktioniert unabhängig davon).
+ * @param {Record<string, number>} stufen
  */
 export function logRealitaetsCheck(stufen) {
   try {

@@ -50,10 +50,12 @@ const ERROR_ENDPOINT = apiUrl("/api/errors");
    der juengste Fehler ist der, der zum aktuellen Zustand passt. */
 const WARTESCHLANGE_MAX = 10;
 
-/* Reiner Arbeitsspeicher — bewusst kein sessionStorage, kein localStorage.
-   Siehe Modul-Kommentar. */
+/** Reiner Arbeitsspeicher — bewusst kein sessionStorage, kein localStorage.
+   Siehe Modul-Kommentar.
+   @type {object[]} */
 let warteschlange = [];
 
+/** @param {object} payload */
 function zurueckstellen(payload) {
   warteschlange.push(payload);
   if (warteschlange.length > WARTESCHLANGE_MAX) {
@@ -74,6 +76,7 @@ function zurueckstellen(payload) {
    nur im Arbeitsspeicher. */
 const NACHSENDE_PAUSEN_MS = [15000, 60000, 180000];
 let nachsendeVersuche = 0;
+/** @type {Zeitgeber|null} */
 let nachsendeUhr = null;
 
 function planeNachsenden() {
@@ -102,6 +105,7 @@ export function offeneMeldungen() {
  * durchgeht. Beachte: `fetch` lehnt einen echten Netzfehler mit einer
  * abgelehnten Promise ab — ein HTTP-Fehlerstatus dagegen gilt als Erfolg.
  * Beides wird hier getrennt behandelt, sonst zaehlte ein 500er als zugestellt.
+ * @param {object} payload
  */
 function senden(payload) {
   return fetch(ERROR_ENDPOINT, {
@@ -168,8 +172,11 @@ export function initFehlerNachsendung() {
   });
 }
 
-/* Nur der erwartete Typ kommt durch, sonst `null`. `laenge` kuerzt. */
+/** Nur der erwartete Typ kommt durch, sonst `null`. `laenge` kuerzt.
+ * @param {unknown} wert
+ * @param {number} [laenge] */
 const textOderNull = (wert, laenge) => (typeof wert === "string" ? wert.slice(0, laenge) : null);
+/** @param {unknown} wert */
 const messwertOderNull = (wert) => (typeof wert === "number" && isFinite(wert) ? wert : null);
 
 /* Zustand der Seite im Augenblick des Fehlers; ohne Browser-Umgebung gelten Vorgaben. */
@@ -177,8 +184,11 @@ const istOnline = () => (typeof navigator !== "undefined" ? navigator.onLine : t
 const istVerborgen = () => (typeof document !== "undefined" ? document.hidden : false);
 const seitenPfad = () => (typeof location !== "undefined" && location.pathname) || "";
 
-/* DIE FESTE FELDLISTE der Meldung — gespiegelt in functions/src/handle-errors.js.
-   Ein Feld, das hier nicht steht, geht nie hinaus. */
+/** DIE FESTE FELDLISTE der Meldung — gespiegelt in functions/src/handle-errors.js.
+   Ein Feld, das hier nicht steht, geht nie hinaus.
+   @param {Error|null|undefined} error
+   @param {Fehlerkontext} context
+   @param {Geraeteangaben} client */
 function baueMeldung(error, context, client) {
   return {
     errorName: (error && error.name) || "Error",
@@ -216,6 +226,8 @@ function baueMeldung(error, context, client) {
   };
 }
 
+/** @param {Error} error
+ * @param {Fehlerkontext} [context] */
 export function logClientError(error, context = {}) {
   try {
     const payload = baueMeldung(error, context, collectClientContext());

@@ -31,8 +31,11 @@ const POLL_TIMEOUT_MS = 30000;
 /* Antwort 404: Den Auftrag gibt es nicht (mehr) — kein transienter Fehler. */
 const AUFTRAG_WEG = Symbol("auftrag-weg");
 
-/* Fragt einmal. Wirft bei allem, was ein Netz-Wackler sein kann: Verbindung
-   weg, Zeitgrenze, anderer Fehlerstatus, abgerissener oder leerer Antwort-Rumpf. */
+/** Fragt einmal. Wirft bei allem, was ein Netz-Wackler sein kann: Verbindung
+   weg, Zeitgrenze, anderer Fehlerstatus, abgerissener oder leerer Antwort-Rumpf.
+   @param {string} jobId
+   @param {string|null} resultToken
+   @returns {Promise<Statusantwort|typeof AUFTRAG_WEG>} */
 async function frageStatus(jobId, resultToken) {
   const tokenParam = resultToken ? `&token=${encodeURIComponent(resultToken)}` : "";
   /* PRIV-2026-09-10-06: traegt das Profil — nie zwischenspeichern, auch ohne Server-Kopfzeile. */
@@ -45,7 +48,7 @@ async function frageStatus(jobId, resultToken) {
     if (resp.status === 404) return AUFTRAG_WEG;
     throw new Error(`HTTP ${resp.status}`);
   }
-  const data = await resp.jsonMitTimeout();
+  const data = /** @type {Statusantwort|null} */ (await resp.jsonMitTimeout());
   if (!data) throw new Error("leerer Antwort-Rumpf");
   /* Zeitstempel des letzten erfolgreichen Polls: Daran erkennt die
      Wiederaufnahme, ob diese Schleife noch lebt oder in einem eingefrorenen
@@ -54,13 +57,14 @@ async function frageStatus(jobId, resultToken) {
   return data;
 }
 
-/* v3.0: Liefert der Server schon Live-Text, tippt die Live-Anzeige ihn
+/** v3.0: Liefert der Server schon Live-Text, tippt die Live-Anzeige ihn
    mit — sie versteckt beim ersten Zeichen selbst die Scan-Animation.
    Beide Felder gehen als EINE Welle ans Modul: `standard` (liveText)
    und, sobald das Modell es schreibt, das Beast-Profil (liveTextBeast)
    — angezeigt wird dort der Puffer des gerade gewählten Modus. Fehlt
    das Feld noch, passiert hier nichts. Einen Schalter dafür gibt es
-   seit dem 10.09.2026 nicht mehr: Live-Text ist immer an. */
+   seit dem 10.09.2026 nicht mehr: Live-Text ist immer an.
+   @param {Statusantwort} data */
 function zeigeLiveText(data) {
   if (typeof data.liveText !== "string") return;
   liveAnzeige.welle({
@@ -78,6 +82,9 @@ function zeigeLiveText(data) {
   });
 }
 
+/** @param {Statusantwort} data
+ * @param {boolean} liveErlaubt
+ * @returns {Ausgang} */
 function nimmErgebnis(data, liveErlaubt) {
   /* BUG-2026-08-13-FE-05: „fertig ohne Ergebnis" ist keine Zustellung.
      Der Server schickt {status:"done", result:null, tokenRequired:true},
@@ -98,7 +105,10 @@ function nimmErgebnis(data, liveErlaubt) {
   return { result: data.result };
 }
 
-/* Zeigt den Stand an. Liefert das Ende des Laufs oder `null`: weiterfragen. */
+/** Zeigt den Stand an. Liefert das Ende des Laufs oder `null`: weiterfragen.
+ * @param {Statusantwort} data
+ * @param {boolean} liveErlaubt
+ * @returns {Ausgang|null} */
 function verarbeiteStand(data, liveErlaubt) {
   switch (data.status) {
     case "queued":
@@ -126,12 +136,16 @@ function verarbeiteStand(data, liveErlaubt) {
  *        Antworten an die Live-Anzeige durchreichen. Nur der frische Upload
  *        setzt das — die Wiederaufnahme nach einem Reload bleibt bewusst beim
  *        heutigen Verhalten (Scan-Animation bis zum fertigen Ergebnis).
- * @returns {Promise<object|null>} {result} | {error,reason} | {abandoned}
+ * @returns {Promise<Ausgang|null>}
  *          — oder null, wenn ein neuer Upload den Lauf abgelöst hat.
  *          `error` ist der SCHLÜSSEL des Textes (etwa "error.queueFailed"),
  *          nicht der fertige Text: Der Aufrufer übersetzt und gibt den
  *          Schlüssel an die Statuszeile weiter, damit die Meldung einen
  *          Sprachwechsel mitmacht (UX-2026-10-03-48).
+ * @param {string} jobId
+ * @param {number} myId
+ * @param {string|null} resultToken
+ * @param {boolean} [pollImmediately]
  */
 export async function pollJob(jobId, myId, resultToken, pollImmediately = false, liveErlaubt = false) {
   const abgeloest = () => state.requestId !== myId;

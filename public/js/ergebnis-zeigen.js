@@ -26,9 +26,9 @@ import { meldeSichtbarenFehler, liveAbbrechenWegenFehler } from "./sichtbare-feh
  * v3.0.0: Lief Live-Text, wird VOR dem Rendern der Rest-Puffer im
  * Schnellvorlauf ausgetippt — deshalb async. Das Rendern samt Verdecken der
  * Enthüllung bleibt danach synchron im selben Frame.
- * @param {object} data Das Ergebnis des Servers.
- * @param {{myId: number, traceId: string, timings: object}} lauf
- * @param {object|null} prepared Die Aufbereitung des Fotos, zu dem dieses
+ * @param {Anzeigeergebnis|null|undefined} data Das Ergebnis des Servers.
+ * @param {Durchgang} lauf
+ * @param {Aufbereitung|null} prepared Die Aufbereitung des Fotos, zu dem dieses
  *        Ergebnis gehört (Ort und Aufnahmedatum daraus bleiben im Browser).
  * @param {boolean} [liveErlaubt] Nur beim frischen Upload: Der fertige Text
  *        geht vor dem Rendern noch an die Live-Anzeige.
@@ -60,11 +60,13 @@ export async function renderQueueResult(data, lauf, prepared, liveErlaubt = fals
   meldeErgebnis(data, lauf, renderStart);
 }
 
-/* Client-seitige Daten injizieren — GPS/dateTimeOriginal erreichen nie unsere
+/** Client-seitige Daten injizieren — GPS/dateTimeOriginal erreichen nie unsere
    Server. Nach einem Reload fehlt die Aufbereitung; dann bleibt GPS leer.
    BUG-2026-10-03-45: Eingesetzt wird die Aufbereitung DIESES Durchgangs,
    die der Aufrufer mitgibt — nicht, was gerade im gemeinsamen Zustand
-   steht. */
+   steht.
+   @param {Anzeigeergebnis} data
+   @param {Aufbereitung|null} prepared */
 function ortUndDatumEinsetzen(data, prepared) {
   if (!data.exif) data.exif = {};
   if (prepared && prepared.gps) {
@@ -76,8 +78,9 @@ function ortUndDatumEinsetzen(data, prepared) {
   }
 }
 
-/* Der Live-Anzeige den fertigen Text beider Profile geben — nicht beim
-   Tierprofil und nicht, wenn die Analyse gesperrt endete. */
+/** Der Live-Anzeige den fertigen Text beider Profile geben — nicht beim
+   Tierprofil und nicht, wenn die Analyse gesperrt endete.
+   @param {Anzeigeergebnis} data */
 function schlusstextUebergeben(data) {
   if (!data.profiles || data.meta?.mode === "animal" || data.meta?.mode === "blocked") return;
   liveAnzeige.schlusstext({
@@ -86,7 +89,8 @@ function schlusstextUebergeben(data) {
   });
 }
 
-/* Alles, was sich auf dem Bildschirm aendert — in einem Zug, ohne Warten. */
+/** Alles, was sich auf dem Bildschirm aendert — in einem Zug, ohne Warten.
+ * @param {Anzeigeergebnis} data */
 function zeichneErgebnis(data) {
   state.lastData = data;
   renderCurrentMode(data);
@@ -104,12 +108,13 @@ function zeichneErgebnis(data) {
   fokusAufErgebnis();
 }
 
-/* v3.0: Lief für diesen Job Live-Text, wird das eben Gerenderte im selben
+/** v3.0: Lief für diesen Job Live-Text, wird das eben Gerenderte im selben
    Frame verdeckt und gestaffelt enthüllt (live-anzeige.js). Lief KEINER
    (Tier-Profil, blocked, Wiederaufnahme nach einem Neuladen), räumt
    abbrechen() höchstens eine verwaiste Live-Karte weg — der heutige Pfad
    bleibt Pixel für Pixel unverändert.
-   Antwort: ob enthüllt wird. */
+   Antwort: ob enthüllt wird.
+   @param {Anzeigeergebnis} data */
 function enthuelleOderMeldeFertig(data) {
   if (liveAnzeige.hatLiveGelaufen() && data.profiles && data.meta?.mode !== "animal") {
     liveAnzeige.starteEnthuellung();
@@ -144,7 +149,10 @@ function fokusAufErgebnis() {
   }, 300);
 }
 
-/* Meldet den Ausgang: eine gesperrte Analyse als Fehler, jede als Messwert. */
+/** Meldet den Ausgang: eine gesperrte Analyse als Fehler, jede als Messwert.
+ * @param {Anzeigeergebnis} data
+ * @param {Durchgang} lauf
+ * @param {number} renderStart */
 function meldeErgebnis(data, lauf, renderStart) {
   const { timings } = lauf;
   const meta = data.meta || {};

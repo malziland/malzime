@@ -4,12 +4,13 @@
 import { elements } from "./dom.js";
 import { t } from "./i18n.js";
 
-/* Die Vorschau oben zeigt das Original ueber eine Objekt-URL. Kann der
+/** Die Vorschau oben zeigt das Original ueber eine Objekt-URL. Kann der
    Browser das Format nicht anzeigen (HEIC auf Android, 08.09.2026), bleibt
    dort ein kaputtes Bildsymbol stehen, obwohl die Analyse laeuft. Dann zeigt
    die Vorschau das, was der Browser aus dem Foto gemacht hat — dasselbe Bild,
    das auch zum Server geht. Kann der Browser das Original anzeigen, aendert
-   sich nichts. */
+   sich nichts.
+   @param {Aufbereitung|null} prepared */
 export function vorschauAusErgebnisFallsNoetig(prepared) {
   const img = elements.imagePreview && elements.imagePreview.querySelector("img");
   if (!img || !prepared || !prepared.imageBase64) return;

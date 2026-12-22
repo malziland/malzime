@@ -66,7 +66,7 @@ starteFotoHelfer();
 elements.fileInput.addEventListener("click", () => (elements.fileInput.value = ""));
 elements.fileInput.addEventListener("click", () => merkeAuswahlGeoeffnet());
 elements.fileInput.addEventListener("change", () => {
-  const file = elements.fileInput.files[0];
+  const file = /** @type {FileList} */ (elements.fileInput.files)[0];
   if (!file) {
     /* Leere Auswahl: Meldung samt Phase und Dauer (js/foto-fehler.js). */
     meldeLeereAuswahl(Boolean(state.lastFile));
@@ -76,8 +76,8 @@ elements.fileInput.addEventListener("change", () => {
   auswahlOffenMs();
   uebersetzungBereit.then(() => handleNewFile(file));
 });
-document.querySelector(".file-drop").addEventListener("drop", (e) => {
-  const file = e.dataTransfer?.files?.[0];
+/** @type {HTMLElement} */ (document.querySelector(".file-drop")).addEventListener("drop", (e) => {
+  const file = /** @type {DragEvent} */ (e).dataTransfer?.files?.[0];
   if (file && file.type.startsWith("image/")) {
     uebersetzungBereit.then(() => handleNewFile(file));
   }
@@ -154,7 +154,7 @@ elements.maintenanceReload.addEventListener("click", () => location.reload());
 
 /* Leaflet Marker-Icons: Auto-Detection deaktivieren und Pfade für self-hosted Build setzen */
 if (typeof L !== "undefined" && L.Icon && L.Icon.Default) {
-  delete L.Icon.Default.prototype._getIconUrl;
+  delete (/** @type {{ _getIconUrl?: unknown }} */ (/** @type {unknown} */ (L.Icon.Default.prototype))._getIconUrl);
   L.Icon.Default.mergeOptions({
     iconRetinaUrl: "/lib/leaflet/images/marker-icon-2x.png",
     iconUrl: "/lib/leaflet/images/marker-icon.png",
@@ -164,6 +164,7 @@ if (typeof L !== "undefined" && L.Icon && L.Icon.Default) {
 
 /* ── Foto-Vorschau + Auto-Start ── */
 
+/** @param {File} file */
 function handleNewFile(file) {
   /* v1.10.8: Wake-Lock SOFORT anfordern — synchron im User-Gesture-Kontext
      (handleNewFile wird direkt aus dem change/drop-Event aufgerufen). iOS
@@ -213,7 +214,7 @@ function handleNewFile(file) {
 
 /* ── Drag & Drop (auch für macOS Fotos-App) ── */
 
-const dropTarget = document.querySelector(".file-drop");
+const dropTarget = /** @type {HTMLElement} */ (document.querySelector(".file-drop"));
 
 ["dragenter", "dragover"].forEach((evt) => {
   dropTarget.addEventListener(evt, (e) => {
@@ -246,7 +247,7 @@ document.addEventListener("drop", (e) => e.preventDefault());
    überlebt Neuladen und Tab-Wechsel, endet aber mit dem Tab. Im Workshop
    startet damit jede neue Person und jedes weitergereichte Gerät wieder
    seriös und erlebt den Kontrast selbst (siehe js/modus-speicher.js). */
-/* Das Tab-Zeichen dem Modus folgen lassen.
+/** Das Tab-Zeichen dem Modus folgen lassen.
  *
  * WARUM ALLE VERWEISE UND NICHT NUR DER SVG-VERWEIS (Befund 2026-08-19):
  * Die Seite nennt DREI Zeichen — favicon.ico (Rueckfall fuer alte Browser),
@@ -271,9 +272,11 @@ document.addEventListener("drop", (e) => e.preventDefault());
  * Verweises noch eine Kennung am Ende der Adresse bewegt ihn dazu — beides ist
  * hier gebaut, beides wirkt nur in Chromium und Firefox. Am 2026-08-19 vom
  * Nutzer in Safari, Chrome und Brave gegengeprueft: Chrome und Brave tauschen,
- * Safari nicht. NICHT erneut als Fehler aufnehmen. */
+ * Safari nicht. NICHT erneut als Fehler aufnehmen.
+ * @type {string[]|null} */
 let zeichenUrsprung = null;
 
+/** @param {boolean} boost */
 function tabZeichenSetzen(boost) {
   const kopf = document.head;
   if (!kopf) return;
@@ -285,7 +288,7 @@ function tabZeichenSetzen(boost) {
      als einen erfundenen Satz zu schreiben. */
   if (!zeichenUrsprung.length) return;
 
-  const vorhanden = Array.from(kopf.querySelectorAll('link[rel="icon"]'));
+  const vorhanden = /** @type {HTMLLinkElement[]} */ (Array.from(kopf.querySelectorAll('link[rel="icon"]')));
   const kennung = vorhanden.length ? new URL(vorhanden[0].href, location.href).search : "";
   const istBeast = vorhanden.length === 1 && vorhanden[0].getAttribute("href")?.includes("favicon-beast");
   if (boost === istBeast) return;
@@ -365,7 +368,7 @@ elements.biasSwitch.addEventListener("change", () => {
        abgekürzt — der Moduswechsel rendert wie heute komplett neu, und dabei
        darf nichts halb verdeckt zurückbleiben. KEINE erneute Enthüllung. */
     enthuellungAbkuerzen();
-    renderKeepingScrollAnchor(() => renderCurrentMode(state.lastData));
+    renderKeepingScrollAnchor(() => renderCurrentMode(/** @type {Anzeigeergebnis} */ (state.lastData)));
     /* v3.1: Vor dem Absenden folgen die Realitäts-Check-Zitate dem neuen
        aktiven Modus (Antworten bleiben stehen); nach dem Absenden ist die
        Karte eingefroren und der Aufruf ein No-Op. */
@@ -377,8 +380,8 @@ elements.biasSwitch.addEventListener("change", () => {
 document.querySelectorAll(".bias-opt").forEach((opt) => {
   opt.classList.add("bias-opt--clickable");
   opt.addEventListener("click", (e) => {
-    if (e.target.closest(".info-icon")) return;
-    const wantBoost = opt.dataset.mode === "boost";
+    if (/** @type {Element} */ (e.target).closest(".info-icon")) return;
+    const wantBoost = /** @type {HTMLElement} */ (opt).dataset.mode === "boost";
     if (elements.biasSwitch.checked !== wantBoost) {
       elements.biasSwitch.checked = wantBoost;
       elements.biasSwitch.dispatchEvent(new Event("change"));
@@ -386,7 +389,9 @@ document.querySelectorAll(".bias-opt").forEach((opt) => {
   });
 });
 
-/* Info-Icon Tooltip: Nur einer gleichzeitig, Position am Viewport ausrichten */
+/** Info-Icon Tooltip: Nur einer gleichzeitig, Position am Viewport ausrichten
+ * @param {Element} icon
+ * @param {Event} e */
 function toggleTooltip(icon, e) {
   e.stopPropagation();
   const wasOpen = icon.classList.contains("tooltip-open");
@@ -395,7 +400,7 @@ function toggleTooltip(icon, e) {
   if (!wasOpen) {
     icon.classList.add("tooltip-open");
     /* Tooltip vertikal positionieren */
-    const tip = icon.querySelector(".tooltip");
+    const tip = /** @type {HTMLElement|null} */ (icon.querySelector(".tooltip"));
     if (tip) {
       tip.style.top = "0px";
       void tip.offsetHeight; /* Reflow erzwingen damit offsetHeight stimmt */
@@ -417,7 +422,7 @@ function toggleTooltip(icon, e) {
 document.querySelectorAll(".info-icon").forEach((icon) => {
   icon.addEventListener("click", (e) => toggleTooltip(icon, e));
   icon.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" || e.key === " ") {
+    if (/** @type {KeyboardEvent} */ (e).key === "Enter" || /** @type {KeyboardEvent} */ (e).key === " ") {
       e.preventDefault();
       toggleTooltip(icon, e);
     }

@@ -30,6 +30,7 @@ const SCHLUESSEL = "malzime.beastMode";
  * Merkt die Modus-Wahl. Fehler werden geschluckt: Im privaten Modus kann
  * sessionStorage werfen, und daran darf die Umschaltung nicht scheitern —
  * sie funktioniert dann eben nur ohne Gedächtnis.
+ * @param {boolean} beastAktiv
  */
 export function merkeModus(beastAktiv) {
   try {

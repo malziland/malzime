@@ -6,7 +6,7 @@ import { t } from "./i18n.js";
 import { state } from "./state.js";
 import { leseFoto, zeitsprungArt } from "./exif.js";
 
-/* ZUERST LESEN (09.11.2026): Das gewaehlte Foto wird in den Speicher gelesen,
+/** ZUERST LESEN (09.11.2026): Das gewaehlte Foto wird in den Speicher gelesen,
    BEVOR die Seite irgendetwas anderes an der Datei anfasst — Groesse, Zeit,
    Vorschau. Am Android-Pruefgeraet scheiterte der Ausweichweg fuer
    unlesbare Fotos (exif.js, ../foto-helfer-sw.js) 3 von 3, wenn Groesse und
@@ -16,12 +16,15 @@ import { leseFoto, zeitsprungArt } from "./exif.js";
    danach in state.fotoLesen; die Analyse wartet darauf (gelesenesFoto).
    Startet ein Sprachwechsel dieselbe Datei neu, gelten die schon gelesenen
    Bytes (P1-K11): Manche Android-Geraete geben eine Datei kein zweites Mal
-   heraus. Zeitpunkt der Auswahl und Diagnose bleiben dann die der echten Wahl. */
+   heraus. Zeitpunkt der Auswahl und Diagnose bleiben dann die der echten Wahl.
+   @param {File} file */
 export function lesenUndVorschau(file) {
   const meineAuswahl = state.auswahlNr;
   const schonGelesen = Boolean(state.fotoLesen && state.fotoLesen.datei === file);
   if (!schonGelesen) state.auswahlZeit = Date.now();
-  const lesen = schonGelesen ? state.fotoLesen.lesen : leseFoto(file, state.auswahlZeit);
+  const lesen = schonGelesen
+    ? /** @type {{ lesen: Promise<ArrayBuffer> }} */ (state.fotoLesen).lesen
+    : leseFoto(file, state.auswahlZeit);
   state.fotoLesen = { datei: file, lesen };
   const nachDemLesen = () => {
     if (schonGelesen) return;
@@ -45,9 +48,11 @@ export function lesenUndVorschau(file) {
   );
 }
 
-/* Die Bytes des Fotos: das Lesen, das app.js gleich bei der Auswahl begonnen
+/** Die Bytes des Fotos: das Lesen, das app.js gleich bei der Auswahl begonnen
    hat — aber nur, wenn es zu GENAU dieser Datei gehoert (P1-K01); sonst ein
-   eigenes, etwa beim Beispielbild. */
+   eigenes, etwa beim Beispielbild.
+   @param {File} file
+   @returns {Promise<ArrayBuffer>} */
 export function gelesenesFoto(file) {
   const gemerkt = state.fotoLesen;
   return gemerkt && gemerkt.datei === file ? gemerkt.lesen : leseFoto(file, state.auswahlZeit);

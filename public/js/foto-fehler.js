@@ -6,7 +6,7 @@
 import { state } from "./state.js";
 import { logClientError } from "./error-logger.js";
 
-/* DAUER DER FOTOAUSWAHL (14.10.2026): Am 14.10.2026 kam im Workshop auf einem
+/** DAUER DER FOTOAUSWAHL (14.10.2026): Am 14.10.2026 kam im Workshop auf einem
    Samsung-Handy die Fotoauswahl zweimal ohne Foto zurueck, ohne dass vorher
    ein Foto gewaehlt war. Die Meldung sagt seither zusaetzlich, wie lange die
    Auswahl offen war: sofort leer zurueck oder erst nach einer Weile. Was das
@@ -19,7 +19,8 @@ import { logClientError } from "./error-logger.js";
    scheint) gibt es keine Zahl, dann steht in der Meldung wie bisher 0. Der
    Start gilt fuer genau eine Rueckkehr der Auswahl. Mitgeschickt wird die Zahl
    im Feld „Dauer“ der Meldung, das die Datenschutzerklaerung schon nennt —
-   kein neues Feld, keine Angabe ueber Kind oder Geraet. */
+   kein neues Feld, keine Angabe ueber Kind oder Geraet.
+   @type {number|null} */
 let auswahlGeoeffnetUm = null;
 
 export function merkeAuswahlGeoeffnet(jetzt = performance.now()) {
@@ -33,10 +34,12 @@ export function auswahlOffenMs(jetzt = performance.now()) {
   return ms >= 0 ? ms : undefined;
 }
 
-/* LEERE AUSWAHL (16.09.2026): Kommt die Auswahl ohne Datei zurueck, sieht das
+/** LEERE AUSWAHL (16.09.2026): Kommt die Auswahl ohne Datei zurueck, sieht das
    Kind gar nichts — die Fehlererfassung soll es trotzdem sehen. Die Phase
    sagt, ob in diesem Tab vorher schon ein Foto gewaehlt war; die Dauer (seit
-   14.10.2026), wie lange die Auswahl offen war. */
+   14.10.2026), wie lange die Auswahl offen war.
+   @param {boolean} hatteSchonFoto
+   @param {number} [jetzt] */
 export function meldeLeereAuswahl(hatteSchonFoto, jetzt) {
   logClientError(new Error("auswahl_leer"), {
     phase: hatteSchonFoto ? "auswahl-leer-nach-foto" : "auswahl-leer",
@@ -44,7 +47,9 @@ export function meldeLeereAuswahl(hatteSchonFoto, jetzt) {
   });
 }
 
-/* Meldet den Fehler samt den Diagnosefeldern, die exif.js an ihn haengt. */
+/** Meldet den Fehler samt den Diagnosefeldern, die exif.js an ihn haengt.
+ * @param {Fotofehler} err
+ * @param {Fehlerkontext} kontext */
 export function meldeFotoFehler(err, kontext) {
   logClientError(err, {
     ...kontext,

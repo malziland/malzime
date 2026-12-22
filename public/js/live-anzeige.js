@@ -117,10 +117,11 @@ const MAX_ZEICHEN_PRO_SEKUNDE = 90;
    Das Modell denkt rund eine Minute und liefert den Text erst in den letzten
    Sekunden der Analyse. (let wegen _setzeTippAnlaufMsFuerTest.) */
 let TIPP_ANLAUF_MS = 2000;
-/* Seit 19.11.2026 schickt der Server den Anlauf des gewaehlten Modells mit
+/** Seit 19.11.2026 schickt der Server den Anlauf des gewaehlten Modells mit
    (Large 3: 25 s, Large 4: 2 s). Fehlt er oder ist er unplausibel, gilt der
    Wert oben. Hoechstens 60 s: Laenger darf die Scan-Animation nie allein
-   tragen, auch nicht bei einem Tippfehler am Server. */
+   tragen, auch nicht bei einem Tippfehler am Server.
+   @param {number|undefined} vomServer */
 function anlaufAus(vomServer) {
   return Number.isFinite(vomServer) && vomServer >= 0 && vomServer <= 60000 ? vomServer : TIPP_ANLAUF_MS;
 }
@@ -151,12 +152,14 @@ const NACHSCROLL_TAKT_MS = 300;
    und genau bis zurück auf diese Kante, nie weiter (nur nach unten). */
 const NACHSCROLL_PUFFER_PX = 48;
 
-/* Aktueller Tipp-Lauf. `stop` beendet die Schleife beim nächsten Tick.
+/** Aktueller Tipp-Lauf. `stop` beendet die Schleife beim nächsten Tick.
    `aktiv` benennt den Puffer des gerade gewählten Modus ("standard"/"beast");
    jeder Puffer trägt seinen eigenen Text-Stand (`text`) und
-   Tipp-Fortschritt (`fest`). */
+   Tipp-Fortschritt (`fest`).
+   @type {Livelauf|null} */
 let lauf = null;
-/* Laufende Enthüllung (eigener Lauf mit eigenem stop-Schalter). */
+/** Laufende Enthüllung (eigener Lauf mit eigenem stop-Schalter).
+ * @type {Enthuellung|null} */
 let enthuellung = null;
 /* Ist in diesem Durchgang die Enthüllung (schon) gestartet? Späte Wellen
    danach werden ignoriert — der vollständige Text steht ab da im Ergebnis. */
@@ -193,19 +196,24 @@ function zufallsZeichen() {
   return RAUSCH_ZEICHEN[Math.floor(Math.random() * RAUSCH_ZEICHEN.length)];
 }
 
-/* Wartet ms und meldet, ob der Lauf danach noch gültig ist. */
+/** Wartet ms und meldet, ob der Lauf danach noch gültig ist.
+ * @param {number} ms
+ * @param {{ stop: boolean }} mein
+ * @returns {Promise<boolean>} */
 function warte(ms, mein) {
   return new Promise((aufloesen) => {
     setTimeout(() => aufloesen(!mein.stop), ms);
   });
 }
 
-/* Der Puffer-Name des gerade gewählten Modus — dieselbe Quelle wie überall
-   sonst: der Beast-Schalter (#biasSwitch). */
+/** Der Puffer-Name des gerade gewählten Modus — dieselbe Quelle wie überall
+   sonst: der Beast-Schalter (#biasSwitch).
+   @returns {Ansicht} */
 function aktiverModus() {
   return elements.biasSwitch && elements.biasSwitch.checked ? "beast" : "standard";
 }
 
+/** @returns {Livelauf} */
 function neuerLauf() {
   /* Ein neuer Lauf beginnt ohne Vorgeschichte — hier gehört das Zurücksetzen
      hin, nicht in karteEntfernen(): Das läuft auch mitten in der Enthüllung,
@@ -262,8 +270,9 @@ const UEBERNAHME_TASTEN = new Set([
   "End",
 ]);
 
-/* Der EINE Übernahme-Zustand des laufenden Analyse-Durchgangs — null heißt:
-   keine Führung unterwegs (und damit auch kein automatisches Scrollen). */
+/** Der EINE Übernahme-Zustand des laufenden Analyse-Durchgangs — null heißt:
+   keine Führung unterwegs (und damit auch kein automatisches Scrollen).
+   @type {Fuehrung|null} */
 let fuehrung = null;
 
 /* KA-05 (Kurzaudit 2026-08-12): Laufende Nummer der Führung. Die
@@ -274,6 +283,7 @@ let fuehrung = null;
    die Nummer ihres Laufs und stirbt beim ersten Tick mit fremder Nummer. */
 let fuehrungsLauf = 0;
 
+/** @param {Fuehrung} mein */
 function fuehrungListenerEntfernen(mein) {
   if (!mein.listener) return;
   window.removeEventListener("wheel", mein.listener);
@@ -293,9 +303,10 @@ function fuehrungListenerEntfernen(mein) {
 export function fuehrungStarten() {
   if (fuehrung) return;
   fuehrungsLauf += 1; /* KA-05: neuer Lauf — alte Nachwache-Ketten verfallen */
+  /** @type {Fuehrung} */
   const mein = { aktiv: true, listener: null };
-  const uebernahme = (ereignis) => {
-    if (ereignis.type === "keydown" && !UEBERNAHME_TASTEN.has(ereignis.key)) return;
+  const uebernahme = (/** @type {Event} */ ereignis) => {
+    if (ereignis.type === "keydown" && !UEBERNAHME_TASTEN.has(/** @type {KeyboardEvent} */ (ereignis).key)) return;
     mein.aktiv = false;
     /* Die Wache hat ihren Dienst getan — sofort abbauen, nicht erst am
        Ende des Laufs. Der Zustand selbst bleibt bis zum Lauf-Ende stehen
@@ -368,6 +379,7 @@ function sichtbareHoehe() {
   return window.innerHeight || document.documentElement.clientHeight || 0;
 }
 
+/** @param {Element} el */
 function imSichtfeld(el) {
   try {
     const rechteck = el.getBoundingClientRect();
@@ -379,9 +391,10 @@ function imSichtfeld(el) {
   }
 }
 
-/* Sanft in die Bildmitte holen. Der reduzierte Modus scrollt NIE automatisch;
+/** Sanft in die Bildmitte holen. Der reduzierte Modus scrollt NIE automatisch;
    die Vorgabe wird frisch gelesen, damit ein Umstellen mitten im Lauf sofort
-   greift. Nur noch fuer das Scan-Auge VOR dem Tippen. */
+   greift. Nur noch fuer das Scan-Auge VOR dem Tippen.
+   @param {Element} el */
 function sanftZentrieren(el) {
   if (reduziert() || !el) return;
   /* SELBST RECHNEN STATT scrollIntoView (30.08.2026, am Handy des Nutzers
@@ -437,6 +450,7 @@ const LESBAR_RAND_PX = 24;
  * Seite auf dem Desktop anders als am Handy und im Beast-Modus anders als in
  * der serioesen Analyse. Jetzt wird immer dieselbe Zielposition angefahren.
  * Steht der Block schon dort, bewegt sich nichts: gleiche Regel, kein Ruckeln.
+ * @param {Element} el
  */
 function blockLesbarMachen(el) {
   if (reduziert() || !el) return;
@@ -456,6 +470,7 @@ function blockLesbarMachen(el) {
    imSichtfeld(), das die halbe Hoehe genuegen laesst. Ein kleiner Rand bleibt
    zugestanden, damit ein einzelnes Pixel keine Dauerkorrektur ausloest. */
 const VOLL_SICHTBAR_TOLERANZ_PX = 8;
+/** @param {Element} el */
 function vollSichtbar(el) {
   try {
     const r = el.getBoundingClientRect();
@@ -520,9 +535,10 @@ export function augeInsBild(versuch = 0, zustand = { gescrollt: false }, kennung
   }
 }
 
-/* Tipp-Nachscrollen (v3.0.3): hält die letzte getippte Zeile im Bild. Nur
+/** Tipp-Nachscrollen (v3.0.3): hält die letzte getippte Zeile im Bild. Nur
    nach unten, nur wenn der Cursor unter die Sichtkante (mit Puffer) gerutscht
-   ist, und gedrosselt — nicht bei jedem Zeichen (NACHSCROLL_TAKT_MS). */
+   ist, und gedrosselt — nicht bei jedem Zeichen (NACHSCROLL_TAKT_MS).
+   @param {Livelauf} mein */
 function tippNachscrollen(mein) {
   if (!fuehrungAktiv() || reduziert()) return;
   const jetzt = Date.now();
@@ -557,6 +573,7 @@ function tippNachscrollen(mein) {
    Auges ist weder ein Analyse-Start noch ein Abschluss — hier darf keine
    Screenreader-Ansage fallen. */
 
+/** @param {Livelauf} mein */
 function rotationStarten(mein) {
   if (mein.spinnerZustand === "warten") return;
   mein.spinnerZustand = "warten";
@@ -576,8 +593,9 @@ function rotationStarten(mein) {
   })();
 }
 
-/* Beast gewählt, aber noch kein Beast-Zeichen da (das Modell schreibt Beast
-   NACH dem Standard-Profil): das Auge mit festem Warte-Text statt Rotation. */
+/** Beast gewählt, aber noch kein Beast-Zeichen da (das Modell schreibt Beast
+   NACH dem Standard-Profil): das Auge mit festem Warte-Text statt Rotation.
+   @param {Livelauf} mein */
 function beastWarteZeigen(mein) {
   if (mein.spinnerZustand === "beastWartet") return;
   mein.spinnerZustand = "beastWartet";
@@ -587,6 +605,7 @@ function beastWarteZeigen(mein) {
   if (elements.scanText) elements.scanText.textContent = t("live.beastWartet");
 }
 
+/** @param {Livelauf} mein */
 function spinnerVerstecken(mein) {
   if (!mein.spinnerZustand) return;
   mein.spinnerZustand = null;
@@ -594,12 +613,13 @@ function spinnerVerstecken(mein) {
   stopScanAnim(true);
 }
 
-/* Stellt das Warte-Auge je nach Lage des AKTIVEN Puffers: Beast-Warten hat
+/** Stellt das Warte-Auge je nach Lage des AKTIVEN Puffers: Beast-Warten hat
    Vorrang, danach gilt schlicht „Puffer leer → Auge an, es tippt → Auge
    aus". Vor dem ersten getippten Zeichen (Karte noch zu) bleibt das Auge
    der Anfangsphase samt seinen Scan-Texten unangetastet. Die Tipp-Schleife
    ruft spinnerVerstecken je Zeichen — ein billiger No-Op, solange das Auge
-   ohnehin aus ist. */
+   ohnehin aus ist.
+   @param {Livelauf} mein */
 function spinnerAktualisieren(mein) {
   if (!elements.liveKarte || !elements.liveKarte.classList.contains("active")) return;
   /* Nach der Fertig-Meldung des Servers (Schnellvorlauf) wäre jede
@@ -647,9 +667,10 @@ function karteZeigen() {
   if (fuehrungAktiv()) blockLesbarMachen(karte);
 }
 
-/* FEATURE-2026-08-29-01: Kategorie-Karten, die das Modell bereits geschrieben
+/** FEATURE-2026-08-29-01: Kategorie-Karten, die das Modell bereits geschrieben
    hat. Sie erscheinen NICHT hier im Live-Bereich, sondern in ihrem normalen
-   Layout weiter unten — und erst, wenn der Profiltext fertig getippt ist. */
+   Layout weiter unten — und erst, wenn der Profiltext fertig getippt ist.
+   @type {Record<Ansicht, LiveKarte[]>} */
 let liveKarten = { standard: [], beast: [] };
 
 /**
@@ -664,6 +685,7 @@ let liveKarten = { standard: [], beast: [] };
  * `fest >= text.length` heißt: Der Tippeffekt hat den gelieferten Text
  * eingeholt. Im Betrieb ist der Profiltext lange vor den Karten fertig — das
  * Modell schreibt ihn zuerst —, die Bedingung greift also rechtzeitig.
+ * @type {Record<Ansicht, number>}
  */
 let zuletztGezeigt = { standard: 0, beast: 0 };
 /* Schritt 2 der Reihenfolge passiert genau einmal je Lauf; der Wert ist der
@@ -737,18 +759,21 @@ function allesAufdecken() {
   document.querySelectorAll(".lv-verdeckt").forEach((el) => el.classList.remove("lv-verdeckt"));
 }
 
-/* Das aktuelle Tipp-Tempo in Zeichen pro Sekunde — bei JEDEM Tick neu, denn
+/** Das aktuelle Tipp-Tempo in Zeichen pro Sekunde — bei JEDEM Tick neu, denn
    der Rest wächst mit jeder Welle und schrumpft mit jedem Zeichen. Nach der
-   Fertig-Meldung des Servers gilt stattdessen das Schnellvorlauf-Tempo. */
+   Fertig-Meldung des Servers gilt stattdessen das Schnellvorlauf-Tempo.
+   @param {Livelauf} mein
+   @param {number} rest */
 function aktuellesTempo(mein, rest) {
-  if (mein.schnellvorlauf) return mein.vorlaufTempo;
+  if (mein.schnellvorlauf) return /** @type {number} */ (mein.vorlaufTempo);
   return Math.min(Math.max(rest / ZIEL_ABTROPF_SEKUNDEN, MIN_ZEICHEN_PRO_SEKUNDE), MAX_ZEICHEN_PRO_SEKUNDE);
 }
 
-/* ── Tipp-Schleife (Matrix-Dekodierung) ──────────────────────────────────
+/** ── Tipp-Schleife (Matrix-Dekodierung) ──────────────────────────────────
    Unregelmäßiger Klang-Rhythmus wie im Film: Zufallsabstand 3–15 Zeichen,
    15 % Chance auf eine verlängerte Atempause, Anschlagstärke 0,5–1,05 —
-   ein fester Takt wirkt maschinell und stressig. */
+   ein fester Takt wirkt maschinell und stressig.
+   @param {Livelauf} mein */
 async function tippSchleife(mein) {
   let naechsterTon = 3;
   while (!mein.stop) {
@@ -826,6 +851,8 @@ async function tippSchleife(mein) {
  * wenn der Server-Extraktor eine halb angekommene Escape-Sequenz spaeter
  * sauber aufloest. Gegen den ganzen Puffer geprueft koennte genau so ein
  * Zwischenstand die Anzeige dauerhaft einfrieren.
+ * @param {Tippstand} puffer
+ * @param {string|null} neu
  */
 function uebernehmen(puffer, neu) {
   if (typeof neu !== "string") return;
@@ -843,6 +870,7 @@ function uebernehmen(puffer, neu) {
  * der neue Text tippt wie bei einem neuen Lauf. Eigenes Scrollen behaelt den
  * Vorrang; die Fotodaten bleiben stehen (datenAusVorversuch). `mitAuge` false:
  * Das Ergebnis ist schon da (versuchAbgleichen), gleich wird gerendert.
+ * @param {boolean} mitAuge
  */
 function vonVornBeginnen(mitAuge) {
   if (!lauf) return;
@@ -866,7 +894,9 @@ function vonVornBeginnen(mitAuge) {
   augeInsBild();
 }
 
-/* Neuer Versuch? Dann von vorn; aelterer Versuch? Dann verwerfen (false). */
+/** Neuer Versuch? Dann von vorn; aelterer Versuch? Dann verwerfen (false).
+ * @param {number|undefined} versuch
+ * @param {boolean} mitAuge */
 function versuchPruefen(versuch, mitAuge) {
   const v = Number.isInteger(versuch) && versuch > 1 ? versuch : 1;
   if (v < aktuellerVersuch) return false;
@@ -883,12 +913,14 @@ function versuchPruefen(versuch, mitAuge) {
  * fragte): Den Text der verworfenen Antwort nicht noch zu Ende tippen, sondern
  * verwerfen — gerendert wird dann direkt, ohne Enthuellung (api.js ruft das
  * vor dem Schnellvorlauf).
+ * @param {number|undefined} versuch
  */
 export function versuchAbgleichen(versuch) {
   if (enthuellungGestartet) return;
   versuchPruefen(versuch, false);
 }
 
+/** @param {Livewelle} texte */
 export function welle(texte) {
   if (!texte || typeof texte.standard !== "string") return;
   /* Späte Wellen nach Beginn der Enthüllung ändern nichts mehr. */
@@ -913,10 +945,10 @@ export function welle(texte) {
   /* FEATURE-2026-08-29-01: Karten derselben Welle mitnehmen. Nur wachsende
      Listen übernehmen — eine kürzere Lieferung ist eine überholte Antwort,
      genau wie beim Text. Gezeigt werden sie erst, wenn der Text steht. */
-  for (const [modus, neue] of [
+  for (const [modus, neue] of /** @type {const} */ ([
     ["standard", texte.kartenStandard],
     ["beast", texte.kartenBeast],
-  ]) {
+  ])) {
     if (Array.isArray(neue) && neue.length > liveKarten[modus].length) liveKarten[modus] = neue;
   }
   kartenPruefen();
@@ -953,7 +985,8 @@ export function welle(texte) {
   }
 }
 
-/* Der Rest des gerade gezeigten Puffers soll in rund fünf Sekunden durch sein. */
+/** Der Rest des gerade gezeigten Puffers soll in rund fünf Sekunden durch sein.
+ * @param {Livelauf} mein */
 function vorlaufTempoSetzen(mein) {
   const p = mein.puffer[mein.aktiv];
   mein.vorlaufTempo = Math.max(
@@ -962,6 +995,7 @@ function vorlaufTempoSetzen(mein) {
   );
 }
 
+/** @param {{ standard?: string, beast?: string }} texte */
 export function schlusstext(texte) {
   /* Large 4 liefert den Text oft erst, wenn die Analyse schon fertig ist: Dann
      kam keine einzige Welle beim Browser an, und ohne diesen Schritt würde gar
@@ -985,6 +1019,7 @@ export function schlusstext(texte) {
  * endet das Tippen mitten im Wort mit einem harten Sprung ins Ergebnis.
  * Ohne gelaufenen Live-Text (oder bei reduzierter Bewegung, wo der Text
  * längst vollständig steht) löst es sofort auf.
+ * @returns {Promise<void>}
  */
 export function schnellVorlauf() {
   return new Promise((aufloesen) => {
@@ -1052,6 +1087,7 @@ export function hatLiveGelaufen() {
 
 /* ── Gestaffelte Enthüllung ──────────────────────────────────────────────── */
 
+/** @param {Element|null} el */
 function boxZeigen(el) {
   if (!el) return;
   el.classList.remove("lv-verdeckt");
@@ -1065,16 +1101,19 @@ function boxZeigen(el) {
   if (imSichtfeld(el)) popTon();
 }
 
-/* Balken des Datenwert-Diagramms auf 0 stellen (Enthüllung fährt sie aus). */
+/** Balken des Datenwert-Diagramms auf 0 stellen (Enthüllung fährt sie aus).
+ * @param {Element} dvKarte */
 function balkenVorbereiten(dvKarte) {
   dvKarte.classList.add("lv-balken");
-  dvKarte.querySelectorAll(".dv-bar-fill").forEach((f) => {
+  /** @type {NodeListOf<HTMLElement>} */ (dvKarte.querySelectorAll(".dv-bar-fill")).forEach((f) => {
     f.style.width = "0";
   });
 }
 
+/** @param {Element} dvKarte
+ * @param {boolean} sofort */
 function balkenAusfahren(dvKarte, sofort) {
-  dvKarte.querySelectorAll(".dv-bar-fill").forEach((f) => {
+  /** @type {NodeListOf<HTMLElement>} */ (dvKarte.querySelectorAll(".dv-bar-fill")).forEach((f) => {
     const breite = (f.dataset.barWidth || "0") + "%";
     if (sofort) f.style.width = breite;
     else
@@ -1084,11 +1123,15 @@ function balkenAusfahren(dvKarte, sofort) {
   });
 }
 
-/* Zählt den Euro-Betrag der Datenwert-Box von 0 auf den gerenderten Endwert
+/** Zählt den Euro-Betrag der Datenwert-Box von 0 auf den gerenderten Endwert
    hoch — sprachneutral: die Zahl wird aus dem fertigen Text gelesen und im
-   selben Format (Dezimalzeichen, Nachkommastellen) wieder eingesetzt. */
+   selben Format (Dezimalzeichen, Nachkommastellen) wieder eingesetzt.
+   @param {Element} el
+   @param {number} dauerMs
+   @param {Enthuellung} mein
+   @returns {Promise<boolean>} */
 async function betragHochzaehlen(el, dauerMs, mein) {
-  const endText = el.textContent;
+  const endText = /** @type {string} */ (el.textContent);
   const treffer = endText.match(/\d+(?:[.,]\d+)?/);
   if (!treffer) return true;
   const roh = treffer[0];
@@ -1137,6 +1180,7 @@ function abschlussAnzeigen() {
   document.dispatchEvent(new CustomEvent(PROFIL_FERTIG));
 }
 
+/** @param {Enthuellung} mein */
 function abschluss(mein) {
   /* Enthüllungs-Abschluss = Lauf-Ende: die Blick-Führung samt Wache in jedem
      Fall sauber abbauen (v3.0.3: der Zustand gilt für den ganzen Lauf). */
@@ -1162,6 +1206,7 @@ export function starteEnthuellung() {
     lauf = null;
   }
   if (enthuellung) enthuellung.stop = true;
+  /** @type {Enthuellung} */
   const mein = { stop: false };
   enthuellung = mein;
   enthuellungGestartet = true;
@@ -1256,7 +1301,7 @@ export function starteEnthuellung() {
        Standen die Kategorien schon waehrend der Analyse da, wird der Takt
        gestrafft: Der Blick hat den Bildschirm dann laengst erfasst, und die
        vollen Pausen wirken wie Warten ohne Grund. */
-    const takt = (voll) => (nurNeueBoxen ? Math.round(voll * 0.45) : voll);
+    const takt = (/** @type {number} */ voll) => (nurNeueBoxen ? Math.round(voll * 0.45) : voll);
     if (!(await warte(takt(600), mein))) return;
     boxZeigen(adsKarte);
     if (!(await warte(takt(1200), mein))) return;
@@ -1295,6 +1340,7 @@ export function enthuellungAbkuerzen() {
   /* Abgekürzt heißt beendet: die Blick-Führung des Laufs endet hier mit. */
   fuehrungBeenden();
   enthuellung = null;
+  /** @type {Partial<Enthuellungsteile>} */
   const e = mein.einheiten || {};
   (e.boxen || []).forEach((el) => el && el.classList.remove("lv-verdeckt"));
   (e.faktenKinder || []).forEach((el) => el.classList.remove("lv-verdeckt"));
@@ -1399,8 +1445,9 @@ export function zuruecksetzen() {
   fruehGezeigt = { daten: false, fakten: false };
 }
 
-/* Nur für Tests: verkürzt oder verlängert den Zeit-Anlauf gezielt —
-   echte 10 s wären mit Fake-Timern umständlich und ohne sie unbezahlbar. */
+/** Nur für Tests: verkürzt oder verlängert den Zeit-Anlauf gezielt —
+   echte 10 s wären mit Fake-Timern umständlich und ohne sie unbezahlbar.
+   @param {number} ms */
 export function _setzeTippAnlaufMsFuerTest(ms) {
   TIPP_ANLAUF_MS = ms;
 }

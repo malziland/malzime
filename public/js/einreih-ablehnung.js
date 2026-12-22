@@ -12,8 +12,8 @@ import { wakeLockStatus } from "./wake-lock.js";
 /**
  * Zeigt die passende Meldung und meldet die Ablehnung an die Fehlererfassung.
  * @param {number} status HTTP-Status der Ablehnung.
- * @param {object|null} rumpf Der gelesene Rumpf; null, wenn er kein JSON war.
- * @param {{myId: number, traceId: string, beginn: number, timings: object}} lauf
+ * @param {Ablehnungsrumpf|null} rumpf Der gelesene Rumpf; null, wenn er kein JSON war.
+ * @param {Durchgang} lauf
  */
 export function zeigeAblehnung(status, rumpf, lauf) {
   if (!zeigeEigenesFenster(status, rumpf)) {
@@ -32,8 +32,10 @@ export function zeigeAblehnung(status, rumpf, lauf) {
   });
 }
 
-/* Stundenlimit und Wartung haben eine eigene Anzeige statt der Statuszeile.
-   Antwort: ob eine davon gezeigt wurde. */
+/** Stundenlimit und Wartung haben eine eigene Anzeige statt der Statuszeile.
+   Antwort: ob eine davon gezeigt wurde.
+   @param {number} status
+   @param {Ablehnungsrumpf|null} rumpf */
 function zeigeEigenesFenster(status, rumpf) {
   if (status === 429 && rumpf && rumpf.blocked === "limit") {
     /* UX-2026-10-03-47: Nur der Limit-Hinweis, keine zweite Zeile. Er
@@ -49,7 +51,9 @@ function zeigeEigenesFenster(status, rumpf) {
   return false;
 }
 
-/* Der Schluessel des Textes fuer die Statuszeile. */
+/** Der Schluessel des Textes fuer die Statuszeile.
+ * @param {number} status
+ * @param {Ablehnungsrumpf|null} rumpf */
 function ablehnungsText(status, rumpf) {
   /* UX-2026-08-13-FE-02: Die volle Warteschlange ist im Workshop-Burst der
      ERWARTETE Fall, nicht ein Serverfehler. Vorher fiel er in den letzten Zweig

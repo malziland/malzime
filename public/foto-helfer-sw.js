@@ -37,7 +37,8 @@ self.addEventListener("activate", (event) => {
 /* Ein weiterer Tab, den die Hilfsdatei nicht von selbst steuert, bittet per
    Nachricht darum (js/foto-helfer.js, ZWEITER TAB). */
 self.addEventListener("message", (event) => {
-  if (event.data === "uebernehmen") event.waitUntil(self.clients.claim());
+  if (/** @type {ExtendableMessageEvent} */ (event).data === "uebernehmen")
+    /** @type {ExtendableMessageEvent} */ (event).waitUntil(self.clients.claim());
 });
 
 self.addEventListener("fetch", (event) => {
@@ -53,10 +54,11 @@ self.addEventListener("fetch", (event) => {
   event.respondWith(fotoZurueck(anfrage));
 });
 
+/** @param {Request} anfrage */
 async function fotoZurueck(anfrage) {
   try {
     const formular = await anfrage.formData();
-    const datei = formular.get("foto");
+    const datei = /** @type {File|null} */ (formular.get("foto"));
     if (!datei || typeof datei.arrayBuffer !== "function") {
       return new Response(null, { status: 400, headers: { "Cache-Control": "no-store" } });
     }
@@ -67,7 +69,7 @@ async function fotoZurueck(anfrage) {
     });
   } catch (err) {
     /* Nur der Fehlername geht an die Seite, kein Inhalt. */
-    const name = (err && err.name) || "Fehler";
+    const name = /** @type {string} */ (err && /** @type {Error} */ (err).name) || "Fehler";
     /* Die Anfrage geht an eine fremde Adresse (foto-lokal.invalid): ohne
        Expose-Kopf koennte die Seite den Fehlernamen nicht lesen. */
     return new Response(null, {

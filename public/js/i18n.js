@@ -5,15 +5,18 @@ import { mitFrist } from "./netz-hilfen.js";
 /* P1-K03: Alles auf der Seite wartet auf die Sprachdatei, auch ein gewaehltes
    Foto. Kommt sie nicht, geht es mit den Texten im HTML weiter. */
 const SPRACHDATEI_FRIST_MS = 15000;
+/** @param {string} adresse */
 const hole = (adresse) =>
   fetch(adresse).then((antwort) => {
     if (antwort.ok === false) throw new Error(`HTTP ${antwort.status}`);
     return antwort.json();
   });
+/** @param {string} adresse */
 const holeJson = (adresse) => mitFrist(hole(adresse), SPRACHDATEI_FRIST_MS);
 /* Dieses Ereignis meldet Texte, die erst nach der Frist kamen (initI18n). */
 export const SPRACHDATEI_SPAET = "malzime-sprachdatei-spaet";
 
+/** @type {Record<string, string|string[]>} */
 let strings = {};
 let lang = "de";
 let wahlNr = 0; /* zaehlt jede Sprachwahl, siehe setLanguage */
@@ -24,6 +27,7 @@ let wahlNr = 0; /* zaehlt jede Sprachwahl, siehe setLanguage */
  * Muss als erstes in app.js aufgerufen werden (await initI18n()).
  */
 export async function initI18n() {
+  /** @type {Promise<Record<string, string|string[]>>|null} */
   let laden = null;
   try {
     const manifest = await holeJson("/locales/manifest.json");
@@ -50,7 +54,7 @@ export async function initI18n() {
     console.warn("[i18n] Failed to load locale, using HTML fallback");
     strings = {};
     document.documentElement.lang = "de";
-    if (err && err.message === "zeitgrenze") {
+    if (err && /** @type {Error} */ (err).message === "zeitgrenze") {
       /* Nur zu langsam: Die Sprache bleibt gewaehlt, damit ein Foto schon in ihr
          analysiert wird, und die Texte kommen nach. Fehlt sogar das Manifest,
          ist die Sprache unbekannt; dann sind es die deutschen. */
@@ -64,6 +68,8 @@ export async function initI18n() {
   document.documentElement.lang = lang;
 }
 
+/** @param {Promise<Record<string, string|string[]>>} laden
+ * @param {string} fuer */
 function reicheTexteNach(laden, fuer) {
   laden.then(
     (geladen) => {
@@ -120,6 +126,23 @@ export async function setLanguage(neu) {
  * t("footer.copy", { year: 2026 })   → "© 2026 malziME • powered by malziland"
  * t("scan.messages")                 → ["Gesicht erkannt…", ...]
  * t("nicht.vorhanden")               → "nicht.vorhanden" (Key als Fallback)
+ *
+ * Zwei Schluessel sind Listen, alle anderen ein Text.
+ *
+ * @overload
+ * @param {"scan.messages"|"live.warten"} key
+ * @returns {string|string[]}
+ */
+/**
+ * @overload
+ * @param {string} key
+ * @param {Record<string, string|number>} [params]
+ * @returns {string}
+ */
+/**
+ * @param {string} key
+ * @param {Record<string, string|number>} [params]
+ * @returns {string|string[]}
  */
 export function t(key, params) {
   const value = strings[key];
@@ -129,7 +152,7 @@ export function t(key, params) {
   let result = value;
   if (params) {
     for (const [k, v] of Object.entries(params)) {
-      result = result.replaceAll(`{{${k}}}`, v);
+      result = result.replaceAll(`{{${k}}}`, /** @type {string} */ (v));
     }
   }
   return result;
@@ -160,15 +183,15 @@ export function applyTranslations() {
   });
 
   document.querySelectorAll("[data-i18n]").forEach((el) => {
-    const key = el.getAttribute("data-i18n");
+    const key = /** @type {string} */ (el.getAttribute("data-i18n"));
     const text = t(key);
     if (text !== key) el.textContent = text;
   });
 
   document.querySelectorAll("[data-i18n-alt]").forEach((el) => {
-    const key = el.getAttribute("data-i18n-alt");
+    const key = /** @type {string} */ (el.getAttribute("data-i18n-alt"));
     const text = t(key);
-    if (text !== key) el.alt = text;
+    if (text !== key) /** @type {HTMLImageElement} */ (el).alt = text;
   });
 
   /* 2026-08-13: Sprachabhängige Bildquelle. Die KI-Kennzeichnung ist in die
@@ -178,7 +201,7 @@ export function applyTranslations() {
      „AI GENERATED". Der Cache-Buster steht im HTML und bleibt erhalten — nur
      der Dateiname wird getauscht. */
   document.querySelectorAll("[data-i18n-src]").forEach((el) => {
-    const key = el.getAttribute("data-i18n-src");
+    const key = /** @type {string} */ (el.getAttribute("data-i18n-src"));
     const pfad = t(key);
     if (pfad !== key) {
       const buster = (el.getAttribute("src") || "").split("?")[1];
@@ -192,27 +215,27 @@ export function applyTranslations() {
      „Konfidenz". axe kann das nicht sehen — es prueft nur, DASS eine
      Beschriftung existiert, nicht in welcher Sprache. */
   document.querySelectorAll("[data-i18n-aria]").forEach((el) => {
-    const key = el.getAttribute("data-i18n-aria");
+    const key = /** @type {string} */ (el.getAttribute("data-i18n-aria"));
     const text = t(key);
     if (text !== key) el.setAttribute("aria-label", text);
   });
 
   document.querySelectorAll("[data-i18n-title]").forEach((el) => {
-    const key = el.getAttribute("data-i18n-title");
+    const key = /** @type {string} */ (el.getAttribute("data-i18n-title"));
     const text = t(key);
-    if (text !== key) el.title = text;
+    if (text !== key) /** @type {HTMLElement} */ (el).title = text;
   });
 
   document.querySelectorAll("[data-i18n-placeholder]").forEach((el) => {
-    const key = el.getAttribute("data-i18n-placeholder");
+    const key = /** @type {string} */ (el.getAttribute("data-i18n-placeholder"));
     const text = t(key);
-    if (text !== key) el.placeholder = text;
+    if (text !== key) /** @type {HTMLInputElement} */ (el).placeholder = text;
   });
 
   /* innerHTML for elements with embedded HTML (e.g. <strong> tags).
      Safe because strings come from our own locale files, not user input. */
   document.querySelectorAll("[data-i18n-html]").forEach((el) => {
-    const key = el.getAttribute("data-i18n-html");
+    const key = /** @type {string} */ (el.getAttribute("data-i18n-html"));
     const text = t(key);
     if (text !== key) el.innerHTML = text;
   });
@@ -281,7 +304,7 @@ function rechtsseitenAufSpracheStellen() {
     if (!roh) return;
     try {
       const ziel = new URL(roh, window.location.origin);
-      const neu = tabelle[ziel.pathname];
+      const neu = /** @type {Record<string, string>} */ (tabelle)[ziel.pathname];
       if (!neu) return;
       ziel.pathname = neu;
       a.setAttribute("href", ziel.pathname + ziel.search + ziel.hash);

@@ -18,8 +18,11 @@ import { getStoredJobId, offenerAuftrag } from "./auftrag-speicher.js";
    online" meldet oder das naechste Foto beginnt. Abgelegt wird dafuer nichts;
    die Liste lebt nur im Arbeitsspeicher der Seite. */
 const abgemeldet = new Set();
+/** @type {Array<{ jobId: string, resultToken: string }>} */
 let nachzuholen = [];
 
+/** @param {{ jobId: string, resultToken: string }} auftrag
+ * @param {() => void} beiFehlschlag */
 function sendeAbmeldung(auftrag, beiFehlschlag) {
   const adresse = `${JOB_STATUS_URL}?jobId=${encodeURIComponent(auftrag.jobId)}&token=${encodeURIComponent(auftrag.resultToken)}`;
   try {
@@ -29,6 +32,8 @@ function sendeAbmeldung(auftrag, beiFehlschlag) {
   }
 }
 
+/** @param {string|undefined} jobId
+ * @param {string|null|undefined} resultToken */
 export function meldeAuftragAb(jobId, resultToken) {
   if (!jobId || !resultToken || abgemeldet.has(jobId)) return;
   abgemeldet.add(jobId);
@@ -44,7 +49,7 @@ export function holeAbmeldungenNach() {
   for (const auftrag of offen) sendeAbmeldung(auftrag, () => {});
 }
 
-/* ── Welchen Auftrag holt der Tab gerade ab? ─────────────────────────────
+/** ── Welchen Auftrag holt der Tab gerade ab? ─────────────────────────────
    Die Seite fuehrt darueber Buch, statt es aus dem Tab-Speicher zu erraten.
    Der Speicher taugt dafuer nicht: Nach langer Pause im Hintergrund wird die
    Nummer dort vergessen (das Geraet gilt als weitergereicht), der Durchgang
@@ -57,7 +62,8 @@ export function holeAbmeldungenNach() {
    Seite nach einem Verbindungsabriss auf ihn wartet. Am Ziel (Ergebnis,
    gescheitert, verworfen) ist er es nicht mehr. Abgemeldet wird genau dann,
    wenn die Seite einen Auftrag in Arbeit FALLEN LAESST: ein anderes Foto
-   beginnt, oder sie gibt das Warten auf. */
+   beginnt, oder sie gibt das Warten auf.
+   @type {Auftragsmarke|null} */
 let inArbeit = null;
 
 /** Fuehrt die Abfrage eines Auftrags aus und haelt solange fest, dass der Tab
@@ -74,7 +80,11 @@ let inArbeit = null;
  *    Durchgang bekommt „verworfen" zurueck (mit `aufgegeben`), und die Meldung
  *    bittet ums erneute Hochladen, statt ein Ergebnis zuzusagen, das niemand
  *    mehr abholen kann.
- *  - Die Hoechstdauer des Wartens ist erreicht (`error.timeout`). */
+ *  - Die Hoechstdauer des Wartens ist erreicht (`error.timeout`).
+ * @param {string} jobId
+ * @param {string|null} resultToken
+ * @param {() => Promise<Ausgang|null>} abfrage
+ * @returns {Promise<Ausgang|null>} */
 export async function alsAuftragDesTabs(jobId, resultToken, abfrage) {
   const marke = { jobId, resultToken };
   inArbeit = marke;

@@ -25,7 +25,7 @@ const MINDESTHOEHE_PX = 50;
  * Prueft, ob der Ergebnisbereich nach dem Druckdialog unsichtbar geblieben ist,
  * und meldet ihn mit allen Messwerten.
  *
- * @param {(fehler: Error, kontext: object) => void} melde Meldefunktion (logClientError).
+ * @param {(fehler: Error, kontext: Fehlerkontext) => void} melde Meldefunktion (logClientError).
  * @param {Document} [dok] Dokument, gegen das gemessen wird.
  * @returns {boolean} true, wenn gemeldet wurde.
  */

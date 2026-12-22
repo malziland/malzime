@@ -2570,7 +2570,10 @@ stimmte trotzdem nicht ganz.
 **Restrisiko, bewusst getragen.** Stürzt der Browser in diesen Sekunden ab oder
 beendet Android ihn ohne Ankündigung, läuft auch `pagehide` nicht. Und schließt
 jemand den Tab, während die Anmeldung selbst noch läuft, hängt es am Browser, ob er
-das Abmelden noch ausführt (nicht gemessen). In diesen Fällen bleibt der Programmcode bis zum nächsten Besuch liegen; der meldet ihn ab.
+das Abmelden noch ausführt. Gemessen am 22.12.2026 in Chromium, je 6 Versuche: Tab zu, während die Hilfsdatei
+noch lädt: 6 von 6 blieben angemeldet; sofort zu ohne Verzögerung: 2 von 6; nach fertiger Anmeldung: 0 von 6.
+In diesen Fällen bleibt der Programmcode bis zum nächsten Besuch liegen; der meldet ihn ab (gemessen: danach 0
+übrig). Die Datenschutzerklärung nennt den Fall seit 5.10.1.
 
 **Verworfen (vorerst).** Die Hilfsdatei erst anmelden, wenn jemand die
 Fotoauswahl öffnet: Dann gäbe es das Fenster nur bei Menschen, die wirklich ein

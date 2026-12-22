@@ -35,13 +35,16 @@ describe("Schrift ohne Textsprung", () => {
   });
 
   it("hat je Staerke eine auf Poppins gestreckte Ersatzschrift, und jede Schriftangabe nutzt sie", () => {
-    for (const familie of ["Poppins Ersatz Arial", "Poppins Ersatz Roboto"]) {
+    /* Gemessene Breiten je Staerke (300, 400, 500, 700), siehe Kopf in styles.css. */
+    const GEMESSEN = {
+      "Poppins Ersatz Arial": ["110.2%", "111.5%", "112.8%", "107.5%"],
+      "Poppins Ersatz Roboto": ["113%", "112.3%", "112.6%", "113.9%"],
+    };
+    for (const [familie, breiten] of Object.entries(GEMESSEN)) {
       const bloecke = css.match(/@font-face\s*\{[^}]*\}/g).filter((b) => b.includes(`font-family: "${familie}"`));
       expect(bloecke).toHaveLength(4);
-      for (const block of bloecke) {
-        expect(block).toMatch(/size-adjust: 1[01]\d(\.\d)?%/);
-        expect(block).not.toContain("url(");
-      }
+      expect(bloecke.map((b) => b.match(/size-adjust: ([\d.]+)%/)[1]).map((w) => `${Number(w)}%`)).toEqual(breiten);
+      for (const block of bloecke) expect(block).not.toContain("url(");
     }
     const angaben = css.replace(/@font-face\s*\{[^}]*\}/g, "").match(/font-family:\s*"Poppins"[^;]*;/g);
     expect(angaben.length).toBeGreaterThan(0);

@@ -756,6 +756,28 @@ describe("Wiederaufnahme", () => {
     });
   });
 
+  it("ohne angehaltenen Text: halb gefuellte Karten verschwinden, sobald das Abholen beginnt", async () => {
+    h.plan.abfrage = () => new Promise(() => {});
+    h.plan.gemerkt = "alt-1";
+    api.resumeQueueJob({ force: true });
+    expect(elements.facts.innerHTML).toBe("");
+  });
+
+  it.each([
+    ["die Wiederaufnahme", () => api.resumeQueueJob({ force: true })],
+    ["ein neues Foto", () => api.analyzeImage()],
+  ])("%s stellt die Uhr des stillen Nachpruefens ab", async (_name, start) => {
+    h.plan.abfrage = nach(100, { error: "error.connectionLost", transient: true });
+    await analysiere();
+    expect(vi.getTimerCount()).toBe(1);
+    h.plan.abfrage = h.plan.lesen = () => new Promise(() => {});
+    h.plan.gemerkt = "neu-1";
+    state.lastPrepared = null;
+    start();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it("angehaltener Live-Text mit sichtbarer Karte: tippt weiter, nichts wird zurueckgesetzt", async () => {
     h.plan.pausiert = true;
     state.wartetAufVerbindung = true;

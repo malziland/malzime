@@ -74,7 +74,8 @@
           about you from a single photo. Everything it writes is a guess – often wrong, never proven.
         </p>
         <p>
-          The AI deliberately also guesses sensitive things such as origin or skin tone. That is exactly what malziME is
+          The AI deliberately also guesses sensitive things such as origin, skin tone, health or political
+          leaning. That is exactly what malziME is
           meant to show: that algorithms make such assumptions. These guesses are not stored permanently.
         </p>
         <p class="disclaimer__workshop">
@@ -114,10 +115,11 @@
           <p>
             Then you need permission from your parents or guardians to use a <strong>photo of yourself</strong>.
             Without that permission, please use one of the <strong>example photos</strong> – they work just the same.
+            It is best to use those with permission, too.
           </p>
           <p class="legal-fein">
-            This is required by the Austrian Data Protection Act (<span lang="de">Datenschutzgesetz</span>,
-            §&nbsp;4(4) DSG).
+            This is required by law (Art.&nbsp;8 GDPR and §&nbsp;4(4) of the Austrian Data Protection Act,
+            <span lang="de">Datenschutzgesetz, DSG</span>).
           </p>
         </div>
       </section>
@@ -151,7 +153,8 @@
           </li>
           <li>
             <strong>The AI analyses the photo.</strong> This is done by Mistral AI from Paris. Mistral receives the
-            photo – not your IP address and nothing that could identify you. From it, the AI writes two guessed profiles:
+            photo – but not your IP address, no name from us and no details about your device. What can be seen in the photo is
+            of course seen by the AI, including your face. From it, the AI writes two guessed profiles:
             “Serious” and “Beast”. For the ad suggestions in the Beast profile we ask the AI once more afterwards –
             without the photo, only with a few sentences from the profile it has just written itself.
           </li>
@@ -179,9 +182,10 @@
           <p><strong>Why:</strong> So that the queue works.</p>
         </div>
         <div class="legal-block legal-block--eintrag">
-          <h3>Your IP address <span class="dauer-plakette">about 10&nbsp;min</span></h3>
+          <h3>Your IP address with us <span class="dauer-plakette">about 10&nbsp;min</span></h3>
           <p><strong>How long:</strong> About 10&nbsp;minutes, only in working memory, never on a hard drive.</p>
           <p><strong>Why:</strong> Protection against misuse (too many requests in a row).</p>
+          <p>What Google keeps when the page loads is listed under “Who is involved”.</p>
         </div>
         <div class="legal-block legal-block--eintrag">
           <h3>Your finished profile (text only) <span class="dauer-plakette">about 15&nbsp;min</span></h3>
@@ -262,13 +266,13 @@
           <p><strong>Address:</strong> Mistral AI SAS, 15 Rue des Halles, 75001 Paris</p>
         </div>
         <div class="legal-block legal-block--eintrag">
-          <h3>Google <span class="ort-plakette">Belgium · EU</span></h3>
-          <p><strong>Receives:</strong> Our server, the queue and the database run there. When the page loads, Google's worldwide delivery network needs your device's IP address – as with every website; we don't receive it and don't store it.</p>
+          <h3>Google <span class="ort-plakette">Belgium · EU, website worldwide</span></h3>
+          <p><strong>Receives:</strong> Our server, the queue and the database run there. When the page loads, Google's worldwide delivery network needs your device's IP address – as with every website. We don't receive it. By its own account, Google keeps it for a few months to detect abuse.</p>
           <p><strong>Address:</strong> Google Ireland Ltd.</p>
         </div>
         <div class="legal-block legal-block--eintrag">
-          <h3>OpenStreetMap <span class="ort-plakette">United Kingdom</span></h3>
-          <p><strong>Receives:</strong> Only if you upload a photo with GPS data: the coordinates (also as a map section), your IP address and the usual browser details (browser type, language, that the request comes from malzi.me). Your browser asks directly, without going through us.</p>
+          <h3>OpenStreetMap <span class="ort-plakette">United Kingdom, map worldwide</span></h3>
+          <p><strong>Receives:</strong> Only if you upload a photo with GPS data: the coordinates (also as a map section), your IP address and the usual browser details (browser type, language, that the request comes from malzi.me). Your browser asks directly, without going through us. The map images come from a worldwide network, so possibly from outside the EU.</p>
           <p><strong>Address:</strong> OpenStreetMap Foundation</p>
         </div>
         <div class="legal-block legal-block--eintrag">
@@ -296,7 +300,7 @@
           </div>
           <div class="legal-block legal-block--eintrag">
             <h3>Withdrawing consent</h3>
-            <p>Simply close the page.</p>
+            <p>At any time: simply close the page. If your photo is still waiting then, we discard it after a few minutes unless the analysis has started by that time. If it is already running, we delete the photo and the result within the periods listed above. What happened up to that point remains lawful.</p>
           </div>
           <div class="legal-block legal-block--eintrag">
             <h3>Objecting</h3>
@@ -403,8 +407,8 @@ sh scripts/pruefe-live.sh</code></pre>
         <h3>Legal bases</h3>
         <p>
           Your photo and the OpenStreetMap request: your <strong>consent</strong> (Art.&nbsp;6(1)(a) GDPR) – you give it
-          by uploading a photo; under 14, your parents' consent is also required (§&nbsp;4(4) DSG). No upload, no
-          processing. The secure operation of the website – abuse protection, reports, logs and the evaluation of the
+          by uploading a photo; under 14, your parents' consent is also required (§&nbsp;4(4) DSG). This is voluntary: without an
+          upload we do not process any photo of you. The secure operation of the website – abuse protection, reports, logs and the evaluation of the
           child-protection filter – and answering emails: our <strong>legitimate interest</strong> (Art.&nbsp;6(1)(f)
           GDPR).
         </p>
@@ -420,23 +424,45 @@ sh scripts/pruefe-live.sh</code></pre>
           commitment. <strong>Zero Data Retention</strong> is enabled for our organisation, confirmed in writing by
           Mistral on 11&nbsp;August&nbsp;2026: inputs and outputs are not stored or logged for longer than technically
           required to produce the answer. Mistral still checks requests automatically for illegal content such as child
-          abuse or violence. We last verified and documented these commitments directly in the Mistral dashboard on
+          abuse or violence. If this check is triggered, Mistral may keep the request for longer. We last verified and documented these commitments directly in the Mistral dashboard on
           11&nbsp;August&nbsp;2026; we check them again at least every six months and before major releases. Contractual
           basis:
           <a href="https://legal.mistral.ai/terms/data-processing-addendum" target="_blank" rel="noopener" tabindex="0"
             >Mistral Data Processing Addendum</a
-          >. Mistral's data protection officer: <a href="mailto:DPO@mistral.ai" tabindex="0">DPO@mistral.ai</a>.
+          >. Mistral's data protection contact:
+          <a href="mailto:privacy@mistral.ai" tabindex="0">privacy@mistral.ai</a>.
         </p>
         <h3>Google</h3>
         <p>
-          Google Ireland Limited only provides the infrastructure: Firebase Hosting for the website, Cloud Functions for
-          our server, Cloud Storage for the queue and Cloud Firestore for the counter and queue management – all in the
-          region <code>europe-west1</code> (Belgium). Your browser sends your photo and all analysis data directly there,
-          not through the worldwide delivery network. Google processes the data as a <strong>processor</strong>
+          Google Ireland Limited only provides the technology. Running in Belgium (region <code>europe-west1</code>) are: Cloud
+          Functions for our server, Cloud Storage and Cloud Tasks for the queue, and Cloud Firestore for the counter and
+          management. The website itself is delivered by Firebase Hosting through a worldwide network, also with the
+          company Fastly from the USA. Only your IP address and the usual browser details are involved there. Your browser
+          sends your photo and all analysis data directly to Belgium, not through this network. Google processes the data as a <strong>processor</strong>
           (Art.&nbsp;28 GDPR) and may not use it for its own purposes. Contractual basis:
           <a href="https://cloud.google.com/terms/data-processing-addendum" target="_blank" rel="noopener" tabindex="0"
             >Google Cloud Data Processing Addendum</a
+          >
+          and, for Firebase Hosting, the
+          <a
+            href="https://firebase.google.com/terms/data-processing-terms"
+            target="_blank"
+            rel="noopener"
+            tabindex="0"
+            >Firebase Data Processing and Security Terms</a
           >. Since May 2026 we have used <strong>no Google AI services</strong> – neither Vertex AI nor Cloud Vision.
+        </p>
+        <p>
+          <strong>Google and the USA:</strong> Google Ireland belongs to the US group Google. Access from the USA therefore
+          cannot be ruled out entirely. For certified US companies there is an adequacy decision by the European Commission
+          (EU-US Data Privacy Framework); Google LLC is
+          <a
+            href="https://policies.google.com/privacy/frameworks?hl=en"
+            target="_blank"
+            rel="noopener"
+            tabindex="0"
+            >certified by its own account</a
+          >. Where the decision does not apply, the contract provides for standard contractual clauses (Art.&nbsp;46 GDPR).
         </p>
         <h3>OpenStreetMap</h3>
         <p>

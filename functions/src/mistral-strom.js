@@ -60,7 +60,9 @@ function datenDerZeile(zeile) {
   const nutzlast = zeile.slice(5).trim(); /* nimmt auch ein \r vor dem \n weg (CRLF) */
   if (nutzlast === "[DONE]") return undefined; /* Ende-Marker traegt keine Daten */
   try {
-    return JSON.parse(nutzlast);
+    const daten = JSON.parse(nutzlast);
+    /* Auch `null` oder eine Zahl ist gueltiges JSON, traegt aber nichts. */
+    return daten && typeof daten === "object" ? daten : undefined;
   } catch (_) {
     return undefined; /* defensiv: eine unlesbare Zeile kippt nicht den Aufruf */
   }

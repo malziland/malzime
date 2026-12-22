@@ -275,9 +275,20 @@ describe("Netzschicht: ein Aufruf", () => {
     });
   });
 
+  test("ein leeres Teil in der Inhaltsliste wird uebersprungen, der Rest zaehlt", async () => {
+    ki(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ choices: [{ message: { content: [null, { type: "text", text: "ja" }, 7] } }] }),
+    }));
+    const { wert, fehler } = await rufe();
+    expect(fehler).toBeUndefined();
+    expect(wert.text).toBe("ja");
+  });
+
   test("im Strom zaehlen nur ganze, lesbare Datenzeilen; ein halber Umlaut wartet auf seinen Rest", async () => {
     const bytes = new TextEncoder().encode(
-      ': Kommentar\n\nevent: x\ndata: {kaputt\ndata: {"choices":[{"delta":{"content":"ü"}}]}\ndata: {"usage":{"prompt_tokens":3}}\ndata: {"choices":[{"delta":{"content":"OHNE ZEILENENDE"}}]}'
+      ': Kommentar\n\nevent: x\ndata: {kaputt\ndata: null\ndata: 7\ndata: {"choices":[{"delta":{"content":"ü"}}]}\ndata: {"usage":{"prompt_tokens":3}}\ndata: {"choices":[{"delta":{"content":"OHNE ZEILENENDE"}}]}'
     );
     const schnitt = bytes.indexOf(0xc3) + 1;
     const stuecke = [bytes.slice(0, schnitt), bytes.slice(schnitt)];

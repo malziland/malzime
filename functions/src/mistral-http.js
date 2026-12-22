@@ -268,7 +268,7 @@ function textAusInhalt(inhalt) {
   if (typeof inhalt === "string") return inhalt;
   if (!Array.isArray(inhalt)) return "";
   return inhalt
-    .filter((c) => c.type === "text")
+    .filter((c) => c && c.type === "text")
     .map((c) => c.text)
     .join("");
 }

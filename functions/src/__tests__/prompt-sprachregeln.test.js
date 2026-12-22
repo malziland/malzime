@@ -7,8 +7,8 @@
  * den Alarm ausgelöst — zu Recht: Das Werkzeug läuft in Schulklassen, und dort
  * hat das Wort auch als Scherz nichts verloren.
  *
- * Der Filter meldet Fließtext nur, er schneidet nichts heraus (siehe
- * minor-safety.js, Abschnitt Fließtext). Die Vorbeugung gehört deshalb in den
+ * Bei Erwachsenen meldet der Filter Fließtext nur, er schneidet nichts heraus
+ * (siehe minor-safety-fliesstext.js). Die Vorbeugung gehört deshalb in den
  * Prompt: eine ausdrückliche Regel bei den gemeinsamen Regeln beider Modi,
  * direkt neben dem „kaukasisch"-Verbot.
  *

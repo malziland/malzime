@@ -410,3 +410,10 @@ describe("Karten", () => {
     expect(bericht.durchgerutscht).toEqual([]);
   });
 });
+
+test("ein sehr kurzer Anker zaehlt: Nur die Zahl 12 schuetzt wie jedes andere Kinderalter", () => {
+  const profil = { ad_targeting: ["Lego", "Tinder Gold"], categories: {} };
+  const bericht = applyMinorSafety({ normal: profil, boost: null }, { lang: "de", alterText: "12" });
+  expect(bericht).toMatchObject({ alter: 12, minderjaehrig: true });
+  expect(profil.ad_targeting).toEqual(["Lego"]);
+});

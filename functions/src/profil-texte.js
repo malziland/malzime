@@ -4,7 +4,7 @@
  * profil-texte.js — welche Felder eines Profils ein Mensch als Fliesstext liest.
  *
  * EINE LISTE fuer alle, die solche Texte pruefen: Kinderschutz-Filter und
- * Meldung (minor-safety.js) und die Live-Anzeige (minor-safety-saetze.js).
+ * Meldung (minor-safety-fliesstext.js) und die Live-Anzeige (minor-safety-saetze.js).
  * Bis 21.12.2026 zaehlte jede Stelle selbst auf und vergass die Ueberschrift
  * der Karte, die die KI ebenso frei schreibt wie den Text (P3-K01). Kommt ein
  * sichtbares Textfeld dazu, gehoert es HIERHER; der Test

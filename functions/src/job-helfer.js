@@ -20,6 +20,7 @@
  */
 
 const { isBeastAdsCallEnabled } = require("./feature-flags");
+const { nurBekannteKarte } = require("./protokoll-ohne-inhalt");
 const { lokalSchalterAn } = require("./lokale-schalter");
 
 /** Die Attrappe gibt es nur ausserhalb der Produktion — dort liefert
@@ -104,7 +105,7 @@ function loggeMinorSafety(safety, lang) {
       JSON.stringify({
         step: "minor-safety-durchbruch",
         lang,
-        felder: harteTreffer.map((d) => `${d.modus}.${d.feld}`),
+        felder: harteTreffer.map((d) => `${d.modus}.${nurBekannteKarte(d.feld)}`),
       })
     );
   }

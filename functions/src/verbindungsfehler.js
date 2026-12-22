@@ -27,6 +27,8 @@
  * nichts ueber den Menschen, der das Foto hochgeladen hat.
  */
 
+const { meldungOhneInhalt } = require("./protokoll-ohne-inhalt");
+
 /* Fehlercodes von Node.js/undici, die einen Abriss oder Ausfall der
    Verbindung bedeuten — nicht eine Antwort des Dienstes. */
 const VERBINDUNGS_CODES = new Set([
@@ -125,7 +127,7 @@ function meldeAbbruchMitNeuversuch({ profil, attempt, err }) {
       profil: profil || null,
       attempt,
       status: "abbruch-neuversuch",
-      error: err.message,
+      error: meldungOhneInhalt(err),
       ursache: ursacheVon(err),
     })
   );

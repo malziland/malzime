@@ -120,6 +120,7 @@ functions/src/       Firebase Cloud Functions 2nd Gen (Node 24, europe-west1) â€
   json-abgeschnitten.js  Die letzte Stufe davon: eine mitten im Text abgebrochene Antwort retten (letzte sichere Stelle suchen, kappen, offene Klammern schliessen)
   throttle.js        In-Memory-Semaphore gegen Mistral-Bursts (AKTIV: withMistralSlot umschliesst jeden Mistral-Call)
   verbindungsfehler.js  Verbindungsabriss zu einem fremden Dienst: erkennen, markieren, einmal neu versuchen, Teiltext retten, Grund protokollieren â€” nur Code und Kurztext, nie Adressen
+  protokoll-ohne-inhalt.js  Was vom Analyseweg ins Betriebsprotokoll darf: Fehlermeldungen ohne Text der KI (meldungOhneInhalt), Kartennamen nur aus unserer Liste (nurBekannteKarte)
   auth.js            HMAC-basierte Admin-Token + Nonces (createAdminToken, verifyAdminToken, createNonce, verifyNonce)
   domains.js         Zentrale CORS-/Origin-Whitelist (ALLOWED_ORIGINS)
   i18n.js            Backend-Locale-Loader (loadPrompts, loadAnimals, resolveLanguage)

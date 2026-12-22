@@ -30,6 +30,7 @@ const { setLiveText } = require("./jobs");
 const { geltendeWerte } = require("./betriebsprofil");
 const { loadImage } = require("./queue-storage");
 const { istUeberlast } = require("./ueberlast");
+const { meldungOhneInhalt } = require("./protokoll-ohne-inhalt");
 const { vermerkeAblehnung } = require("./guthaben-wache");
 
 /* Die kleinen Entscheidungen — ausgelagert, damit sie einzeln pruefbar sind. */
@@ -213,7 +214,7 @@ async function ersetzeBeastWerbung(mistral, profiles, lang, lauf) {
   } catch (err) {
     /* Nie die Analyse daran scheitern lassen — die Liste aus dem
        Hauptaufruf bleibt als Rueckfall stehen. */
-    console.log(JSON.stringify({ step: "beast-ads-skip", error: /** @type {Fehler} */ (err).message }));
+    console.log(JSON.stringify({ step: "beast-ads-skip", error: meldungOhneInhalt(/** @type {Fehler} */ (err)) }));
   }
   lauf.kiMs += Date.now() - werbeStart;
 }

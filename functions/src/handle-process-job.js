@@ -40,6 +40,7 @@ const { geltendeWerte } = require("./betriebsprofil");
 const { deleteImage } = require("./queue-storage");
 const { redispatchJobLocal } = require("./cloud-tasks");
 /* FEATURE-2026-08-29-02: Jede erfolgreiche Analyse meldet ihre Dauer. */
+const { meldungOhneInhalt } = require("./protokoll-ohne-inhalt");
 const { merkeDauer } = require("./durchsatz");
 
 /** Antwort an Cloud Tasks: 200 heisst "erledigt, nicht noch einmal".
@@ -278,12 +279,12 @@ async function speichereErsatz(err, job, jobId, start, ohneKennung) {
     JSON.stringify({
       step: "process-job",
       status: "error",
-      error: ohneKennung(err.message),
+      error: ohneKennung(meldungOhneInhalt(err)),
       totalMs: Date.now() - start,
     })
   );
   await ersatzErgebnisSpeichern(jobId, job, err && err.code === "ergebnis_speichern" ? err.code : null).catch((e) =>
-    console.log(JSON.stringify({ warning: "completeJob-error", error: ohneKennung(e.message) }))
+    console.log(JSON.stringify({ warning: "completeJob-error", error: ohneKennung(meldungOhneInhalt(e)) }))
   );
 }
 

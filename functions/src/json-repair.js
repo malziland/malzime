@@ -298,6 +298,14 @@ function boundProfileLevel(level) {
 function applyBounds(parsed) {
   if (!parsed || typeof parsed !== "object") return null;
 
+  /* Ein Modus, der kein Objekt ist (blosser Text, Liste, Zahl), ist kein Profil:
+     Er fehlt, und die Nachfrage holt ihn. Stehen gelassen, scheiterte das
+     Nachtragen, und die Fehlermeldung zitierte seinen Text (22.12.2026). */
+  for (const modus of /** @type {const} */ (["standard", "beast"])) {
+    const ebene = parsed[modus];
+    if (ebene !== undefined && (!ebene || typeof ebene !== "object" || Array.isArray(ebene))) delete parsed[modus];
+  }
+
   /* Single-Large-Pfad: die beiden Modus-Ebenen mitnehmen. */
   boundProfileLevel(parsed.standard);
   boundProfileLevel(parsed.beast);

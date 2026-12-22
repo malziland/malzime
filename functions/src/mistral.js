@@ -41,6 +41,7 @@ const {
   neuversuchNachLeererAntwort,
   hatRettbarenTeiltext,
 } = require("./verbindungsfehler");
+const { meldungOhneInhalt } = require("./protokoll-ohne-inhalt");
 
 const { extrahiereLiveText, escapeXml, ohneWerbeAbsagen } = require("./mistral-antwort");
 const { fehlendeKarten, ergaenze, istAbsage } = require("./mistral-nachfrage");
@@ -195,7 +196,7 @@ async function ergaenzeFehlendeKarten(parsed, prompts, frage) {
     const nachgeliefert = await frage(hinweis);
     if (nachgeliefert) ergaenze(parsed, nachgeliefert);
   } catch (err) {
-    meldeNachfrage("incomplete-retry-failed", { error: /** @type {Fehler} */ (err).message });
+    meldeNachfrage("incomplete-retry-failed", { error: meldungOhneInhalt(/** @type {Fehler} */ (err)) });
   }
 }
 
@@ -382,7 +383,7 @@ function meldeWerbeFehler(err, messung) {
       alert: "beast-ads-failed",
       step: "mistral-beast-ads",
       status: "failed",
-      error: err.message,
+      error: meldungOhneInhalt(err),
       /* Grund eines Abrisses, ohne Adressen (verbindungsfehler.js). */
       ursache: ursacheVon(err),
     })
@@ -601,7 +602,7 @@ function meldeGescheitertenVersuch(err, attemptLabel, profil) {
       profil,
       attempt: attemptLabel,
       status: attemptLabel === "retry" ? "nachfrage-gescheitert" : "error",
-      error: err.message,
+      error: meldungOhneInhalt(err),
       /* `timeout` trennt „das Modell war zu langsam" von „die API war weg" —
          ohne diese Unterscheidung ist im Protokoll nicht zu erkennen, ob eine
          Zeitgrenze zu knapp sitzt oder Mistral eine Stoerung hat. */

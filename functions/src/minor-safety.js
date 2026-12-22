@@ -86,7 +86,7 @@ const { untereAltersgrenze, obereAltersgrenze, istAlterUnlesbar } = require("./a
    Stufe 2 gilt nur fuer WERBUNG (ad_targeting) und nur bei moeglicherweise
    Minderjaehrigen (Untergrenze bis SCHUTZ_BIS, siehe oben).
    Fuer die Manipulations-Trigger wird sie bewusst NICHT angewandt — siehe
-   applyMinorSafety. */
+   verstossImEintrag. */
 const WOERTER = require("./minor-safety-woerter");
 const saetzeFilter = require("./minor-safety-saetze"); /* ganze Saetze entfernen, 09.11.2026 */
 const fliesstextPruefung = require("./minor-safety-fliesstext"); /* Fazit, Karten, Ueberschriften */

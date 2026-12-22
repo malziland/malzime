@@ -140,15 +140,15 @@ const KIND_BIS = 13;
 const UNGEFAEHR =
   "(?:(?:ca\\.?|circa|zirka|etwa|ungef\u00e4hr|ungefaehr|rund|knapp|about|around|approx\\.?|approximately|roughly|~)\\s*)?";
 const NUR_OBERES_ENDE = new RegExp(
-  "(?<!\\p{L})(?<!(?:nicht|keinesfalls|keineswegs|nie|not|never)\\s{1,3})" +
-    "(?:unter|bis(?:\\s+zu)?|h\u00f6chstens|hoechstens|maximal|max\\.?|j(?:\u00fc|ue)nger\\s+als|" +
-    "(?:nicht|kaum)\\s+(?:\u00e4|ae)lter\\s+als|noch\\s+(?:nicht|keine)|(?:under|below)(?:\\s+(?:the\\s+)?age(?:\\s+of)?)?|less\\s+than|up\\s+to|" +
-    "at\\s+most|younger\\s+than|(?:not|no)\\s+older\\s+than|not\\s+yet|u\\s?-?|<\\s?=?|\u2264)" +
-    `\\s*(?:(?:die|den|dem|der)\\s+)?${UNGEFAEHR}(\\d{1,2})(?!\\d)(?:\\s*(?:oder|or)\\s*(\\d{1,2})(?!\\d))?`,
+  "(?<!\\p{L})(?<!(?:nicht|keinesfalls|keineswegs|nie|not|never|no|nothing|hardly|\\p{L}+n['\u2019]t)\\s{1,3})" +
+    "(?:unter|bis(?:\\s+zu)?|h\u00f6chstens|hoechstens|maximal|max\\.?|j(?:\u00fc|ue)nger\\s+als|(?:nicht\\s+mehr|weniger)\\s+als|" +
+    "(?:nicht|kaum)\\s+(?:\u00e4|ae)lter\\s+als|noch\\s+(?:nicht|keine)|under|below|(?:less|fewer)\\s+than|up\\s+to|" +
+    "at\\s+most|younger\\s+than|(?:not|no)\\s+(?:older|more)\\s+than|not\\s+yet|u\\s?-?|<\\s?=?|\u2264)" +
+    `\\s*(?:(?:die|den|dem|der|zum)\\s+)?(?:vollendeten?\\s+|Alter\\s+von\\s+|(?:the\\s+)?age\\s+(?:of\\s+)?)?${UNGEFAEHR}(\\d{1,2})(?!\\d)(?:\\s*(?:oder|or)\\s*(\\d{1,2})(?!\\d))?`,
   "iu"
 );
 const ODER_JUENGER =
-  /(?<!\d)(\d{1,2})(?!\d)\s*(?:jahren?\s+|years?\s+(?:old\s+)?)?(?:oder|und|or|and)\s+(?:j(?:\u00fc|ue)nger|darunter|younger|under|below)(?!\p{L})/iu;
+  /(?<!\d)(\d{1,2})(?!\d)\s*(?:jahren?\s+|years?\s+(?:old\s+)?)?(?:oder|und|or|and)\s+(?:j(?:\u00fc|ue)nger|darunter|weniger|younger|under|below|less)(?!\p{L})/iu;
 /* "Trainer der U16": Die Zahl gehoert zur Mannschaft. Nur das; Woerter wie
    "erwachsen" heben nichts auf ("noch nicht erwachsen"). */
 const FREMDE_GRUPPE = /(?:trainer|trainerin|coach|betreuer|betreuerin)\s+(?:der|einer|of|for)\s+(?:the\s+|an?\s+)?$/i;

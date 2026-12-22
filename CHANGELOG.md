@@ -10,10 +10,12 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
 - **Kommt die Sprachdatei im schwachen WLAN gar nicht an, holt die Seite sie weiter nach.** Das gilt
   jetzt auch, wenn der erste Abruf ohne Antwort hängt oder das Netz erst viel später zurückkommt.
+  Kommt sie minutenlang nicht, bleibt die Seite auf Deutsch.
 - **Kann das fertige Profil nach einem App-Wechsel oder Verbindungsabbruch nicht gezeigt werden,
   erscheint eine Meldung.** Bisher verschwand die Wartefigur ohne ein Wort.
 - **Kinderschutz: Weitere Schreibweisen einer Obergrenze werden erkannt,** etwa „less than 14“ oder
   „unter dem 16. Lebensjahr“. Auch dann gibt es keine Dating-Werbung.
+- Scheitert das Anzeigen mittendrin, bleibt neben der Meldung kein halbes Profil stehen.
 - Wer während der Analyse eine fremde Datei auf die Seite zieht, bricht sie nicht mehr ab.
 - Wer einen Sprachwechsel abbricht, während das Foto schon wartet, wartet nicht mehr mit.
 - Wird die Analyse während eines App-Wechsels fertig, tippt der Text trotzdem zu Ende.

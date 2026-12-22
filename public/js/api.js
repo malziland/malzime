@@ -5,7 +5,6 @@ import { gelesenesFoto } from "./foto-auswahl.js";
 import { startGeocoding } from "./geocoding.js";
 import { setStatus, textSetzen, startScanAnim, stopScanAnim, resetQueueWaiting } from "./ui.js";
 import * as liveAnzeige from "./live-anzeige.js";
-import * as realitaetsCheck from "./realitaets-check.js";
 import { t, getLanguage } from "./i18n.js";
 import { logClientError } from "./error-logger.js";
 import { generateTraceId } from "./client-context.js";
@@ -15,7 +14,7 @@ import { reiheEin } from "./einreichen.js";
 import { pollJob, JOB_STATUS_URL, MAX_POLL_DURATION_MS } from "./auftrag-abfrage.js";
 import { vorschauAusErgebnisFallsNoetig, showPhotoDeletedNotice } from "./foto-vorschau.js";
 import { meldeFotoFehler } from "./foto-fehler.js";
-import { meldeSichtbarenFehler, liveAbbrechenWegenFehler } from "./sichtbare-fehler.js";
+import { meldeSichtbarenFehler, liveAbbrechenWegenFehler, profilWegraeumen } from "./sichtbare-fehler.js";
 import { zeigeAblehnung } from "./einreih-ablehnung.js";
 import { renderQueueResult } from "./ergebnis-zeigen.js";
 import { acquireWakeLock, releaseWakeLock, wakeLockStatus } from "./wake-lock.js";
@@ -72,16 +71,7 @@ function vorigenDurchgangAbloesen() {
   /* v3.0: Reste eines vorigen Live-Erlebnisses (Karte, Verdeckungen) räumen —
      dieser Durchgang beginnt sauber, gelaufen ist für ihn noch nichts. */
   liveAnzeige.zuruecksetzen();
-  /* v3.1: Neues Foto = der Realitäts-Check des vorigen Ergebnisses ist
-     hinfällig — Antworten, Sperre, Ergebnis und Karte vollständig zurück. */
-  realitaetsCheck.zuruecksetzen();
-  elements.facts.innerHTML = "";
-  elements.privacy.innerHTML = "";
-  elements.gpsMap.innerHTML = "";
-  elements.targeting.innerHTML = "";
-  elements.dataValue.innerHTML = "";
-  elements.simulation.innerHTML = "";
-  elements.exportPdf.classList.add("export-btn--hidden");
+  profilWegraeumen();
 }
 
 /* v3.0.0: Das frühere Hinweis-Pop-up vor der Analyse ist ersatzlos entfernt

@@ -98,12 +98,11 @@ async function reicheTexteNach(laden, fuer) {
   }
   if (texteDa || lang !== fuer) return; /* inzwischen umgeschaltet, auch hin und zurueck */
   if (!geladen) {
-    lang = "de"; /* kommt vorerst nicht: Die Seite steht auf Deutsch */
-    const wahl = wahlNr;
+    /* Kommt vorerst nicht: Die Seite steht auf Deutsch und bleibt es, denn ein
+       Foto kann inzwischen auf Deutsch hinausgegangen sein. */
+    lang = "de";
     const nochEinmal = () => {
-      if (texteDa || wahl !== wahlNr) return;
-      lang = fuer;
-      reicheTexteNach(hole(url), fuer);
+      if (!texteDa) reicheTexteNach(hole("/locales/de.json"), "de");
     };
     window.addEventListener("online", nochEinmal, { once: true });
     return;

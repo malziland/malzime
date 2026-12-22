@@ -6,7 +6,7 @@
  * Was nicht in der Liste steht, gibt es nicht. Damit kann keine Anfrage etwas
  * ausserhalb von public/ erreichen (K-K01, 21.12.2026; CodeQL js/path-injection).
  */
-import { readdirSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { join, sep } from "node:path";
 
 /** @param {string} wurzel
@@ -23,8 +23,9 @@ export function verzeichnis(wurzel) {
   };
   lesen();
   return (pfad) => {
-    /* Neue Datei seit dem Start? Einmal nachlesen. */
-    if (!liste.has(pfad)) lesen();
+    /* Seit dem Start neu oder geloescht (Zweigwechsel)? Einmal nachlesen. */
+    const bekannt = liste.get(pfad);
+    if (!bekannt || !existsSync(bekannt)) lesen();
     return liste.get(pfad) ?? null;
   };
 }

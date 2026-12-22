@@ -2,7 +2,7 @@
  * Die zwei lokalen Server (scripts/vorschau.mjs, scripts/e2e-server.mjs) geben
  * nur Dateien aus public/ heraus und nur an diesen Rechner (K-K01, 21.12.2026).
  */
-const { spawn } = require("node:child_process");
+const { spawn, spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const http = require("node:http");
 const net = require("node:net");
@@ -104,4 +104,18 @@ test("beide Server lauschen ueber lokal-lauschen.mjs", () => {
     expect(text).toMatch(/^(await )?lokalLauschen\(/m);
     expect(text).not.toMatch(/\.listen\(/);
   }
+});
+
+test("public-verzeichnis.mjs: neue Dateien kommen dazu, geloeschte fallen weg", () => {
+  const ordner = fs.mkdtempSync(path.join(os.tmpdir(), "public-"));
+  const code = `import { verzeichnis } from ${JSON.stringify(path.join(WURZEL, "scripts", "public-verzeichnis.mjs"))};
+    import fs from "node:fs";
+    const ordner = ${JSON.stringify(ordner)};
+    const datei = ordner + "/a.txt";
+    const suche = verzeichnis(ordner);
+    const da = () => console.log(suche("/a.txt") === datei ? "da" : suche("/a.txt"));
+    da(); fs.writeFileSync(datei, "x"); da(); fs.unlinkSync(datei); da();`;
+  const lauf = spawnSync("node", ["--input-type=module", "-e", code], { encoding: "utf8" });
+  fs.rmSync(ordner, { recursive: true });
+  expect(lauf.stdout.trim().split("\n")).toEqual(["null", "da", "null"]);
 });

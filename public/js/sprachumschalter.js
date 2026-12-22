@@ -473,9 +473,17 @@ function texteNachgereicht() {
   const gang = document.createTreeWalker(document.body, window.NodeFilter.SHOW_TEXT);
   while (gang.nextNode()) {
     const knoten = /** @type {Text} */ (gang.currentNode);
-    const text = knoten.data.includes(".") ? t(knoten.data.trim()) : null;
-    if (typeof text === "string" && text !== knoten.data.trim()) knoten.data = text;
+    knoten.data = nachgereicht(knoten.data);
   }
+  for (const bild of document.images) bild.alt = nachgereicht(bild.alt);
+}
+
+/** Der Text zu einem stehen gebliebenen Schluessel. Texte mit Auszeichnung oder
+ * Platzhalter setzt nur, wer die Werte kennt (realitaets-check.js).
+ * @param {string} alt */
+function nachgereicht(alt) {
+  const text = alt.includes(".") ? t(alt.trim()) : null;
+  return typeof text !== "string" || text === alt.trim() || /<|\{\{/.test(text) ? alt : text;
 }
 
 /** @param {string} ziel

@@ -153,6 +153,7 @@ initSprachumschalter({
 document.addEventListener(SPRACHDATEI_SPAET, () => {
   if (elements.imagePreview.querySelector(".photo-deleted-note")) showPhotoDeletedNotice();
   if (state.lastData) profilNeuZeichnen(state.lastData);
+  realitaetsCheck.ergebnisBeschriften();
 });
 
 /* Maintenance-Modal: Seite neu laden */

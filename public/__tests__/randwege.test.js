@@ -369,10 +369,16 @@ describe("Nachpruefung: Sprachdatei", () => {
     const vorher = abrufe;
     await vor(600000);
     expect(abrufe).toBe(vorher); /* endet von selbst */
+    /* Die Seite steht auf Deutsch und bleibt es, auch wenn Englisch wieder ginge. */
+    document.querySelector('.sprach-knopf[data-lang="de"]').click(); /* die stehende Sprache: aendert nichts */
     netz = true;
+    seite.waehle(foto("x"));
+    await vor(500);
     window.dispatchEvent(new Event("online"));
     await vor(70000);
-    expect(document.documentElement.lang).toBe("en");
+    expect(JSON.parse(seite.uploads()[0].optionen.body).lang).toBe("de");
+    expect(document.documentElement.lang).toBe("de");
+    expect(seite.$("scanText").textContent).not.toMatch(SCHLUESSEL);
   });
 
   it("Texte kommen waehrend des Live-Texts: kein Kuerzel bleibt stehen", async () => {
@@ -493,4 +499,81 @@ it("Nachpruefung: fertig waehrend des App-Wechsels, der Live-Text tippt zu Ende"
   sichtbar("visible");
   await vi.waitFor(() => expect(gesehen.some((s) => s.includes("der Schluss"))).toBe(true), FRIST);
   beobachter.disconnect();
+});
+
+describe("Abnahme des Umbaus (22.12.2026)", () => {
+  it("Realitaets-Check vor der Sprachdatei abgeschickt: Danach stehen dort echte Texte", async () => {
+    let da = false;
+    uhrStellen();
+    const laden = ladeSeite((u) => {
+      if (u.includes("/locales/en") && !da) return antwort({}, 404);
+      if (u.includes("/api/stats")) return antwort({ realitaetsCheck: { eingaben: 5000, mittelProzent: 61 } });
+      if (u.includes("/api/job-status")) return antwort({ status: "done", result: ergebnis("PROFIL") });
+      return undefined;
+    });
+    let bereit = false;
+    laden.then(() => (bereit = true));
+    while (!bereit) await vor(50);
+    seite = await laden;
+    (await import("../js/auftrag-speicher.js")).storeJobId("ALT", "ticket");
+    (await import("../js/api.js")).resumeQueueJob();
+    await vor(500);
+    document
+      .querySelectorAll("#rcZeilen .rc-optionen, #rcZeilen .rc-zeile")
+      .forEach((z) => z.querySelector("button")?.click());
+    seite.$("rcAbsenden").click();
+    expect(seite.$("rcAntwort").textContent).toContain("rc.antwort.perfekt");
+    da = true;
+    await vor(70000);
+    expect(seite.$("rcAntwort").innerHTML).toBe(TEXTE.en["rc.antwort.perfekt"]);
+    expect(document.getElementById("realCheck").textContent).not.toMatch(/\{\{|<strong|rc\.[a-z]/);
+  });
+
+  it("die Vorschau bekommt ihren Alternativtext nach", async () => {
+    let da = false;
+    uhrStellen();
+    const laden = ladeSeite((u) => (u.includes("/locales/en") && !da ? antwort({}, 404) : undefined));
+    let bereit = false;
+    laden.then(() => (bereit = true));
+    while (!bereit) await vor(50);
+    seite = await laden;
+    const bild = document.createElement("img");
+    bild.alt = "preview.alt";
+    seite.$("imagePreview").append(bild);
+    seite.$("facts").innerHTML = "<p>rc.duWert</p>"; /* Text mit Platzhalter: nie roh zeigen */
+    da = true;
+    await vor(70000);
+    expect(bild.alt).toBe(TEXTE.en["preview.alt"]);
+    expect(seite.$("facts").textContent).not.toContain("{{");
+  });
+
+  it("ohne Sprachdatei bleibt der deutsche Text mit Auszeichnung im HTML stehen", async () => {
+    document.body.innerHTML = '<p data-i18n-html="gibt.es.nicht">Text aus dem <strong>HTML</strong></p>';
+    (await import("../js/i18n.js")).applyTranslations();
+    expect(document.querySelector("p").textContent).toBe("Text aus dem HTML");
+  });
+
+  it("das Demo-Bild behaelt beim Sprachwechsel seine Cache-Kennung", async () => {
+    seite = await ladeSeite();
+    const bild = document.querySelector("[data-i18n-src]");
+    const kennung = bild.getAttribute("src").split("?")[1];
+    expect(kennung).toMatch(/^v=\d{10}$/);
+    document.querySelector('.sprach-knopf[data-lang="de"]').click();
+    await vi.waitFor(() => expect(document.documentElement.lang).toBe("de"), FRIST);
+    expect(bild.getAttribute("src")).toBe(`${TEXTE.de[bild.dataset.i18nSrc]}?${kennung}`);
+  });
+
+  it("scheitert das Zeichnen spaet, bleibt kein halbes Profil neben der Meldung", async () => {
+    const kaputt = ergebnis("PROFIL");
+    for (const p of Object.values(kaputt.profiles)) p.manipulation_triggers = [{ toString: null, valueOf: null }];
+    seite = await ladeSeite((u) =>
+      u.includes("/api/job-status") ? antwort({ status: "done", result: kaputt }) : undefined
+    );
+    seite.waehle(foto("x"));
+    await vi.waitFor(() => expect(seite.$("status").textContent.length).toBeGreaterThan(5), FRIST);
+    for (const id of ["facts", "privacy", "gpsMap", "targeting", "dataValue", "simulation"]) {
+      expect([id, seite.$(id)?.innerHTML]).toEqual([id, ""]);
+    }
+    expect(seite.state.lastData).toBeNull();
+  });
 });

@@ -147,6 +147,13 @@ describe("Realitäts-Check (v3.1)", () => {
     ]);
   });
 
+  it("Charakter: Stehen beide Karten da, gilt die Charakterkarte", () => {
+    const daten = menschDaten();
+    daten.profiles.normal.categories.persoenlichkeit = { label: "P", value: "ruhig", confidence: 0.5 };
+    rc.neuesErgebnis(daten);
+    expect(zitate()[3]).toContain("diszipliniert");
+  });
+
   it("Charakter: fehlt die Karte oder ihr Text, gilt die Persoenlichkeit", () => {
     const persoenlichkeit = { label: "P", value: "ruhig", confidence: 0.5 };
     for (const charakterzuege of [undefined, { label: "C", value: "", confidence: 0.5 }]) {

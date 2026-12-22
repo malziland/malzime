@@ -468,6 +468,8 @@ describe("Die Abfrage endet ohne Ergebnis", () => {
       "stopScanAnim | true",
       "textSetzen | #scanText | ",
       "abbrechen",
+      "realitaetsCheck.zuruecksetzen",
+      "state.lastData | null",
       "clearStoredJobId",
       "setStatus | T(error.queueAbandoned) | spur-1 | error.queueAbandoned",
       'logClientError | Fehler:error.queueAbandoned | {"phase":"auftrag-verworfen","wakeLock":"wach","requestId":"2","traceId":"spur-1","durationMs":3600}',
@@ -485,6 +487,8 @@ describe("Die Abfrage endet ohne Ergebnis", () => {
       "stopScanAnim | true",
       "textSetzen | #scanText | ",
       "abbrechen",
+      "realitaetsCheck.zuruecksetzen",
+      "state.lastData | null",
       "state.wartetAufVerbindung | false",
       "clearStoredJobId",
       "setStatus | T(error.queueFailed) | spur-1 | error.queueFailed",
@@ -540,6 +544,8 @@ describe("Ein Schritt scheitert", () => {
     const ende = h.spur.slice(h.spur.indexOf("abbrechen"));
     expect(ende.map((z) => z.replace(/"durationMs":\d+/, '"durationMs":0'))).toEqual([
       "abbrechen",
+      "realitaetsCheck.zuruecksetzen",
+      "state.lastData | null",
       "stopScanAnim | true",
       "textSetzen | #scanText | ",
       `setStatus | T(${schluessel}) | spur-1 | ${schluessel}`,
@@ -559,6 +565,8 @@ describe("Ein Schritt scheitert", () => {
     await analysiere();
     expect(nachSchritt("renderCurrentMode")).toEqual([
       "abbrechen",
+      "realitaetsCheck.zuruecksetzen",
+      "state.lastData | null",
       "stopScanAnim | true",
       "textSetzen | #scanText | ",
       "setStatus | T(error.networkError) | spur-1 | error.networkError",
@@ -874,6 +882,8 @@ describe("Wiederaufnahme", () => {
       "stopScanAnim | true",
       "textSetzen | #scanText | ",
       "abbrechen",
+      "realitaetsCheck.zuruecksetzen",
+      "state.lastData | null",
       "clearStoredJobId",
       ...(meldung
         ? [
@@ -897,6 +907,8 @@ describe("Wiederaufnahme", () => {
   const ende = (status) => [
     "clearStoredJobId",
     "abbrechen",
+    "realitaetsCheck.zuruecksetzen",
+    "state.lastData | null",
     "stopScanAnim | true",
     "textSetzen | #scanText | ",
     status,
@@ -991,6 +1003,8 @@ describe("Das Ergebnis", () => {
     await lauf;
     expect(nachSchritt("markiereErgebnisZustellung")).toEqual([
       "abbrechen",
+      "realitaetsCheck.zuruecksetzen",
+      "state.lastData | null",
       "setStatus | T(error.queueFailed) | spur-1 | error.queueFailed",
       'logClientError | Fehler:error.queueFailed | {"phase":"ergebnis-leer","wakeLock":"wach","traceId":"spur-1","requestId":"2"}',
       "state.isAnalyzing | false",

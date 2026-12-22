@@ -90,7 +90,7 @@ ZEILEN_GRENZEN = {
     "public/js/exif.js": 470,  # 22.12.2026 von 445: benannte Schritte samt Koepfen, keine neue Logik
     "functions/src/minor-safety.js": 450,  # neu 22.12.2026, vorher 395 Zeilen; dazu kamen nur Typangaben als Kommentare
     "public/js/realitaets-check.js": 505,
-    "public/js/sprachumschalter.js": 685,  # 22.12.2026 von 680: Der laufende Wechsel steht in state.sprachwechsel
+    "public/js/sprachumschalter.js": 700,  # 22.12.2026 von 680: laufender Wechsel in state.sprachwechsel; Texte nachreichen
     # BEFUND 31.08.2026 (Runde 3): Diese vier standen in KEINER Grenze und
     # waren damit von der Sperrklinke nicht erfasst. Die Grenzen sind der
     # gemessene Stand plus rund 5 Prozent Luft — wie bei allen anderen auch.

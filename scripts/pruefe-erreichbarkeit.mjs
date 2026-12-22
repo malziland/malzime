@@ -65,6 +65,10 @@ async function hole(url) {
   return antwort.text();
 }
 
+/** Der Verbindungsfehler, bei einem abgelaufenen Zertifikat in Klartext. */
+export const zertifikatFehler = (err) =>
+  err.code === "CERT_HAS_EXPIRED" ? new Error("Zertifikat ist abgelaufen") : err;
+
 /** Ablaufdatum des ausgelieferten Zertifikats. Ein abgelaufenes oder fremdes
  *  Zertifikat bricht die Verbindung ab; der Grund steht dann in der Meldung. */
 export function zertifikatAblauf(host, port = 443) {
@@ -81,9 +85,7 @@ export function zertifikatAblauf(host, port = 443) {
       fertig(ablauf);
     });
     leitung.setTimeout(GEDULD_MS, () => leitung.destroy(new Error("keine Antwort")));
-    leitung.on("error", (err) =>
-      scheitert(err.code === "CERT_HAS_EXPIRED" ? new Error("Zertifikat ist abgelaufen") : err)
-    );
+    leitung.on("error", (err) => scheitert(zertifikatFehler(err)));
   });
 }
 

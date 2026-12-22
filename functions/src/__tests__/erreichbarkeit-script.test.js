@@ -7,7 +7,8 @@
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
-const { spawnSync } = require("child_process");
+const { spawnSync, execFile, execFileSync } = require("child_process");
+const tls = require("tls");
 
 const WURZEL = path.join(__dirname, "../../..");
 const SKRIPT = path.join(WURZEL, "scripts/pruefe-erreichbarkeit.mjs");
@@ -118,5 +119,41 @@ describe("Nachtlauf", () => {
 
   test("eine Aenderung am Skript loest auf Zweigen einen Probelauf aus", () => {
     expect(kopf).toContain("      - scripts/pruefe-erreichbarkeit.mjs\n");
+  });
+});
+
+describe("Zertifikat, echte Verbindung zu einem Server auf diesem Rechner", () => {
+  const datei = (name) => path.join(dir, name);
+  let server;
+  beforeAll(async () => {
+    fs.writeFileSync(
+      datei("ssl.cnf"),
+      "[req]\ndistinguished_name=d\nx509_extensions=e\nprompt=no\n[d]\nCN=localhost\n[e]\nsubjectAltName=DNS:localhost\n"
+    );
+    const schluessel = ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "30", "-config", datei("ssl.cnf")];
+    execFileSync("openssl", [...schluessel, "-keyout", datei("k.pem"), "-out", datei("c.pem")], { stdio: "ignore" });
+    server = tls.createServer({ key: fs.readFileSync(datei("k.pem")), cert: fs.readFileSync(datei("c.pem")) });
+    server.on("tlsClientError", () => {});
+    await new Promise((bereit) => server.listen(0, "127.0.0.1", bereit));
+  });
+  afterAll(() => server.close());
+
+  const frage = (umgebung) =>
+    new Promise((fertig) => {
+      const code = `import { zertifikatAblauf, zertifikatFehler } from ${JSON.stringify(SKRIPT)};
+        console.log(zertifikatFehler({ code: "CERT_HAS_EXPIRED" }).message);
+        await zertifikatAblauf("localhost", ${server.address().port}).then(
+          (d) => console.log("TAGE", Math.round((d - Date.now()) / 86400000)), (e) => console.log("FEHLER", e.code));`;
+      const env = { ...process.env, ERREICHBARKEIT_ZERTIFIKAT: "", ...umgebung };
+      execFile("node", ["--input-type=module", "-e", code], { env }, (_err, aus) => fertig(aus));
+    });
+
+  test("ein vertrauenswuerdiges liefert sein Datum, ein fremdes bricht ab", async () => {
+    expect(await frage({ NODE_EXTRA_CA_CERTS: datei("c.pem") })).toContain("TAGE 30");
+    expect(await frage({})).toContain("FEHLER DEPTH_ZERO_SELF_SIGNED_CERT");
+  });
+
+  test("ein abgelaufenes wird beim Namen genannt", async () => {
+    expect(await frage({})).toContain("Zertifikat ist abgelaufen");
   });
 });

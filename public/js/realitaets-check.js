@@ -383,6 +383,20 @@ function antwortAnzeigen(score, vollDaneben) {
   }
 }
 
+/** Das gezeigte Ergebnis, fuer Texte, die erst danach kommen.
+ * @type {{ score: number, vollDaneben: string[] }|null} */
+let gezeigt = null;
+
+/** Alle Texte des Ergebnisses. Auch von app.js gerufen, wenn die Sprachdatei erst
+   nach dem Absenden kam: Die Karte ist dann eingefroren. */
+export function ergebnisBeschriften() {
+  if (!gezeigt) return;
+  vergleichAnzeigen(gezeigt.score);
+  antwortAnzeigen(gezeigt.score, gezeigt.vollDaneben);
+  /* A11y: die EINE Ansage der Prozentzahl — nie pro Animations-Schritt. */
+  if (elements.srAnnounce) elements.srAnnounce.textContent = t("rc.srErgebnis", { prozent: gezeigt.score });
+}
+
 function absenden() {
   /* Absenden nur einmal und nur vollständig beantwortet. */
   if (gesperrt || aktiveZeilen.length === 0 || Object.keys(antworten).length < aktiveZeilen.length) return;
@@ -413,11 +427,8 @@ function absenden() {
   if (elements.rcErgebnis) elements.rcErgebnis.hidden = false;
   popTon();
   ringAnzeigen(score);
-  vergleichAnzeigen(score);
-  antwortAnzeigen(score, vollDaneben);
-
-  /* A11y: die EINE Ansage der Prozentzahl — nie pro Animations-Schritt. */
-  if (elements.srAnnounce) elements.srAnnounce.textContent = t("rc.srErgebnis", { prozent: score });
+  gezeigt = { score, vollDaneben };
+  ergebnisBeschriften();
 }
 
 /* ── Öffentliche Schnittstelle ───────────────────────────────────────────── */
@@ -435,6 +446,7 @@ export function initRealitaetsCheck() {
 export function zuruecksetzen() {
   antworten = {};
   gesperrt = false;
+  gezeigt = null;
   aktiveZeilen = [];
   const karte = elements.realCheck;
   if (karte) {

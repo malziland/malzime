@@ -89,7 +89,7 @@ const { untereAltersgrenze, obereAltersgrenze, istAlterUnlesbar } = require("./a
    applyMinorSafety. */
 const WOERTER = require("./minor-safety-woerter");
 const saetzeFilter = require("./minor-safety-saetze"); /* ganze Saetze entfernen, 09.11.2026 */
-const { fliesstexte, festeUeberschrift } = require("./profil-texte");
+const fliesstextPruefung = require("./minor-safety-fliesstext"); /* Fazit, Karten, Ueberschriften */
 
 /* Text vor dem Vergleich vereinheitlichen: Gross/Klein, Umlaute und ß,
    zerlegte und Vollbreite-Zeichen, unsichtbare Trennzeichen (Cf), Akzente;
@@ -236,6 +236,12 @@ const { ohneHarteSaetze, liveOhneHarteWoerter, ohneAngefangeneWoerter } = saetze
   (text) => stichwort(IMMER_VERBOTEN, text) !== null
 );
 
+const pruefeFliesstexte = fliesstextPruefung({
+  hartesWort: (text) => stichwort(IMMER_VERBOTEN, text),
+  wortDerStufe2: (text) => stichwort(NUR_MINDERJAEHRIG, text),
+  ohneHarteSaetze,
+});
+
 const istBeiMinderjaehrigenVerboten = (eintrag, alsWerbung = true) =>
   stichwort(NUR_MINDERJAEHRIG, eintrag, alsWerbung) !== null;
 
@@ -344,31 +350,7 @@ function applyMinorSafety(profiles, opts = {}) {
     }
     bericht.werbung[modus] = Array.isArray(p.ad_targeting) ? p.ad_targeting.length : null;
 
-    /* ── Fliesstext: melden, und bei der harten Liste handeln ───────────
-       Welche Felder das sind, sagt profil-texte.js. Fazit und Kartentext: bei
-       moeglicherweise Minderjaehrigen faellt seit 09.11.2026 der ganze Satz
-       weg (ohneHarteSaetze), sonst bleibt der Text und wird gemeldet.
-       Ueberschrift einer Karte (P3-K01): Sie traegt keine Aussage und hat eine
-       feste Fassung; die steht dann da, unabhaengig vom Alter. Ein Wort der
-       Stufe 2 wird ueberall nur gezaehlt. */
-    for (const { feld, art, schluessel, text } of fliesstexte(p)) {
-      const hart = stichwort(IMMER_VERBOTEN, text);
-      const weich = hart === null && minderjaehrig ? stichwort(NUR_MINDERJAEHRIG, text) : null;
-      if (hart !== null) {
-        bericht.durchgerutscht.push({ modus, feld, grund: "immer", stichwort: hart });
-        if (art === "ueberschrift") {
-          const fest = festeUeberschrift(schluessel, opts.lang);
-          if (fest) p.categories[schluessel].label = fest;
-          else delete p.categories[schluessel];
-        } else if (minderjaehrig) {
-          const neu = ohneHarteSaetze(text);
-          if (art === "fazit") p.profileText = neu;
-          else if (neu && p.categories[schluessel]) p.categories[schluessel].value = neu;
-          else delete p.categories[schluessel];
-          bericht.satzEntfernt.push({ modus, feld });
-        }
-      } else if (weich !== null) bericht.durchgerutscht.push({ modus, feld, grund: "minor", stichwort: weich });
-    }
+    pruefeFliesstexte(p, modus, { minderjaehrig, lang: opts.lang }, bericht);
   }
 
   return bericht;

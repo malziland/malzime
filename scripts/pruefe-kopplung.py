@@ -238,7 +238,7 @@ ZEILEN_GRENZEN = {
     "functions/src/handle-job-status.js": 281,
     "functions/src/ergebnis-abholung.js": 100,
     "functions/src/handle-erinnerung.js": 300,  # 21.12.2026: taeglicher Lauf, ein Push je Woche (P5-K01)
-    "public/js/auftrag-abfrage.js": 160,
+    "public/js/auftrag-abfrage.js": 183,  # 22.12.2026 von 160: benannte Schritte samt Koepfen, keine neue Logik
     # 08.10.2026: aus api.js herausgeloest, als die Datei ueber ihre Grenze wuchs.
     "public/js/auftrag-abmelden.js": 115,
     "public/js/netz-hilfen.js": 115,  # 21.12.2026: Fristen fuer Antwort-Rumpf und Laden (P1-K03, P1-K06)

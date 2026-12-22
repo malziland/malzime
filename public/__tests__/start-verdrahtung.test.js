@@ -2,7 +2,7 @@
    (Schluss-Audit 22.12.2026): Jede dieser Zeilen liess sich loeschen, ohne dass
    ein Modultest rot wurde. */
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { ladeSeite, foto, exifMitDurchgereichtenBytes } from "./ganze-seite.js";
+import { ladeSeite, foto, antwort, TEXTE, exifMitDurchgereichtenBytes } from "./ganze-seite.js";
 vi.mock("../js/exif.js", (original) => exifMitDurchgereichtenBytes(original));
 
 let seite;
@@ -46,6 +46,43 @@ describe("Seitenstart", () => {
     feld.click();
     expect(gesetzt).toEqual([""]);
   });
+});
+
+it("nach einem Neuladen holt die Seite das offene Ergebnis von selbst ab", async () => {
+  seite = await ladeSeite((u) => {
+    /* Der gemerkte Auftrag liegt schon da, bevor die Seite ihn sucht. */
+    if (u.includes("manifest.json")) {
+      sessionStorage.setItem("malzime.queueJobId", "ALT");
+      sessionStorage.setItem("malzime.queueResultToken", "ticket");
+    }
+    return undefined;
+  });
+  await vi.waitFor(() =>
+    expect(seite.aufrufe.some((a) => a.u.includes("job-status") && a.u.includes("ALT"))).toBe(true)
+  );
+});
+
+it("zwei Beispielbilder kurz hintereinander: Nur das zweite wird gezeigt und analysiert", async () => {
+  let erstesDa;
+  seite = await ladeSeite((u) => {
+    if (!u.includes("/img/demo/") || erstesDa) return undefined;
+    return new Promise((fertig) => {
+      erstesDa = () => fertig(antwort(new Blob(["ERSTES"], { type: "image/jpeg" })));
+    });
+  });
+  const [eins, zwei] = document.querySelectorAll(".demo-thumb[data-demo]");
+  eins.click();
+  await vi.waitFor(() => expect(erstesDa).toBeTypeOf("function"));
+  zwei.click();
+  await vi.waitFor(() => expect(seite.uploads()).toHaveLength(1), { timeout: 5000 });
+  const datei = seite.state.lastFile;
+  const bild = seite.$("imagePreview").querySelector("img");
+  expect(bild.getAttribute("src")).toBe("blob:test");
+  expect(bild.alt).toBe(TEXTE.en["preview.alt"]);
+  erstesDa();
+  await new Promise((fertig) => setTimeout(fertig, 100));
+  expect(seite.state.lastFile).toBe(datei);
+  expect(seite.uploads()).toHaveLength(1);
 });
 
 it("Beispielbild gewaehlt: Die Ortsabfrage des vorigen Fotos bricht ab", async () => {

@@ -165,6 +165,15 @@ describe("gerade nicht lesbar", () => {
     expect(ausgabe.at(-1)).toBe(GUT);
     expect(gescheitert()).toBe(false);
   });
+  test("das Alter des Standes zaehlt ab dem Beginn des Lesens, nicht ab der Antwort", async () => {
+    await lies((zugriff) => {
+      jest.setSystemTime(START + 1500);
+      zugriff.mit(dokument());
+    });
+    jest.setSystemTime(START + 40000);
+    await lies(scheitert("weg"));
+    expect(ausgabe).toEqual([GUT, warnung("nicht lesbar: weg", 40000)]);
+  });
   test("schon der Zugriff auf die Datenbank wirft: wie jeder Lesefehler", async () => {
     mockWelt.sofortWurf = new Error("keine Verbindung");
     expect((await geltendeWerte()).grund).toBe("nicht lesbar: keine Verbindung");
@@ -240,5 +249,14 @@ describe("gleichzeitige Leser und Zwischenspeicher", () => {
     jest.setSystemTime(START + 30000);
     await lies(mit(dokument({}, "t2")));
     expect(ausgabe).toEqual([GUT, GUT.replace('"t1"', '"t2"')]);
+  });
+  test("ebenso derselbe Satz mit einem anderen Modell", async () => {
+    const { PROFILE, AKTIV } = require("../produktiv-satz"); /* der Testsatz passt nicht zu Large 4 */
+    const mitModell = (modell) => mit({ aktiv: AKTIV, profile: PROFILE, modell, modellFreigabe: modell });
+    await lies(mitModell(MISTRAL_MODEL));
+    jest.setSystemTime(START + 30000);
+    expect((await lies(mitModell("mistral-large-4"))).modell).toBe("mistral-large-4");
+    expect(ausgabe).toHaveLength(2);
+    expect(ausgabe[1]).toBe(ausgabe[0].replace(MISTRAL_MODEL, "mistral-large-4"));
   });
 });

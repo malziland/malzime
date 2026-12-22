@@ -217,6 +217,8 @@ describe("Mensch: beide Profile", () => {
     expect(ablauf).toContain('werbung ["Text B",["n1"],"en",{"alterText":"12","alterUnlesbar":true}]');
     expect(ablauf).toContain('kinderschutz [["neu"],{"lang":"en","alterText":"12","alterUnlesbar":true}]');
     expect(result.meta.alterUnlesbar).toBe(true);
+    welt.ki = beide({ alterAnker: "Teenager?", alterUnlesbar: false });
+    expect((await runPipeline(JOB)).result.meta.alterUnlesbar).toBe(true); /* der Filter liest es selbst */
     welt.filter = { alterUnlesbar: "ja" };
     welt.ki = beide({ alterAnker: "", alterUnlesbar: "ja" });
     expect((await runPipeline(JOB)).result.meta.alterUnlesbar).toBe(false);

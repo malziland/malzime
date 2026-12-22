@@ -49,7 +49,7 @@ async function frageStatus(jobId, resultToken) {
     throw new Error(`HTTP ${resp.status}`);
   }
   const data = /** @type {Statusantwort|null} */ (await resp.jsonMitTimeout());
-  if (!data) throw new Error("leerer Antwort-Rumpf");
+  if (data === null) throw new Error("leerer Antwort-Rumpf");
   /* Zeitstempel des letzten erfolgreichen Polls: Daran erkennt die
      Wiederaufnahme, ob diese Schleife noch lebt oder in einem eingefrorenen
      fetch feststeckt. */

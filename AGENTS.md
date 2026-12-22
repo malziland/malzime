@@ -82,6 +82,7 @@ functions/src/       Firebase Cloud Functions 2nd Gen (Node 24, europe-west1) �
                      Feld `modell` waehlt das Mistral-Modell (nur ERLAUBTE_MODELLE, jedes ausser Large 3 nur mit Feld `modellFreigabe`; Umschalten:
                      scripts/modell-umschalten.js)
   modell-einstellungen.js  Die erlaubten Mistral-Modelle und was am Aufruf je Modell anders ist; jedes ausser Large 3 nur mit bestaetigter Datenschutz-Zusage (modellHindernis); weitergereicht von config.js
+  betriebsprofil-lesen.js  Ein Lesevorgang des Einstellungsdokuments mit Zeitgrenze (der erste nach dem Start darf laenger dauern); meldet die Dauer einer zu spaeten Antwort (von betriebsprofil.js gerufen)
   betriebsprofil-kopplung.js  Welche Werte eines Satzes zusammenpassen muessen, auch zum gewaehlten Modell (reine Rechnung, von betriebsprofil.js aufgerufen)
   produktiv-satz.js  Die Werte fuer den echten Betrieb — Quelle fuer config/betriebsprofil und fuer die Spalte „heute“ der Doku
   test-satz.js       Der Einstellungssatz fuer die Tests, an einer Stelle

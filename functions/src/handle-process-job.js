@@ -30,9 +30,7 @@
 const { isLocalQueueMode, localQueueConcurrency } = require("./config");
 const { loggeMinorSafety } = require("./job-helfer");
 
-/* Der Analyseweg liegt in einer eigenen Datei: EIN Aufruf an die KI liefert
-   beide Profile. Was hier bleibt, ist die Annahme des Auftrags und das
-   Wegschreiben des Ergebnisses. */
+/* Der Analyseweg. Hier bleiben Annahme des Auftrags und Wegschreiben des Ergebnisses. */
 const { runPipeline } = require("./job-pipelines");
 const { incrementTotals, zaehlerNachtragen } = require("./counter");
 const { belegtesFreigeben } = require("./ruecknahme");

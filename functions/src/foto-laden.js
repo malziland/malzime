@@ -27,7 +27,7 @@ const { istVerbindungsabbruch } = require("./verbindungsfehler");
    unser Fach, sonst niemand. SECURITY-MODEL, 01.10.2026. */
 const WIEDERHOLBARE_STATUS = new Set([408, 429, 500, 502, 503, 504]);
 /* BLEIBT IM CODE — Schutzgrenze, keine Einstellung (wie LESE_ZEITLIMIT_MS in
-   betriebsprofil.js): Je Versuch hoechstens so lange, sonst haengt ein
+   betriebsprofil-lesen.js): Je Versuch hoechstens so lange, sonst haengt ein
    stockender Speicher die Analyse bis an Nodes eigene Grenzen (Minuten). Ein
    Foto ist klein (hoechstens 1280 Pixel, im Browser verkleinert). */
 const VERSUCH_ZEITLIMIT_MS = 30 * 1000;

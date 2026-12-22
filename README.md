@@ -62,6 +62,7 @@ functions/src/              Firebase Cloud Functions (2nd Gen, Node 24, europe-w
   db.js                     Firestore-Zugang (benannte Datenbank malzime-eu)
   betriebsprofil.js         Betriebswerte aus Firestore (config/betriebsprofil): Felder, Grenzen, Cache
   modell-einstellungen.js   Erlaubte Mistral-Modelle und was am Aufruf je Modell anders ist; Nano erst nach bestaetigter Datenschutz-Zusage
+  betriebsprofil-lesen.js   Ein Lesevorgang der Betriebswerte mit Zeitgrenze
   betriebsprofil-kopplung.js  Welche Werte eines Einstellungssatzes zusammenpassen muessen
   produktiv-satz.js         Betriebswerte fuer den echten Betrieb (Quelle fuer config/betriebsprofil)
   test-satz.js              Einstellungssatz fuer die Tests

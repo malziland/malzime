@@ -291,6 +291,7 @@ Für Google Cloud Tasks gibt es keinen Emulator. Im Lokal-Modus (`QUEUE_LOCAL=1`
 | `erinnerungs-waechter.js` | Wächter über Läufe und Zustände, deren Ausfall sonst niemand meldet: Lebenszeichen der Erinnerung und der täglichen Wache, nicht zugestellter Push der Erinnerung, Wartungsmodus länger als 60 Minuten an (vom Aufräumdienst je Lauf gerufen) |
 | `wachen-hilfen.js` | Was mehrere Wachen brauchen: Zeitgrenze um Datenbank-Zugriffe, Wiener Uhrzeit für die Nachrichten |
 | `modell-einstellungen.js` | Erlaubte Mistral-Modelle und was am Aufruf je Modell anders ist; Nano nur mit bestätigter Datenschutz-Zusage (weitergereicht von `config.js`) |
+| `betriebsprofil-lesen.js` | Ein Lesevorgang des Einstellungsdokuments mit Zeitgrenze (von `betriebsprofil.js` gerufen); meldet die Dauer einer zu späten Antwort |
 | `betriebsprofil-kopplung.js` | Welche Werte eines Satzes zusammenpassen müssen (reine Rechnung, von `betriebsprofil.js` aufgerufen) |
 | `produktiv-satz.js` | Betriebswerte für den echten Betrieb — Quelle für `config/betriebsprofil` |
 | `test-satz.js` | Einstellungssatz für die Tests |

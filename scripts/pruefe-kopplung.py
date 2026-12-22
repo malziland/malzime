@@ -88,10 +88,10 @@ ZEILEN_GRENZEN = {
     # BEFUND 31.08.2026 (Runde 3): Diese vier standen in KEINER Grenze und
     # waren damit von der Sperrklinke nicht erfasst. Die Grenzen sind der
     # gemessene Stand plus rund 5 Prozent Luft — wie bei allen anderen auch.
-    # ANGEHOBEN 19.11.2026 von 440 auf 455: Das Feld `modell` (Modellschalter,
-    # Vorgabe Christoph) wird dort gelesen, geprueft und protokolliert, wo der
-    # Satz gelesen wird — getrennt waere es ein zweiter Lesevorgang.
-    "functions/src/betriebsprofil.js": 455,
+    # GESENKT 22.12.2026 von 455: Den Datenbankzugriff mit seiner Zeitgrenze
+    # macht betriebsprofil-lesen.js.
+    "functions/src/betriebsprofil.js": 405,
+    "functions/src/betriebsprofil-lesen.js": 103,
     # GESENKT 22.12.2026 von 480: Was in der Anfrage steht, liest und prueft
     # foto-pruefung.js; hier stehen der Ablauf und jede Entscheidung, die an
     # Betriebswerten, Zaehlern oder Auftraegen haengt.
@@ -175,8 +175,8 @@ ZEILEN_GRENZEN = {
     "functions/src/jobs.js": 770,
     # Nach zwei Schnitten (Helfer, Analyse-Wege) von 679 auf 285 Zeilen.
     "functions/src/handle-process-job.js": 320,
-    # Die beiden Analyse-Wege.
-    "functions/src/job-pipelines.js": 400,
+    # Der Analyseweg. GESENKT 22.12.2026 von 400.
+    "functions/src/job-pipelines.js": 312,
     # Die kleinen Entscheidungen, die alle Wege brauchen.
     "functions/src/job-helfer.js": 150,
     # Die Sprachdateien sind Inhalt, kein Code — sie duerfen wachsen.
@@ -233,7 +233,7 @@ ZEILEN_GRENZEN = {
     # gleichzeitig, auf beide wird begrenzt gewartet, samt Begruendung.
     "functions/src/ruecknahme.js": 95,
     "functions/src/index.js": 425,  # 21.12.2026: Einstiege fangen je Pruefung ab, lesen dreimal (P5-K03/K10)
-    "functions/src/handle-reap.js": 357,
+    "functions/src/handle-reap.js": 326,  # 22.12.2026 von 357: eine Schleife fuer alle fuenf Zweige
     # GESENKT 22.12.2026 von 354: Das fertige Ergebnis gibt ergebnis-abholung.js heraus.
     "functions/src/handle-job-status.js": 281,
     "functions/src/ergebnis-abholung.js": 100,

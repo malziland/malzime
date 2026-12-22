@@ -902,6 +902,23 @@ describe("Wiederaufnahme", () => {
       "releaseWakeLock",
     ]);
   });
+
+  it("das Anzeigen scheitert: derselbe Ausgang, der Fehler geht nicht verloren", async () => {
+    h.plan.zeichnen = () => {
+      throw new Error("kaputt");
+    };
+    await nimmWiederAuf({ force: true });
+    expect(nachSchritt("renderCurrentMode")).toEqual([
+      "clearStoredJobId",
+      "stopScanAnim | true",
+      "textSetzen | #scanText | ",
+      "setStatus | ",
+      'logClientError | Fehler:kaputt | {"phase":"queue-resume","requestId":"1","traceId":"spur-1"}',
+      "state.isAnalyzing | false",
+      "state.uploadLaeuft | false",
+      "releaseWakeLock",
+    ]);
+  });
 });
 
 /* ── Ergebnis zeigen ────────────────────────────────────────────────────── */
@@ -990,6 +1007,17 @@ describe("Das Ergebnis", () => {
     document.getElementById("website").focus();
     await vi.advanceTimersByTimeAsync(400);
     expect(document.activeElement.id).toBe("website");
+  });
+
+  it("verschwindet das Element mit dem Fokus, geht er trotzdem auf das Ergebnis — ohne die Seite zu verschieben", async () => {
+    const fokus = vi.spyOn(elements.resultsPanel, "focus");
+    await analysiere();
+    document.activeElement.blur();
+    expect(document.activeElement).toBe(document.body);
+    await vi.advanceTimersByTimeAsync(310);
+    expect(document.activeElement.id).toBe("resultsPanel");
+    expect(fokus.mock.calls).toEqual([[{ preventScroll: true }]]);
+    fokus.mockRestore();
   });
 
   it("das Zeigen wartet auf den restlichen Live-Text", async () => {

@@ -77,6 +77,10 @@ function stellen(datei) {
         break;
       }
       if (j > i && /^\s*return\b/.test(zeilen[j])) break;
+      /* Ende der Funktion: Die Meldung der naechsten zaehlt nicht fuer diese
+         (Abnahme 22.12.2026 — seit dem Zerlegen stehen kurze Funktionen
+         dicht hintereinander, und drei fehlende Meldungen fielen nicht auf). */
+      if (j > i && /^[})]/.test(zeilen[j])) break;
     }
     ergebnis.push({ datei, zeile: i + 1, text: zeile.trim(), gemeldet });
   });

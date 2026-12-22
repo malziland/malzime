@@ -27,8 +27,9 @@ async function messe(muster, sourceType, text) {
     /* Ein `eslint-disable` in der Datei darf die Grenze nicht aushebeln. */
     allowInlineConfig: false,
     overrideConfig: [
+      { ignores: ["**/__tests__/**", "public/lib/**"] },
       {
-        files: ["**/*.js"],
+        files: ["**/*.{js,mjs,cjs}"],
         languageOptions: { ecmaVersion: 2024, sourceType },
         rules: { complexity: ["error", GRENZE] },
       },
@@ -73,8 +74,8 @@ function abweichungen(funde, liste) {
 describe("Funktionen haben hoechstens 15 Wege", () => {
   let gemessen;
   beforeAll(async () => {
-    const browser = await messe(["public/app.js", "public/foto-helfer-sw.js", "public/js/**/*.js"], "module");
-    const server = await messe(["functions/src/*.js", "functions/src/locales/**/*.js"], "commonjs");
+    const browser = await messe(["public/**/*.{js,mjs,cjs}"], "module");
+    const server = await messe(["functions/src/**/*.{js,mjs,cjs}"], "commonjs");
     gemessen = { funde: { ...browser.funde, ...server.funde }, dateien: browser.dateien + server.dateien };
     if (process.env.FUNKTIONEN_ZEIGEN) {
       const liste = Object.fromEntries(

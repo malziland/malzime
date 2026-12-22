@@ -24,6 +24,9 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 - **Der Analyse-Ablauf im Browser ist in benannte Schritte zerlegt.** Bisher stand er in
   einer Funktion mit 53 Verzweigungen, jetzt hat keine seiner Funktionen mehr als 15. Am
   Verhalten ändert sich nichts; 88 neue Tests halten jeden Ausgang samt Reihenfolge fest.
+- **Ebenso die Foto-Annahme des Servers:** Einlass (40 Verzweigungen), Statusabfrage (37) und
+  Laden des Fotos (21) bestehen aus benannten Schritten mit höchstens 9. Am Verhalten ändert
+  sich nichts; neue Tests halten jeden Ausgang samt Reihenfolge fest.
 - **Neue Funktionen haben höchstens 15 Verzweigungen.** Was darüber lag, steht auf einer
   Liste, die nur kürzer werden darf.
 

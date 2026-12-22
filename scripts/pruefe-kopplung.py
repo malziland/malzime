@@ -253,6 +253,7 @@ ZEILEN_GRENZEN = {
     # Loeschen, Sammler der oeffentlichen Schnittstellen). Gemessen 563 plus
     # rund 5 Prozent; die Haelfte sind Begruendungen der Abwaegungen.
     "functions/src/statistik.js": 660,
+    "functions/src/werbe-wache.js": 420,  # neu 22.12.2026, vorher 382: benannte Schritte samt Koepfen, keine neue Logik
 }
 
 # Wo nach Dateien OHNE Grenze gesucht wird (TEST-2026-10-03-44): Ordner,

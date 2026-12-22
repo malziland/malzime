@@ -157,6 +157,61 @@ async function markeZuruecknehmen(jetzt, vorher) {
   }
 }
 
+/** Die laengste Wartezeit: der Auftrag, der JETZT am laengsten wartet, und die
+   gerade gestarteten. 0, wenn es keinen gibt.
+   @param {number} jetzt */
+async function laengsteWartezeit(jetzt) {
+  /* Jeder Zugriff mit Zeitgrenze (P5-K09): Hinter dieser Wache wartet im
+     selben Lauf die Guthaben-Wache. */
+  const [aeltester, gestartet] = await mitZeitgrenze(
+    Promise.all([aeltesterWartenderSeit(), wartezeitenGestartetSeit(jetzt - BLICK_ZURUECK_MS)])
+  );
+  const kandidaten = [...gestartet];
+  if (typeof aeltester === "number") kandidaten.push(jetzt - aeltester);
+  return kandidaten.length ? Math.max(...kandidaten) : 0;
+}
+
+/** Setzt die Marke mit Zeitgrenze. Wirft, wenn sie scheitert oder zu spaet kommt.
+   @param {number} jetzt */
+async function markeRechtzeitigSetzen(jetzt) {
+  const setzen = markeSetzen(jetzt);
+  return mitZeitgrenze(setzen).catch((err) => {
+    /* Kommt die Marke nach der Zeitgrenze doch noch an, sperrte sie den Alarm
+       30 Minuten lang, ohne dass eine Nachricht hinausging. */
+    setzen.then((spaet) => spaet.gesetzt && markeZuruecknehmen(jetzt, spaet.vorher)).catch(() => {});
+    throw err;
+  });
+}
+
+/** Zugestellt heisst: der Versandweg meldet Erfolg (sendeNtfy: true). false,
+   ein Wurf oder gar kein Versandweg heisst: nicht hinausgegangen — dann
+   die Marke zuruecknehmen, damit der naechste Lauf es wieder versucht.
+   @param {Melder|null} melder
+   @param {string} text */
+async function zugestellt(melder, text) {
+  if (!melder) return false;
+  return Promise.resolve(melder(text)).then(
+    (r) => r === true,
+    () => false
+  );
+}
+
+/** Ein Lauf ohne Messung: Warnung, ab dem FEHLER_BIS_ALARM-ten in Folge ERROR.
+ * @param {unknown} err */
+function nichtMessbar(err) {
+  fehlerInFolge += 1;
+  const zeile = {
+    severity: fehlerInFolge >= FEHLER_BIS_ALARM ? "ERROR" : "WARNING",
+    step: "wartezeit-wache",
+    warning: "wartezeit-wache-nicht-messbar",
+    laeufeInFolge: fehlerInFolge,
+    code: (err && /** @type {Fehler} */ (err).code) || null,
+    art: (err && /** @type {Fehler} */ (err).name) || null,
+  };
+  (fehlerInFolge >= FEHLER_BIS_ALARM ? console.error : console.warn)(JSON.stringify(zeile));
+  return { status: "nicht-messbar" };
+}
+
 /**
  * Ein Durchgang der Wache. Wirft nie.
  * @param {{ melder?: Melder|null, jetzt?: number }} [opts]
@@ -165,26 +220,13 @@ async function markeZuruecknehmen(jetzt, vorher) {
  */
 async function pruefeWartezeit({ melder = null, jetzt = Date.now() } = {}) {
   try {
-    /* Jeder Zugriff mit Zeitgrenze (P5-K09): Hinter dieser Wache wartet im
-       selben Lauf die Guthaben-Wache. */
-    const [aeltester, gestartet] = await mitZeitgrenze(
-      Promise.all([aeltesterWartenderSeit(), wartezeitenGestartetSeit(jetzt - BLICK_ZURUECK_MS)])
-    );
-    const kandidaten = [...gestartet];
-    if (typeof aeltester === "number") kandidaten.push(jetzt - aeltester);
-    const laengsteMs = kandidaten.length ? Math.max(...kandidaten) : 0;
+    const laengsteMs = await laengsteWartezeit(jetzt);
     if (!zuLang(laengsteMs)) {
       fehlerInFolge = 0;
       return { status: "im-rahmen", laengsteMs };
     }
 
-    const setzen = markeSetzen(jetzt);
-    const marke = await mitZeitgrenze(setzen).catch((err) => {
-      /* Kommt die Marke nach der Zeitgrenze doch noch an, sperrte sie den Alarm
-         30 Minuten lang, ohne dass eine Nachricht hinausging. */
-      setzen.then((spaet) => spaet.gesetzt && markeZuruecknehmen(jetzt, spaet.vorher)).catch(() => {});
-      throw err;
-    });
+    const marke = await markeRechtzeitigSetzen(jetzt);
     /* Erst hier ist der Lauf gelungen: Stand das Zuruecksetzen vor der Marke,
        kam eine dauerhaft scheiternde Marke nie zur Fehlerzeile. */
     fehlerInFolge = 0;
@@ -193,18 +235,8 @@ async function pruefeWartezeit({ melder = null, jetzt = Date.now() } = {}) {
       return { status: "ruhezeit", laengsteMs };
     }
     const wartende = await mitZeitgrenze(countQueuedJobs()).catch(() => null);
-    const text = baueMeldung(laengsteMs, wartende);
-    /* Zugestellt heisst: der Versandweg meldet Erfolg (sendeNtfy: true). false,
-       ein Wurf oder gar kein Versandweg heisst: nicht hinausgegangen — dann
-       die Marke zuruecknehmen, damit der naechste Lauf es wieder versucht. */
-    const zugestellt = melder
-      ? await Promise.resolve(melder(text)).then(
-          (r) => r === true,
-          () => false
-        )
-      : false;
     /* Auch hier keine Kennung: nur die zwei Zahlen der Nachricht. */
-    if (zugestellt) {
+    if (await zugestellt(melder, baueMeldung(laengsteMs, wartende))) {
       console.warn(
         JSON.stringify({ severity: "WARNING", step: "wartezeit-wache", status: "gemeldet", laengsteMs, wartende })
       );
@@ -224,17 +256,7 @@ async function pruefeWartezeit({ melder = null, jetzt = Date.now() } = {}) {
     );
     return { status: "nicht-zugestellt", laengsteMs, wartende };
   } catch (err) {
-    fehlerInFolge += 1;
-    const zeile = {
-      severity: fehlerInFolge >= FEHLER_BIS_ALARM ? "ERROR" : "WARNING",
-      step: "wartezeit-wache",
-      warning: "wartezeit-wache-nicht-messbar",
-      laeufeInFolge: fehlerInFolge,
-      code: (err && /** @type {Fehler} */ (err).code) || null,
-      art: (err && /** @type {Fehler} */ (err).name) || null,
-    };
-    (fehlerInFolge >= FEHLER_BIS_ALARM ? console.error : console.warn)(JSON.stringify(zeile));
-    return { status: "nicht-messbar" };
+    return nichtMessbar(err);
   }
 }
 

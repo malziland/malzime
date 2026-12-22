@@ -148,6 +148,33 @@ async function zweiterVersuchVerloren(res, err, { festeNummer, stempel, requestI
   return true;
 }
 
+/** Das Anlegen des Auftrags endete mit einem Fehler. Drei Lagen, unterschieden
+   am Abhol-Ticket (je Versuch neu):
+   - Ein anderer Versuch desselben Fotos war schneller: dessen Auftrag nehmen.
+     Auch dann, wenn die Datenbank nur "zu langsam" meldet — sonst gaelte eine
+     laufende Analyse als gescheitert (Schluss-Audit 22.12.2026, S2-K01).
+   - Trotz Fehler geschrieben: diesen Auftrag beenden, sonst fuehrte ihn eine
+     Wiederholung ungezaehlt zu Ende (S2-K04).
+   - Nichts angelegt: Platz zurueck, eine Meldung.
+   @param {Antwort} res
+   @param {Fehler} err
+   @param {{ festeNummer: string|null, resultToken: string, stempel?: number|null, requestId: string, traceId: string|null, weiterfuehren: Weiterfuehren }} lage */
+async function anlegenGescheitert(res, err, lage) {
+  const { festeNummer, resultToken, stempel, requestId, traceId } = lage;
+  if (await zweiterVersuchVerloren(res, err, lage)) return;
+  /* Der Stunden-Slot ist hier schon gezogen, aber es entsteht nie eine
+     Analyse — das Kind sieht "ueberlastet". */
+  console.log(JSON.stringify({ requestId, traceId, warning: "store-or-create-failed", error: err.message }));
+  const lesen = async () => (festeNummer ? jobs.getJob(festeNummer).catch(() => undefined) : null);
+  const gefunden = (await lesen()) ?? (await lesen());
+  const eigener = gefunden ? gefunden.resultToken === resultToken : false;
+  const verloren = Object.assign(new Error("schon angelegt"), { code: SCHON_VORHANDEN });
+  if (gefunden && !eigener && (await zweiterVersuchVerloren(res, verloren, lage))) return;
+  const jobId = eigener ? festeNummer : null;
+  await einlassZuruecknehmen({ jobId, grund: "store_failed", stempel, imagePath: null });
+  res.status(503).json({ error: "Queue unavailable", code: "store_failed" });
+}
+
 /* BLEIBT IM CODE — wie lange der Einlass hoechstens auf den Vermerk
    `eingereiht` wartet, bevor er antwortet (Abnahme 17.12.2026, Fund b): Haengt
    Firestore genau dann, bekaeme der Browser sonst nach 60 s eine Fehlermeldung
@@ -169,8 +196,9 @@ function alsEingereihtMarkieren(jobId) {
    EINE Reihenfolge fuer alle:
      1. den Auftrag beenden — mit `grund` als gescheitert (sein Uebergang
         schreibt die eine Meldung "Analyse gescheitert"; ohne Auftrag oder
-        ohne gelungenen Uebergang meldet der Einlass selbst), ohne `grund` als
-        verlassen (zu spaet gekommen ist kein Fehler, keine Meldung)
+        bei einem Fehler dabei meldet der Einlass selbst), ohne `grund` als
+        verlassen (zu spaet gekommen ist kein Fehler, keine Meldung, aber
+        eine gezaehlte Abweisung)
      2. Foto loeschen und Platz im Stundenfenster freigeben (ruecknahme.js)
    `imagePath` nur mitgeben, wenn das Speichern begonnen hat. Ohne Auftrag
    und ohne Grund (17.12.2026: ein zweiter Versuch desselben Fotos, der beim
@@ -184,6 +212,7 @@ function alsEingereihtMarkieren(jobId) {
    @param {{ jobId: string|null, grund: string|null, stempel?: number|null, imagePath?: string|null }} lage
    @returns {Promise<Auftrag|null>} der Auftrag, falls er weiterlaeuft */
 async function einlassZuruecknehmen({ jobId, grund, stempel, imagePath }) {
+  let nochOffen = true; /* noch von niemandem gemeldet oder gezaehlt */
   if (jobId) {
     const beenden = grund ? jobs.failJob(jobId, grund) : jobs.abandonJob(jobId, "einlass");
     const beendet = await beenden.catch(() => null);
@@ -194,13 +223,17 @@ async function einlassZuruecknehmen({ jobId, grund, stempel, imagePath }) {
         .catch(() => undefined);
       if (stand === undefined) return null;
       if (stand && laeuftWeiter(stand)) return stand;
+      /* Ein anderer Versuch desselben Fotos hat ihn schon beendet: gemeldet
+         und gezaehlt ist er damit (Schluss-Audit 22.12.2026, S2-K01). */
+      nochOffen = !stand;
     }
-    if (grund && !beendet) jobs.meldeGescheiterteAnalyse(grund);
+    if (nochOffen && grund && !beendet) jobs.meldeGescheiterteAnalyse(grund);
   } else if (grund) {
     jobs.meldeGescheiterteAnalyse(grund);
     await zaehleAbweisung("anlegenGescheitert"); /* mit Auftrag: zaehlt der Aufraeumdienst */
   }
   await belegtesFreigeben({ zaehlerStempel: stempel, imagePath });
+  if (jobId && !grund && nochOffen) await zaehleAbweisung("schlangeVoll");
   return null;
 }
 
@@ -264,7 +297,6 @@ async function einlassAbschliessen(res, lage) {
   ) => {
     const weiter = await einlassZuruecknehmen({ jobId, grund, stempel, imagePath });
     if (weiter) return antwortAufWiederholung(res, weiter, requestId);
-    if (!grund) await zaehleAbweisung("schlangeVoll");
     res.status(status).json(rumpf);
   };
 
@@ -325,13 +357,13 @@ async function einlassAbschliessen(res, lage) {
 }
 
 module.exports = {
+  anlegenGescheitert,
   alsEingereihtMarkieren,
   einlassAbschliessen,
   einlassZuruecknehmen,
   SCHLANGE_VOLL,
   VERMERK_HOECHSTENS_MS,
   EINREICHUNG_MUSTER,
-  SCHON_VORHANDEN,
   auftragsNummerFuer,
   feldAus,
   festeNummerAus,

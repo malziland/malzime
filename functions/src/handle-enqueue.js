@@ -35,12 +35,12 @@ const { resolveLanguage } = require("./i18n");
 const { checkAndIncrement, limitGemeldet, getMaintenanceStatus } = require("./counter");
 const { notifyLimitReached } = require("./notify");
 const { ALLOWED_ORIGINS } = require("./domains");
-const { createJob, getJob, countQueuedJobs, meldeGescheiterteAnalyse } = require("./jobs");
+const { createJob, countQueuedJobs, meldeGescheiterteAnalyse } = require("./jobs");
 const { neuerBildPfad } = require("./queue-storage");
 const { zaehleAbweisung } = require("./statistik");
 /* Dasselbe Foto nur einmal, und die zweite Haelfte des Einlasses. */
-const { feldAus, festeNummerAus, wiederholungBeantwortet, zweiterVersuchVerloren } = require("./einreichung");
-const { einlassAbschliessen, einlassZuruecknehmen, SCHLANGE_VOLL } = require("./einreichung");
+const { feldAus, festeNummerAus, wiederholungBeantwortet, SCHLANGE_VOLL } = require("./einreichung");
+const { anlegenGescheitert, einlassAbschliessen } = require("./einreichung");
 
 /** JEDE ABWEISUNG ZAEHLT (16.10.2026, statistik.js), mit festem Grund und VOR
    der Antwort (was danach laeuft, kommt vielleicht nie an); begrenzt
@@ -217,17 +217,6 @@ async function zieheStundenplatz(secrets) {
   return { abweisung: { grund: "stundenlimit", status: 429, rumpf } };
 }
 
-/** Die feste Nummer, wenn darunter der Auftrag DIESES Versuchs liegt (das
-   Abhol-Ticket ist je Versuch neu), sonst null.
-   @param {string|null} festeNummer
-   @param {string} resultToken */
-async function eigenerAuftrag(festeNummer, resultToken) {
-  if (!festeNummer) return null;
-  const lesen = () => getJob(festeNummer).catch(() => undefined);
-  const job = (await lesen()) ?? (await lesen());
-  return job && job.resultToken === resultToken ? festeNummer : null;
-}
-
 /** ── Job anlegen → Bild ablegen → in Cloud Tasks einreihen ──
  * @param {Antwort} res
  * @param {{ upload: Upload, counter: Einlass, einlassgrenze: number|null, festeNummer: string|null, weiterfuehren: Weiterfuehren, lauf: Einlasslauf }} angaben */
@@ -259,25 +248,8 @@ async function legeAnUndSchliesseAb(res, { upload, counter, einlassgrenze, feste
       jobId: festeNummer,
     });
   } catch (err) {
-    const lage = { festeNummer, stempel: counter.stempel, requestId, weiterfuehren };
-    if (await zweiterVersuchVerloren(res, /** @type {Fehler} */ (err), lage))
-      return; /* dasselbe Foto, schon angelegt */
-    /* Der Stunden-Slot ist hier schon gezogen, aber es entsteht nie eine
-       Analyse — das Kind sieht "ueberlastet". */
-    console.log(
-      JSON.stringify({
-        requestId,
-        traceId,
-        warning: "store-or-create-failed",
-        error: /** @type {Fehler} */ (err).message,
-      })
-    );
-    /* Mit Fehler gemeldet und trotzdem geschrieben? Dann diesen Auftrag beenden,
-       sonst fuehrte ihn eine Wiederholung ungezaehlt zu Ende (S2-K04). */
-    const angelegt = await eigenerAuftrag(festeNummer, resultToken);
-    await einlassZuruecknehmen({ jobId: angelegt, grund: "store_failed", stempel: counter.stempel, imagePath: null });
-    res.status(503).json({ error: "Queue unavailable", code: "store_failed" });
-    return;
+    const lage = { festeNummer, resultToken, stempel: counter.stempel, requestId, traceId, weiterfuehren };
+    return anlegenGescheitert(res, /** @type {Fehler} */ (err), lage);
   }
 
   /* Foto speichern, zweite Stufe der Einlassgrenze, einreihen, antworten. */

@@ -394,14 +394,63 @@ test.each([
   }
 );
 
-test("das Anlegen scheitert, der Auftrag darunter gehoert einem anderen Versuch: Er bleibt (S2-K04)", async () => {
+test("das Anlegen scheitert, der Auftrag darunter gehoert einem anderen Versuch: Er wird genommen (S2-K04)", async () => {
   speicher.vor(({ art, pfad }) => {
     if (art !== "create" || pfad !== `jobs/${NUMMER}`) return;
-    speicher.lege(pfad, { status: "queued", createdAt: Date.now(), lastSeenAt: Date.now(), resultToken: "fremd" });
+    const imagePath = "queue-uploads/erster.jpg";
+    speicher.lege(pfad, {
+      status: "queued",
+      createdAt: Date.now(),
+      lastSeenAt: Date.now(),
+      resultToken: "fremd",
+      imagePath,
+    });
     throw Object.assign(new Error("zu langsam"), { code: 4 });
   });
-  expect((await hochladenFertig()).statusCode).toBe(503);
-  expect([auftrag().status, plaetze()]).toEqual(["queued", 0]);
+  const res = await hochladenFertig();
+  expect([res.statusCode, res.body]).toEqual([200, { jobId: NUMMER, resultToken: "fremd" }]);
+  expect([auftrag().status, plaetze()]).toEqual(["queued", 0]); /* gezaehlt hat ihn der erste */
+  expect(console.error).not.toHaveBeenCalled();
+});
+
+/* S2-K01 (Schluss-Audit 22.12.2026): Zwei Versuche desselben Fotos leben gleichzeitig. */
+describe("zwei Versuche desselben Fotos scheitern gemeinsam: ein Alarm, eine Zaehlung", () => {
+  const abgewiesen = () =>
+    speicher
+      .pfade("statistik")
+      .map((p) => speicher.lies(p).abgewiesen)
+      .filter(Boolean);
+  const beide = async () => {
+    const a = hochladen();
+    await vergehen(0);
+    const b = hochladen();
+    await vergehen(12000);
+    await Promise.all([a.lauf, b.lauf]);
+    return [a.res.statusCode, b.res.statusCode];
+  };
+  const langsam = (dann) => () => new Promise((_f, wirf) => setTimeout(() => wirf(new Error("weg")), dann));
+
+  test("Einreihen scheitert bei beiden", async () => {
+    tasks.enqueueJob.mockImplementationOnce(langsam(100)).mockImplementationOnce(langsam(200));
+    expect(await beide()).toEqual([503, 503]);
+    expect(tasks.enqueueJob).toHaveBeenCalledTimes(2);
+    expect(console.error).toHaveBeenCalledTimes(1);
+    expect([auftrag().status, plaetze(), abgewiesen()]).toEqual(["failed", 0, []]);
+  });
+
+  test("der erste scheitert, fuer den zweiten ist die Schlange voll: keine Abweisung dazu", async () => {
+    tasks.enqueueJob.mockImplementationOnce(langsam(100));
+    ablage.storeImage
+      .mockImplementationOnce(async () => "p")
+      .mockImplementationOnce(async () => {
+        await new Promise((f) => setTimeout(f, 300));
+        for (let i = 0; i < 5000; i++)
+          speicher.lege(`jobs/v${i}`, { status: "queued", createdAt: START.getTime() - 1 });
+      });
+    await beide();
+    expect(console.error).toHaveBeenCalledTimes(1);
+    expect([auftrag().status, abgewiesen()]).toEqual(["failed", []]);
+  });
 });
 
 /* P2-K05: "kein Platz" ist entschieden. Scheitert danach das Verwerfen, darf

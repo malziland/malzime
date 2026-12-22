@@ -454,18 +454,29 @@ describe("handleEnqueue — Nachricht bei gescheitertem Einreihen", () => {
         jobs.failJob.mockRejectedValue(new Error("firestore blip"));
       },
     ],
-    [
-      "Speicher weg, und der Auftrag war schon beendet",
-      () => {
-        storage.storeImage.mockRejectedValue(new Error("gcs down"));
-        jobs.failJob.mockResolvedValue(false);
-      },
-    ],
   ])("%s → genau eine Meldung store_failed vom Einlass", async (_fall, stoerung) => {
     stoerung();
     const res = makeRes();
     await handleEnqueue(jsonReq(), res, SECRETS);
     expect(res.statusCode).toBe(503);
+    expect(jobs.meldeGescheiterteAnalyse.mock.calls).toEqual([["store_failed"]]);
+  });
+
+  test("Speicher weg, ein anderer Versuch hat den Auftrag schon beendet → keine zweite Meldung", async () => {
+    storage.storeImage.mockRejectedValue(new Error("gcs down"));
+    jobs.failJob.mockResolvedValue(false);
+    jobs.getJob.mockResolvedValue({ id: "job-abc", status: "failed", resultToken: "t" });
+    const res = makeRes();
+    await handleEnqueue(jsonReq(), res, SECRETS);
+    expect(res.statusCode).toBe(503);
+    expect(jobs.meldeGescheiterteAnalyse).not.toHaveBeenCalled();
+  });
+
+  test("Speicher weg, und der Auftrag ist verschwunden → der Einlass meldet", async () => {
+    storage.storeImage.mockRejectedValue(new Error("gcs down"));
+    jobs.failJob.mockResolvedValue(false);
+    jobs.getJob.mockResolvedValue(null);
+    await handleEnqueue(jsonReq(), makeRes(), SECRETS);
     expect(jobs.meldeGescheiterteAnalyse.mock.calls).toEqual([["store_failed"]]);
   });
 

@@ -9,7 +9,7 @@
 const { applyMinorSafety } = require("../minor-safety");
 
 /* Gleicher Inhalt UND gleiche Reihenfolge der Felder. */
-function gleich(ist, soll) {
+function assertGleich(ist, soll) {
   expect(ist).toStrictEqual(soll);
   expect(JSON.stringify(ist)).toBe(JSON.stringify(soll));
 }
@@ -166,8 +166,8 @@ describe.each(["de", "en"])("%s: ganzer Bericht und ganzes Profil", (lang) => {
     const bericht = applyMinorSafety(p, { lang, alterText: t.alter[name], zufall });
     const n = SOLL[gruppe](t, "normal");
     const b = SOLL[gruppe](t, "boost");
-    gleich(p, { normal: n.profil, boost: b.profil });
-    gleich(bericht, {
+    assertGleich(p, { normal: n.profil, boost: b.profil });
+    assertGleich(bericht, {
       applied: true,
       alter,
       alterBis,
@@ -202,16 +202,16 @@ const karte = (value) => ({ categories: { alter_geschlecht: { value } } });
 
 describe("Bericht ohne pruefbares Profil", () => {
   test.each([[null], [undefined], ["text"], [7], [false]])("%p: der leere Bericht, ohne Altersfelder", (profile) => {
-    gleich(applyMinorSafety(profile, { alterText: KIND }), LEER);
-    gleich(applyMinorSafety(profile, { lang: "en" }), { ...LEER, lang: "en" });
-    gleich(applyMinorSafety(profile), LEER);
+    assertGleich(applyMinorSafety(profile, { alterText: KIND }), LEER);
+    assertGleich(applyMinorSafety(profile, { lang: "en" }), { ...LEER, lang: "en" });
+    assertGleich(applyMinorSafety(profile), LEER);
   });
   test("ein leeres Objekt traegt die Altersfelder, aber keinen Modus", () => {
-    gleich(applyMinorSafety({}), { ...LEER, alterUnlesbar: false, minderjaehrig: false });
+    assertGleich(applyMinorSafety({}), { ...LEER, alterUnlesbar: false, minderjaehrig: false });
   });
   test("ein fehlender Modus fehlt auch in der Zaehlung, ein Modus ohne Werbung zaehlt null", () => {
     const b = applyMinorSafety({ normal: null, boost: {} }, { alterText: KIND });
-    gleich(b, {
+    assertGleich(b, {
       ...LEER,
       alter: 11,
       alterBis: 13,
@@ -289,7 +289,7 @@ describe("Auswahl der Werbung", () => {
     /* Immer 0 schiebt den ersten Eintrag ans Ende und die uebrigen um eins vor. */
     expect(p.normal.ad_targeting).toEqual(vorrat(10).slice(1, 9));
     expect(p.boost.ad_targeting).toEqual(vorrat(16).slice(1, 9));
-    gleich(b.gekappt, [
+    assertGleich(b.gekappt, [
       { modus: "normal", feld: "ad_targeting", von: 10, auf: 8 },
       { modus: "boost", feld: "ad_targeting", von: 16, auf: 8 },
     ]);

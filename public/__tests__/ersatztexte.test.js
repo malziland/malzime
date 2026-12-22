@@ -43,7 +43,7 @@ describe("die Texte in der Seite", () => {
     const texte = ersatz();
     const ohne = ["live.warten", "maintenance.title", "maintenance.button"]; /* stehen fest in der Seite */
     const noetig = Object.keys(TEXTE.de).filter((s) =>
-      /^(queue|live|groups|maintenance|limit\.countdown|scan\.sr|facts)/.test(s)
+      /^(queue|live|groups|maintenance|limit\.countdown|scan\.sr|facts|sprache\.ladefehler)/.test(s)
     );
     expect(noetig.length).toBeGreaterThan(12);
     expect(noetig.filter((s) => !(s in texte) && !ohne.includes(s))).toEqual([]);
@@ -115,4 +115,56 @@ it("Sprachdatei fehlt, der Server antwortet: Vor dem Profil wird sie geholt, kei
   expect(document.querySelector(".verdict-text")).not.toBeNull();
   expect(seite.$("facts").textContent).toContain(TEXTE.en["groups.identity"]);
   expect(document.querySelector("main").textContent).not.toMatch(/\b(verdict|dv|rc|groups|facts)\.[a-zA-Z]+/);
+});
+
+/* Schlusspruefung 22.12.2026, N3-K07 */
+it("die Sprachdatei haengt: Das Profil erscheint trotzdem nach wenigen Sekunden", async () => {
+  let da = false;
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  const laden = ladeSeite((u) => {
+    if (u.includes("/locales/en")) return new Promise(() => {});
+    if (!u.includes("/api/job-status")) return undefined;
+    return antwort({ status: "done", result: ergebnis("Du magst Rad fahren.") });
+  });
+  laden.then(() => (da = true));
+  while (!da) await vor(500);
+  seite = await laden;
+  seite.waehle(foto("x"));
+  await vor(8000);
+  expect(document.querySelector(".verdict-text")?.textContent).toContain("Rad fahren");
+});
+
+it("inzwischen eine andere Sprache gewaehlt: Die nachgeholte Datei gilt nicht mehr", async () => {
+  let ausliefern = null;
+  let fertig = false;
+  let da = false;
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  const laden = ladeSeite((u) => {
+    if (u.includes("/locales/en")) {
+      return fertig ? new Promise((f) => (ausliefern = () => f(antwort(TEXTE.en)))) : antwort({}, 404);
+    }
+    return undefined;
+  });
+  laden.then(() => (da = true));
+  while (!da) await vor(50);
+  seite = await laden;
+  const { texteAbwarten, setLanguage, t } = await import("../js/i18n.js");
+  fertig = true;
+  const wartet = texteAbwarten();
+  await vor(10);
+  expect(await setLanguage("de")).toBe(true);
+  ausliefern();
+  await wartet;
+  expect(document.documentElement.lang).toBe("de");
+  expect(t("verdict.title")).toBe(TEXTE.de["verdict.title"]);
+  /* Geladene Texte werden nicht noch einmal geholt. */
+  const vorher = seite.aufrufe.length;
+  await texteAbwarten();
+  expect(seite.aufrufe.length).toBe(vorher);
+});
+
+it("die Seite schaltet beim Start die Absturz-Wache ein", async () => {
+  sessionStorage.clear();
+  seite = await ladeSeite();
+  expect(Object.keys(sessionStorage).some((k) => /start|absturz|phase/i.test(k))).toBe(true);
 });

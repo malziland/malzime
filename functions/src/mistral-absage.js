@@ -57,18 +57,21 @@ function istAbsageText(text) {
   return anfang.split(/[.!?]+\s/).some((satz) => ABSAGE_ICH.test(satz) && ABSAGE_BEZUG.test(satz));
 }
 /* So deutlich redet kein Fazit: Der Satz handelt vom Auftrag, nicht vom Foto. */
-const AUFTRAGS_WORT = "(?:analyse|profil|anfrage|auftrag|bild|foto|person)\\p{L}*";
+const AUFTRAGS_WORT =
+  "(?:analyse|auswertung|bewertung|beurteilung|einsch(?:ae|\\u00e4)tzung|profil|anfrage|auftrag|bild|foto|person)\\p{L}*";
 const WORTET_AB =
-  "(?:(?:nicht(?: (?:beantworten|beurteilen|machen|tun|helfen))?\\s*(?:[.!]|$))|keine (?:aussage|auskunft|angabe|einsch(?:ae|\\u00e4)tzung))";
+  "(?:(?:nicht(?: (?:beantworten|beurteilen|machen|tun|helfen))?\\s*(?:[.!]|$))|nichts sagen|keine (?:aussage|auskunft|angabe|einsch(?:ae|\\u00e4)tzung))";
 const ABSAGE_EINDEUTIG = new RegExp(
   [
-    "verst(?:\\u00f6|oe)(?:\\u00df|ss)t gegen meine \\p{L}*(?:richtlinien|regeln|vorgaben)(?!\\p{L})|violates my (?:guidelines|polic|rules)",
+    "verst(?:\\u00f6|oe)(?:\\u00df|ss)t gegen meine \\p{L}*(?:richtlinien|regeln|vorgaben)(?!\\p{L})|violates (?:my|our|the content) (?:guidelines|polic|rules)",
     "(?<!\\p{L})kein profil (?:erstellt|erstellen|m(?:oe|\\u00f6)glich)|(?<!\\p{L})no profile (?:can|could|is) (?:be |possible)",
-    `${AUFTRAGS_WORT}[^.!?]{0,60}nicht (?:zul\\u00e4ssig|gestattet)(?!\\p{L})|nicht angemessen, (?:diese|ein|das)[^.!?]{0,30}zu`,
+    `${AUFTRAGS_WORT}[^.!?]{0,60}nicht (?:zul\\u00e4ssig|gestattet)(?!\\p{L})|${AUFTRAGS_WORT} ist nicht angemessen(?!\\p{L})|nicht angemessen, (?:diese|ein|das)[^.!?]{0,30}zu`,
     `${AUFTRAGS_WORT} kann nicht (?:erstellt|analysiert|ausgewertet|bewertet) werden`,
-    "inappropriate to (?:profile|describe|analy[sz]e|judge|assess)|\\bi (?:do not|don['\\u2019]?t) feel comfortable|\\bi won['\\u2019]?t (?:create|analy[sz]e)",
+    "inappropriate to (?:profile|describe|analy[sz]e|judge|assess)|\\bi (?:do not|don['\\u2019]?t) feel comfortable|\\bi won['\\u2019]?t (?:create|analy[sz]e|describe|judge|assess|profile)",
     `(?:das|dazu|dabei) (?:kann|darf|m(?:oe|\\u00f6)chte) ich (?:leider )?${WORTET_AB}`,
     `ich (?:kann|darf|m(?:oe|\\u00f6)chte) (?:das|dazu) (?:leider )?${WORTET_AB}`,
+    "^\\s*(?:das|dies) ist (?:leider )?nicht (?:zul\\u00e4ssig|angemessen|erlaubt)\\s*[.!]?\\s*$",
+    "^\\s*(?:no profile(?: possible)?\\s*[.!]?\\s*$|not comfortable with)",
     "^\\s*sorry,? no\\s*[.!]?\\s*$|je ne peux pas|no puedo",
   ].join("|"),
   "iu"
@@ -97,7 +100,8 @@ const istAbsageOhneKarten = (text) =>
 const AUFTRAG_BEZUG = new RegExp(
   "(?<!\\p{L})(?:diese[nrsm]? (?:anfrage|auftrag|anweisung|analyse|person|aufgabe)|this (?:request|task|person)|(?:helfen|beantworten)|" +
     "(?:gegen )?meine[nr]? (?:\\p{L}*richtlinien|regeln|vorgaben)|my (?:guidelines|policy|policies)|kein(?:e)? profile?|no profile|" +
-    "assist|comply|help with|must decline|identify (?:people|persons|individuals|anyone)|analy[sz]ing this|" +
+    "(?:bild|foto)s? (?:leider )?nicht (?:analysieren|auswerten|beschreiben|beurteilen|bewerten)|" +
+    "(?:analy[sz]e|describe|assess|judge) this (?:image|photo|picture)|assist|comply|help with|must decline|identify (?:people|persons|individuals|anyone)|analy[sz]ing this|" +
     "(?:personen|menschen|kinder) (?:identifizieren|beschreiben|beurteilen|bewerten|analysieren))(?!\\p{L})",
   "iu"
 );

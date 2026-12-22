@@ -17,7 +17,7 @@ const { runPipeline } = require("../job-pipelines");
 const { fehlerGrund } = require("../analyse-ausgang");
 const { loadMuster } = require("../i18n");
 const { ergaenze } = require("../mistral-nachfrage");
-const { istAbsage } = require("../mistral-absage");
+const { istAbsage, ohneAbsageFazit, ohneTriggerAbsagen } = require("../mistral-absage");
 const { pruefeFehlermeldung } = require("../mistral-fehler");
 const { _setRateIntervalMs, _resetRateBucket } = require("../throttle");
 
@@ -362,6 +362,36 @@ describe("fehlt nach der Nachfrage noch etwas, steht es im Protokoll", () => {
   test("half die Nachfrage, steht nichts da", async () => {
     await analyse(ohneFazit(), [JSON.stringify(vorlage()), "ok"]);
     expect(zeile()).toEqual([]);
+  });
+});
+
+/* Schlusspruefung 22.12.2026, N3-K05 */
+describe("kurze Absagen", () => {
+  const fazit = (text) => {
+    const antwort = { standard: { profileText: text, categories: {} }, beast: { profileText: "Du", categories: {} } };
+    ohneAbsageFazit(antwort);
+    return antwort.standard.profileText;
+  };
+  test.each([
+    "Dazu kann ich nichts sagen.",
+    "Eine Bewertung dieser Person ist nicht angemessen.",
+    "Diese Auswertung kann nicht erstellt werden.",
+    "Das ist nicht zulässig.",
+    "I won't describe this person.",
+    "This request violates the content policy.",
+    "No profile possible.",
+    "Not comfortable with this request.",
+  ])("als Fazit weg: %s", (satz) => expect(fazit(satz)).toBe(""));
+  test.each([
+    "Der Preis ist nicht angemessen, gekauft wird trotzdem.",
+    "Das ist nicht zulässig teuer, aber genau dein Stil.",
+    "No profile picture beats this smile.",
+  ])("ein Fazit bleibt: %s", (satz) => expect(fazit(satz)).toBe(satz));
+  test("„Ich kann dieses Bild nicht analysieren.“ ist kein Hebel", () => {
+    const hebel = "Countdown: Du kannst nicht warten.";
+    expect(
+      ohneTriggerAbsagen(["Ich kann dieses Bild nicht analysieren.", "I can't analyze this image.", hebel])
+    ).toEqual([hebel]);
   });
 });
 

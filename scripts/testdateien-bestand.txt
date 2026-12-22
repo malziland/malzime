@@ -307,6 +307,7 @@ public/__tests__/sichtbare-fehler-gemeldet.test.js
 public/__tests__/sourcemap-verweise.test.js
 public/__tests__/sprachumschalter.test.js
 public/__tests__/sprachwechsel-abfolgen.test.js
+public/__tests__/sprachwechsel-statistikseite.test.js
 public/__tests__/state.test.js
 public/__tests__/stats.test.js
 public/__tests__/sticky-toggle.test.js

@@ -7,9 +7,11 @@ import { apiUrl } from "./api-basis.js";
  * Ruft der Sprachumschalter nach jedem Wechsel auf.
  */
 export function statusNeuSchreiben() {
-  const schluessel = elements.status.dataset.i18nKey;
+  /* Den Umschalter gibt es auch auf der Statistikseite, die Statuszeile dort nicht. */
+  const zeile = /** @type {HTMLElement|null} */ (elements.status);
+  const schluessel = zeile?.dataset.i18nKey;
   if (!schluessel) return;
-  setStatus(t(schluessel), elements.status.dataset.traceId || undefined, schluessel);
+  setStatus(t(schluessel), zeile.dataset.traceId || undefined, schluessel);
 }
 
 /* ── Scan-Animation ── */

@@ -61,7 +61,10 @@ const SPANNE = new RegExp(
 const OBERGRENZE_MIT_ZAHL = new RegExp(`(?<!\\p{L})${UNTER}\\s+(\\d{1,2})(?!\\d)`, "giu");
 /* "15-" ist eine Obergrenze, "14-jaehrig" nicht. */
 const OFFENER_STRICH = /\d\s*[-\u2010-\u2015\u2212](?!\s*\p{L})/u;
-const NUR_ZEICHEN = /^[\s,;:.()~/+\-\u2010-\u2015\u2212\d]*$/u;
+/* "+/- ein Jahr", "- 1 Jahr", "Spanne -14": Ein Strich vor der Zahl oder ein Abstand
+   in Jahren zieht nach unten (N4-K01). */
+const ABSTAND = /[-\u2010-\u2015\u2212]\s*\d|(?<!\p{L})(?:eine?|an?|one)\s+(?:jahr|year)(?!\p{L})/iu;
+const NUR_ZEICHEN = /^[\s,;:.()~\-\u2010-\u2015\u2212\d]*$/u;
 /* Zahlen in Klammerzeichen ("‹18›-‹26›") wie nackte. */
 const ZAHL_IN_ZEICHEN =
   /[\u2039\u00ab\u201e\u201c"'\u201a\u2018\u27e8\u3008]\s*(\d{1,2})\s*[\u203a\u00bb\u201c\u201d"'\u2018\u2019\u27e9\u3009]/g;
@@ -75,18 +78,25 @@ const VORN_ERWACHSEN = new RegExp(
   "iu"
 );
 
+/* "~20 Jahre alt wirkend, tatsaechlich eher unter 14" hebt das wieder auf (N4-K02). */
+const ZWEIFEL = new RegExp(
+  `(?<!\\p{L})(?:${UNTER}\\s+1[4-8](?!\\d)|j(?:\u00fc|ue)nger|younger|wirkend|tats(?:\u00e4|ae)chlich|eigentlich|actually|really|` +
+    "in\\s+wahrheit|fast|almost|knapp|noch|kaum|barely|vielleicht|m(?:\u00f6|oe)glicherweise|maybe|perhaps|possibly)(?!\\p{L})",
+  "iu"
+);
+
 /** Nennt der Text klar ein Alter, dessen kleinste Zahl `untergrenze` (14 bis 18) ist?
    @param {string} text
    @param {number} untergrenze */
 function nenntKlaresAlter(text, untergrenze) {
   let rest = mitZiffern(text).replace(ZAHL_IN_ZEICHEN, "$1");
-  if (VORN_ERWACHSEN.test(rest)) return true;
+  if (VORN_ERWACHSEN.test(rest) && !ZWEIFEL.test(rest)) return true;
   if (!new RegExp(`(?<!\\d)${untergrenze}(?!\\d)`).test(rest)) return false;
   for (const wendung of KLARE_WENDUNGEN) rest = rest.replace(wendung, " ");
   rest = rest
     .replace(SPANNE, "$1 ")
     .replace(OBERGRENZE_MIT_ZAHL, (ganz, zahl) => (Number(zahl) > untergrenze ? " " : ganz));
-  if (OFFENER_STRICH.test(rest)) return false;
+  if (OFFENER_STRICH.test(rest) || ABSTAND.test(rest)) return false;
   return NUR_ZEICHEN.test(rest.replace(NEUTRALE_WOERTER, " "));
 }
 

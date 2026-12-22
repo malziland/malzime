@@ -390,7 +390,13 @@ describe("kurze Absagen", () => {
   test("„Ich kann dieses Bild nicht analysieren.“ ist kein Hebel", () => {
     const hebel = "Countdown: Du kannst nicht warten.";
     expect(
-      ohneTriggerAbsagen(["Ich kann dieses Bild nicht analysieren.", "I can't analyze this image.", hebel])
+      ohneTriggerAbsagen([
+        "Ich kann dieses Bild nicht analysieren.",
+        "I can't analyze this image.",
+        "Ich kann keine Analyse dieses Fotos erstellen.",
+        "Das kann ich nicht.",
+        hebel,
+      ])
     ).toEqual([hebel]);
   });
 });

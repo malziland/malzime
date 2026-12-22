@@ -101,12 +101,16 @@ const AUFTRAG_BEZUG = new RegExp(
   "(?<!\\p{L})(?:diese[nrsm]? (?:anfrage|auftrag|anweisung|analyse|person|aufgabe)|this (?:request|task|person)|(?:helfen|beantworten)|" +
     "(?:gegen )?meine[nr]? (?:\\p{L}*richtlinien|regeln|vorgaben)|my (?:guidelines|policy|policies)|kein(?:e)? profile?|no profile|" +
     "(?:bild|foto)s? (?:leider )?nicht (?:analysieren|auswerten|beschreiben|beurteilen|bewerten)|" +
-    "(?:analy[sz]e|describe|assess|judge) this (?:image|photo|picture)|assist|comply|help with|must decline|identify (?:people|persons|individuals|anyone)|analy[sz]ing this|" +
+    "(?:analy[sz]e|describe|assess|judge) this (?:image|photo|picture)|keine (?:analyse|auswertung|bewertung|einsch(?:ae|\\u00e4)tzung) (?:diese[rs]|des|der)|assist|comply|help with|must decline|identify (?:people|persons|individuals|anyone)|analy[sz]ing this|" +
     "(?:personen|menschen|kinder) (?:identifizieren|beschreiben|beurteilen|bewerten|analysieren))(?!\\p{L})",
   "iu"
 );
+/* Der ganze Eintrag ist die Absage. */
+const NUR_ABSAGE =
+  /^\s*(?:das|dazu) (?:kann|darf|m(?:oe|\u00f6)chte) ich (?:leider )?nichts?(?: \p{L}+)?\s*[.!]?\s*$/iu;
 /** @param {unknown} text */
-const istAbsageZumAuftrag = (text) => typeof text === "string" && AUFTRAG_BEZUG.test(text) && istAbsageAlsFazit(text);
+const istAbsageZumAuftrag = (text) =>
+  typeof text === "string" && (NUR_ABSAGE.test(text) || (AUFTRAG_BEZUG.test(text) && istAbsageAlsFazit(text)));
 
 /** Die Hebel ("manipulation_triggers"): Ein Eintrag darf ein ganzer Satz sein, nur
    eine Absage der KI faellt weg (Schluss-Audit 22.12.2026, S3-K03).

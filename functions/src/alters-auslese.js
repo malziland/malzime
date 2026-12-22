@@ -131,6 +131,55 @@ function untereAltersgrenze(text) {
   return kategorieAlter(text);
 }
 
+/* BLEIBT IM CODE — Kinderschutz, kein Betriebswert. EINSCHLIESSLICH: beginnt die
+   Spanne bei 13, gilt es, bei 14 nicht. */
+const KIND_BIS = 13;
+/* "unter 14", "U16", "bis ca. 15", "15 oder juenger" nennen nur das obere Ende;
+   das untere ist offen (S3-K04). Ab 19 nicht mehr: "unter 30" ist ein
+   Erwachsener. "Nicht unter 18" sagt das Gegenteil und zaehlt nicht. */
+const UNGEFAEHR =
+  "(?:(?:ca\\.?|circa|zirka|etwa|ungef\u00e4hr|ungefaehr|rund|knapp|about|around|approx\\.?|approximately|roughly|~)\\s*)?";
+const NUR_OBERES_ENDE = new RegExp(
+  "(?<!\\p{L})(?<!(?:nicht|keinesfalls|keineswegs|nie|not|never)\\s{1,3})" +
+    "(?:unter|bis(?:\\s+zu)?|h\u00f6chstens|hoechstens|maximal|max\\.?|j(?:\u00fc|ue)nger\\s+als|" +
+    "(?:nicht|kaum)\\s+(?:\u00e4|ae)lter\\s+als|noch\\s+(?:nicht|keine)|under(?:\\s+the\\s+age\\s+of)?|below|up\\s+to|" +
+    "at\\s+most|younger\\s+than|(?:not|no)\\s+older\\s+than|not\\s+yet|u\\s?-?|<\\s?=?|\u2264)" +
+    `\\s*(?:die\\s+)?${UNGEFAEHR}(\\d{1,2})(?!\\d)(?:\\s*(?:oder|or)\\s*(\\d{1,2})(?!\\d))?`,
+  "iu"
+);
+const ODER_JUENGER =
+  /(?<!\d)(\d{1,2})(?!\d)\s*(?:jahren?\s+|years?\s+(?:old\s+)?)?(?:oder|und|or|and)\s+(?:j(?:\u00fc|ue)nger|darunter|younger|under|below)(?!\p{L})/iu;
+/* "Trainer der U16": Die Zahl gehoert zur Mannschaft. Nur das; Woerter wie
+   "erwachsen" heben nichts auf ("noch nicht erwachsen"). */
+const FREMDE_GRUPPE = /(?:trainer|trainerin|coach|betreuer|betreuerin)\s+(?:der|einer|of|for)\s+(?:the\s+|an?\s+)?$/i;
+/* BLEIBT IM CODE — Kinderschutz wie KIND_BIS, EINSCHLIESSLICH: "unter 18" ja, "unter 19" nein. */
+const OBERES_ENDE_BIS = 18;
+
+/** Nennt der Text nur ein oberes Ende bis 18? Steht noch eine Zahl daneben
+   ("14 bis 16"), ist das untere Ende bekannt.
+   @param {string} text */
+function nurObergrenzeBis18(text) {
+  const s = mitZiffern(text);
+  const treffer = NUR_OBERES_ENDE.exec(s) || ODER_JUENGER.exec(s);
+  if (!treffer || FREMDE_GRUPPE.test(s.slice(0, treffer.index))) return false;
+  const oben = Math.max(Number(treffer[1]), Number(treffer[2] || 0));
+  const andere = (s.match(/(?<!\d)\d{1,2}(?!\d)/g) || []).filter((n) => n !== treffer[1] && n !== treffer[2]);
+  return oben <= OBERES_ENDE_BIS && andere.length === 0;
+}
+
+/** Kann die Person 13 oder juenger sein? EINE Antwort fuer den Werbe-Auftrag
+   (mistral.js) und die Dating-Sperre (minor-safety.js), S3-K05. `null` heisst:
+   gar keine Altersangabe — dann nimmt der Auftrag den fuer Kinder, die Sperre
+   greift nicht (SECURITY-MODEL, "Dating bis 13").
+   @param {string} text
+   @returns {boolean|null} */
+function kindBis13(text) {
+  const untergrenze = untereAltersgrenze(text);
+  if (untergrenze === null) return null;
+  if (untergrenze <= KIND_BIS) return true;
+  return nurObergrenzeBis18(text);
+}
+
 /* Die OBERE Altersgrenze — das obere Ende der geschaetzten Spanne (seit
    25.09.2026).
 
@@ -225,4 +274,6 @@ module.exports = {
   ohneZiffernKlammern,
   untereAltersgrenze,
   obereAltersgrenze,
+  kindBis13,
+  KIND_BIS,
 };

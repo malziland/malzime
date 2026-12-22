@@ -325,6 +325,6 @@ eine Urkunde ohne Prüfweg.
 
 Die ganze Prüfung samt den vier Handprüfungen aus Abschnitt 7 ist mindestens
 halbjährlich fällig, gerechnet ab dem Datum „zuletzt geprüft“ der Erklärung; drei Wochen
-davor meldet sich die Wochen-Erinnerung (`functions/src/zusagen.js`). Die Messungen laufen
+davor meldet sich die Erinnerung (`functions/src/zusagen.js`). Die Messungen laufen
 bei jedem Auslieferungslauf automatisch mit. Was zwischen zwei ganzen Prüfungen dazukommt,
 ist bis zur nächsten nur maschinell gemessen und steht in Abschnitt 2 als solches.

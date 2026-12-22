@@ -201,7 +201,7 @@ const JUNG = (wort) => (untereAltersgrenze(wort) ?? VERSUCH_BIS + 1) <= VERSUCH_
    Schutzgrenze: Der laengere Satz kann den Schutz dann nur ausloesen, nie
    aufheben — eine hoehere Zahl wuerde ein Kindwort davor verdraengen ("ein
    Maedchen, w. 40 kg"). */
-const NAEHER = NAEHERUNGSWOERTER.map((w) => w.replace(/\./g, "\\.")).join("|");
+const NAEHER = NAEHERUNGSWOERTER.map((w) => w.replace(/[.\\]/g, "\\$&")).join("|");
 const KUERZEL_VOR_ALTER = new RegExp(
   `(?<!\\p{L})[WwMmFf]\\.(?=\\s*,?\\s*(?:(?:${NAEHER})\\s*|~\\s*)?(\\d{1,2})(?!\\d))`,
   "gu"

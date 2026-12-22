@@ -242,6 +242,50 @@ describe("beide Versuche leben noch: dasselbe Foto wird trotzdem nur einmal anal
     }
   );
 
+  test('der erste reiht ein, waehrend der zweite gerade "kein Platz" feststellt: Der Auftrag bleibt (S2-K05)', async () => {
+    tasks.enqueueJob.mockImplementationOnce(HAENGT);
+    hochladen();
+    await vergehen(5000);
+    for (let i = 0; i < 5000; i++) speicher.lege(`jobs/v${i}`, { status: "queued", createdAt: START.getTime() - 1 });
+    let gezaehlt = 0;
+    speicher.vor(({ art }) => {
+      if (art !== "zaehlen") return;
+      gezaehlt += 1;
+      speicher.lege(`jobs/${NUMMER}`, { ...auftrag(), eingereihtAm: Date.now() });
+    });
+    const zweite = await hochladenFertig();
+    expect(gezaehlt).toBeGreaterThan(0);
+    expect(zweite.statusCode).toBe(200);
+    expect([auftrag().status, mockFotos.size, plaetze()]).toEqual(["queued", 1, 1]);
+    expect(await arbeiter()).toEqual({ ok: true });
+  });
+
+  test.each([
+    ["einmal: Der zweite Blick sieht ihn", 1, 200],
+    ["gar nicht: Im Zweifel bleibt alles stehen", 9, 503],
+  ])("der Nachzuegler scheitert und kann den laufenden Auftrag nicht lesen, %s (S2-K03)", async (_n, wieOft, http) => {
+    let scheitern;
+    tasks.enqueueJob.mockImplementationOnce(() => new Promise((_, ab) => (scheitern = ab)));
+    const erste = hochladen();
+    await vergehen(5000);
+    await hochladenFertig();
+    let beendet = false;
+    let gestoert = 0;
+    speicher.vor(({ art, pfad }) => {
+      if (art === "transaktion-ende") beendet = true;
+      if (!beendet || art !== "get" || pfad !== `jobs/${NUMMER}` || gestoert >= wieOft) return;
+      gestoert += 1;
+      throw Object.assign(new Error("gestoert"), { code: 14 });
+    });
+    scheitern(new Error("tasks weg"));
+    await vergehen(3000);
+    await erste.lauf;
+    expect(gestoert).toBeGreaterThan(0);
+    expect(erste.res.statusCode).toBe(http);
+    expect([auftrag().status, mockFotos.size, plaetze()]).toEqual(["queued", 1, 1]);
+    expect(console.error).not.toHaveBeenCalled();
+  });
+
   test("zwei gleichzeitige Versuche: der Verlierer beim Anlegen reiht den Auftrag ein, auch wenn der erste stirbt", async () => {
     /* Der erste legt an, waehrend der zweite schon am Blick auf den Auftrag vorbei ist. */
     let ersterDa = false;
@@ -306,6 +350,58 @@ test("Bestaetigung beim Anlegen verloren: gespeichert, eingereiht, einmal gezaeh
   expect(res.statusCode).toBe(200);
   expect(tasks.enqueueJob).toHaveBeenCalledWith(NUMMER);
   expect([mockFotos.size, plaetze()]).toEqual([1, 1]);
+});
+
+test.each([
+  ["", 0],
+  [", auch wenn das Nachlesen beim ersten Mal scheitert", 1],
+])(
+  "das Anlegen meldet einen Fehler, hat aber geschrieben: Der Auftrag endet, nichts rechnet ungezaehlt (S2-K04)%s",
+  async (_name, lesefehler) => {
+    let offen = lesefehler;
+    let geschrieben = false;
+    speicher.vor(({ art, pfad }) => {
+      if (!geschrieben || art !== "get" || pfad !== `jobs/${NUMMER}` || offen === 0) return;
+      offen -= 1;
+      throw Object.assign(new Error("gestoert"), { code: 13 });
+    });
+    const { collection } = speicher.datenbank;
+    const spion = jest.spyOn(speicher.datenbank, "collection").mockImplementation((name) => {
+      const sammlung = collection(name);
+      return {
+        ...sammlung,
+        doc: (id) => {
+          const ref = sammlung.doc(id);
+          const { create } = ref;
+          ref.create = async (daten) => {
+            await create(daten);
+            geschrieben = true;
+            throw Object.assign(new Error("zu langsam"), { code: 4 });
+          };
+          return ref;
+        },
+      };
+    });
+    const erste = await hochladenFertig();
+    spion.mockRestore();
+    expect(erste.statusCode).toBe(503);
+    expect(offen).toBe(0);
+    expect([auftrag().status, plaetze()]).toEqual(["failed", 0]);
+    expect(console.error).toHaveBeenCalledTimes(1); /* ein Alarm je gescheiterter Analyse */
+
+    expect((await hochladenFertig()).statusCode).toBe(503);
+    expect(tasks.enqueueJob).not.toHaveBeenCalled();
+  }
+);
+
+test("das Anlegen scheitert, der Auftrag darunter gehoert einem anderen Versuch: Er bleibt (S2-K04)", async () => {
+  speicher.vor(({ art, pfad }) => {
+    if (art !== "create" || pfad !== `jobs/${NUMMER}`) return;
+    speicher.lege(pfad, { status: "queued", createdAt: Date.now(), lastSeenAt: Date.now(), resultToken: "fremd" });
+    throw Object.assign(new Error("zu langsam"), { code: 4 });
+  });
+  expect((await hochladenFertig()).statusCode).toBe(503);
+  expect([auftrag().status, plaetze()]).toEqual(["queued", 0]);
 });
 
 /* P2-K05: "kein Platz" ist entschieden. Scheitert danach das Verwerfen, darf

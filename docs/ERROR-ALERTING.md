@@ -376,7 +376,7 @@ Nachricht liegt dann in der App, aber das Handy meldet sich nicht von selbst.
   `Unable to publish poll request … HTTP 429` (Betriebs-Speicher `betrieb-eu`, Aufbewahrung:
   RUNBOOK, „Logs und Aufbewahrung“). Einen Alarm dazu
   gibt es nicht.
-- **Was das für die Alarme heißt:** Keiner der Alarmregeln geht verloren. Jede der fünf Alarmregeln
+- **Was das für die Alarme heißt:** Kein Alarm geht verloren. Jede Alarmregel
   verschickt zusätzlich eine E-Mail; `scripts/verify-infrastructure.sh` prüft bei jeder
   Auslieferung je Regel, dass ein eingeschalteter E-Mail-Kanal dranhängt. Keinen zweiten Weg für den
   Weckruf haben die Nachrichten, die der Server selbst schickt, und die Meldungen des
@@ -541,9 +541,11 @@ pruefen““.
   lösen **nicht** aus. Die drei log-basierten Richtlinien reagieren auf
   `severity>=ERROR` (Abstürze, OOM, Timeouts, eskalierte Fehler wie
   `notbremse-gegriffen` und `notbremse-fehlgeschlagen`, gescheiterte Analysen,
-  Kinderschutz-Treffer) der Server-Dienste. Die zwei Schwellen-Richtlinien zählen Zeilen außerhalb davon:
+  Kinderschutz-Treffer) der Server-Dienste. Die Schwellen-Richtlinien zählen Zeilen außerhalb davon:
   die Fehlermeldungen aus Browsern (Dienst `errors`, nicht in der Dienstliste
-  der drei Filter) und die Warnungen `abbruch-neuversuch`.
+  der drei Filter), die Warnungen `abbruch-neuversuch` und die gehäuften
+  Ablehnungen der KI. Alle Regeln: Liste `ALARM_REGELN` in
+  `scripts/verify-infrastructure.sh`.
 
 ## Datenschutz
 

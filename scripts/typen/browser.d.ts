@@ -106,6 +106,7 @@ interface Zustand {
   fotoLesen: { datei: File; lesen: Promise<ArrayBuffer> } | null;
   lastTraceId: string | null;
   statsReady: Promise<void> | null;
+  sprachwechsel: Promise<boolean | null> | null;
   statsDaten: Statistikantwort | null;
   lastPollOk: number;
   uploadLaeuft: boolean;
@@ -261,6 +262,7 @@ interface Livelauf {
   schnellvorlauf: boolean;
   vorlaufTempo?: number;
   tippStartAb: number;
+  tippRunde: number;
   nachscrollZuletzt: number;
   puffer: Record<Ansicht, Tippstand>;
 }

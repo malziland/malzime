@@ -360,7 +360,7 @@ for (const weg of PROFIL_WEGE) {
        a./b./c.tile.openstreetmap.org, ein Muster mit Schraegstrich davor
        trifft diese Adressen nicht. */
     await page.route(
-      (url) => url.hostname.endsWith("tile.openstreetmap.org"),
+      (url) => url.hostname.endsWith(".tile.openstreetmap.org"),
       (route) => route.fulfill({ status: 200, contentType: "image/png", body: KACHEL })
     );
 

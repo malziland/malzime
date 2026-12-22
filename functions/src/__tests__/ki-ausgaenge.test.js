@@ -744,7 +744,7 @@ describe("Analyse-Aufruf", () => {
     test("nur Karten, und es folgt ein zweiter Versuch: der ist der bessere Weg", async () => {
       ki(strom([nurKarten()], abriss()), strom([voll()]));
       await analysiere(mitStrom);
-      expect(zeile("single-large-rettung").status).toBe("nicht-rettbar");
+      expect(zeile("single-large-rettung").status).toBe("aufgehoben");
       expect(anfragen).toHaveLength(2);
     });
 
@@ -771,7 +771,7 @@ describe("Analyse-Aufruf", () => {
       const budgets = [100_000];
       ki(strom([nurKarten()], "stille"), strom([voll()]), rumpf(voll()));
       const { wert } = await analysiere(mitStrom, () => budgets.shift() ?? rest);
-      expect(zeile("single-large-rettung").status).toBe(zahl === 1 ? "gerettet" : "nicht-rettbar");
+      expect(zeile("single-large-rettung").status).toBe(zahl === 1 ? "gerettet" : "aufgehoben");
       expect(kurz().includes(`warn:${DETAILS}:abbruch-neuversuch`)).toBe(zahl === 2);
       expect(zeile(DETAILS, 1).attempt).toBe(zahl === 2 ? "neuversuch" : "retry");
       expect(wert.normal).not.toBeNull();

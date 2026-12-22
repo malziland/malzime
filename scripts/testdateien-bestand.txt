@@ -47,6 +47,7 @@ functions/src/__tests__/analyseweg-wege.test.js
 functions/src/__tests__/animal.test.js
 functions/src/__tests__/anker-laengengrenze.test.js
 functions/src/__tests__/annahme-grenzen.test.js
+functions/src/__tests__/aufraeumdienst-lebenszeichen.test.js
 functions/src/__tests__/aufraeumdienst-wege.test.js
 functions/src/__tests__/aufraeumer-loescht-ohne-satz.test.js
 functions/src/__tests__/auftrag-ohne-zufallsnummer.test.js
@@ -141,6 +142,7 @@ functions/src/__tests__/ki-ausgaenge.test.js
 functions/src/__tests__/ki-fehler-ohne-antworttext.test.js
 functions/src/__tests__/ki-kennzeichnung-ignorieren.test.js
 functions/src/__tests__/ki-strecke-wege.test.js
+functions/src/__tests__/ki-vollstaendig.test.js
 functions/src/__tests__/ki-zeile-ohne-tokens.test.js
 functions/src/__tests__/kinderschutz-alle-textfelder.test.js
 functions/src/__tests__/kinderschutz-live-strom.test.js
@@ -222,6 +224,7 @@ functions/src/__tests__/ueberlast-entscheidung.test.js
 functions/src/__tests__/upload-http.test.js
 functions/src/__tests__/upload.test.js
 functions/src/__tests__/verarbeiter-wege.test.js
+functions/src/__tests__/verformte-anfragen.test.js
 functions/src/__tests__/verify-infrastructure-diagnose-zeitplaene.test.js
 functions/src/__tests__/verify-infrastructure-script.test.js
 functions/src/__tests__/verify-infrastructure-wiederholungsregel.test.js
@@ -298,6 +301,7 @@ public/__tests__/neue-auswahl.test.js
 public/__tests__/queue-livetext.test.js
 public/__tests__/queue-verbindungsabbruch.test.js
 public/__tests__/queue.test.js
+public/__tests__/randwege.test.js
 public/__tests__/rc-ticket.test.js
 public/__tests__/realitaets-check.test.js
 public/__tests__/render-escaping.test.js

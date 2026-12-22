@@ -44,20 +44,18 @@ const {
 const { meldungOhneInhalt } = require("./protokoll-ohne-inhalt");
 
 const { extrahiereLiveText, escapeXml, ohneWerbeAbsagen } = require("./mistral-antwort");
-const { fehlendeKarten, ergaenze, istAbsage } = require("./mistral-nachfrage");
+const { fehlendeTeile, ergaenze, istAbsage, ohneAbsageFazit } = require("./mistral-nachfrage");
 const { baueErgebnis } = require("./mistral-ergebnis");
-const { WERBE_ANFORDERUNG, KIND_BIS } = require("./minor-safety");
-const { untereAltersgrenze } = require("./alters-auslese");
+const { WERBE_ANFORDERUNG } = require("./minor-safety");
+const { kindBis13 } = require("./alters-auslese");
 
 /** Fuer den Werbe-Auftrag: Beginnt die Altersspanne bei 13 oder darunter?
    Gelesen wird der Altersanker, nie die Karte: Dort steht auch der Beleg-Satz
    („der Kopf passt 7-mal …“), dessen Zahl einen Erwachsenen zum Kind machte.
-   Ist das Alter nicht lesbar, gilt der Auftrag fuer Kinder.
+   Ist das Alter nicht lesbar oder nicht genannt, gilt der Auftrag fuer Kinder.
    @param {Altersangabe} [alter] */
 function istKindBis13({ alterText, alterUnlesbar } = {}) {
-  if (alterUnlesbar === true) return true;
-  const untergrenze = untereAltersgrenze(alterText || "");
-  return typeof untergrenze !== "number" || untergrenze <= KIND_BIS;
+  return alterUnlesbar === true || kindBis13(alterText || "") !== false;
 }
 
 const { BRAND_BLOCKLIST_SETS, buildBrandBlocklistBlock, waehleAuftrag } = require("./auftrag-wechsel");
@@ -145,6 +143,7 @@ function baueAuftrag({ imageBuffer, mimeType, lang, modell, prompts, opts }) {
  * Neuversuchs traegt `versuch: 2`, die erste kommt sofort und leer — der
  * Bildschirm faengt sichtbar von vorn an (jobs.setLiveText, live-anzeige.js
  * vonVornBeginnen). Weil er streamt, kann auch sein Teiltext gerettet werden.
+ * Bringt er nichts, gelten die Karten, die der erste schon lieferte (S3-K03).
  * @param {(versuch: string, live?: LiveEmpfaenger) => Promise<KiAntwort|null>} frage
  * @param {LiveEmpfaenger|undefined} onLiveText
  * @param {Restbudget|undefined} remainingBudget
@@ -161,9 +160,21 @@ async function frageMitNeuversuch(frage, onLiveText, remainingBudget) {
     zweiterVersuchLief = true;
     return frage("neuversuch", liveNeu);
   };
-  const parsed = await mitEinemNeuversuchBeiAbbruch(() => frage("first", onLiveText), zweiterVersuch);
-  if (!zweiterVersuchLief && neuversuchNachLeererAntwort(parsed, remainingBudget)) return zweiterVersuch();
-  return parsed;
+  /** @type {KiAntwort|null} */
+  let aufgehoben = null;
+  const ersterVersuch = () =>
+    frage("first", onLiveText).catch((err) => {
+      aufgehoben = err.geretteteKarten || null;
+      throw err;
+    });
+  try {
+    const parsed = await mitEinemNeuversuchBeiAbbruch(ersterVersuch, zweiterVersuch);
+    if (!zweiterVersuchLief && neuversuchNachLeererAntwort(parsed, remainingBudget)) return await zweiterVersuch();
+    return parsed || aufgehoben;
+  } catch (err) {
+    if (aufgehoben) return aufgehoben;
+    throw err;
+  }
 }
 
 /** Zeile zur Nachfrage nach fehlenden Karten.
@@ -174,7 +185,7 @@ function meldeNachfrage(status, angaben) {
 }
 
 /**
- * Fehlen in einer lesbaren Antwort Karten, einmal danach fragen und in `parsed`
+ * Fehlen in einer lesbaren Antwort Karten oder das Fazit, einmal danach fragen und in `parsed`
  * nachtragen. `frage(hinweis)` ist die Nachfrage; scheitert sie, bleibt es bei
  * der ersten Antwort.
  *
@@ -187,14 +198,17 @@ function meldeNachfrage(status, angaben) {
  * @param {(hinweis: string) => Promise<KiAntwort|null>} frage
  */
 async function ergaenzeFehlendeKarten(parsed, prompts, frage) {
-  const missing = fehlendeKarten(parsed);
+  ohneAbsageFazit(parsed);
+  const missing = fehlendeTeile(parsed);
   if (missing.standard.length === 0 && missing.beast.length === 0) return;
   /* Der Satz steht in der Sprache der Analyse (P3-K06). */
   const hinweis = prompts.nachfrageHinweis(missing);
   meldeNachfrage("incomplete-retry", { missingStandard: missing.standard, missingBeast: missing.beast });
   try {
     const nachgeliefert = await frage(hinweis);
-    if (nachgeliefert) ergaenze(parsed, nachgeliefert);
+    if (!nachgeliefert) return;
+    ohneAbsageFazit(nachgeliefert);
+    ergaenze(parsed, nachgeliefert);
   } catch (err) {
     meldeNachfrage("incomplete-retry-failed", { error: meldungOhneInhalt(/** @type {Fehler} */ (err)) });
   }
@@ -558,11 +572,13 @@ function retteTeiltext(err, attemptLabel, folgtNeuversuch) {
   if (!hatRettbarenTeiltext(err)) return null;
   const { parsed, stufen } = liesMitStufen(err.teiltext);
   const brauchbar = istBrauchbareRettung(parsed, folgtNeuversuch);
+  const aufgehoben = !brauchbar && istBrauchbareRettung(parsed, false);
+  if (aufgehoben) err.geretteteKarten = parsed;
   console.log(
     JSON.stringify({
       step: "single-large-rettung",
       attempt: attemptLabel,
-      status: brauchbar ? "gerettet" : "nicht-rettbar",
+      status: brauchbar ? "gerettet" : aufgehoben ? "aufgehoben" : "nicht-rettbar",
       teiltextZeichen: err.teiltext.length,
       repairStages: stufen,
     })

@@ -1,4 +1,4 @@
-import { initI18n, applyTranslations } from "./js/i18n.js";
+import { initI18n, applyTranslations, SPRACHDATEI_SPAET } from "./js/i18n.js";
 import { elements } from "./js/dom.js";
 import { state } from "./js/state.js";
 import {
@@ -11,6 +11,7 @@ import {
 import { meldeOffenenAuftragAb } from "./js/auftrag-abmelden.js";
 import { renderCurrentMode } from "./js/render.js";
 import { insertPrintNotes, removePrintNotes, showLimitBanner, showMaintenanceModal } from "./js/ui.js";
+import { showPhotoDeletedNotice } from "./js/foto-vorschau.js";
 import { initDemo } from "./js/demo.js";
 import { initStickyToggle, renderKeepingScrollAnchor } from "./js/sticky-toggle.js";
 import { klangAktivieren } from "./js/klang.js";
@@ -24,7 +25,7 @@ import { initBeastLockruf } from "./js/beast-lockruf.js";
 import { pruefeSeiteNachDruck } from "./js/druck-wache.js";
 import { apiUrl } from "./js/api-basis.js";
 import { starteFotoHelfer } from "./js/foto-helfer.js";
-import { lesenUndVorschau } from "./js/foto-auswahl.js";
+import { lesenUndVorschau, fotoAusAblage } from "./js/foto-auswahl.js";
 import { merkeAuswahlGeoeffnet, auswahlOffenMs, meldeLeereAuswahl } from "./js/foto-fehler.js";
 
 /* ── Absturz-Wache: als ALLERERSTES, vor jedem await ──
@@ -77,10 +78,8 @@ elements.fileInput.addEventListener("change", () => {
   uebersetzungBereit.then(() => handleNewFile(file));
 });
 /** @type {HTMLElement} */ (document.querySelector(".file-drop")).addEventListener("drop", (e) => {
-  const file = /** @type {DragEvent} */ (e).dataTransfer?.files?.[0];
-  if (file && file.type.startsWith("image/")) {
-    uebersetzungBereit.then(() => handleNewFile(file));
-  }
+  const file = fotoAusAblage(/** @type {DragEvent} */ (e).dataTransfer);
+  if (file) uebersetzungBereit.then(() => handleNewFile(file));
 });
 
 await uebersetzungBereit;
@@ -147,6 +146,13 @@ initSprachumschalter({
     clearStoredJobId();
     window.location.reload();
   },
+});
+
+/* Kommen die Texte erst nach dem Seitenstart (js/i18n.js), stehen in einem schon
+   gezeigten Profil technische Schluessel: dann neu zeichnen. */
+document.addEventListener(SPRACHDATEI_SPAET, () => {
+  if (elements.imagePreview.querySelector(".photo-deleted-note")) showPhotoDeletedNotice();
+  if (state.lastData) profilNeuZeichnen(state.lastData);
 });
 
 /* Maintenance-Modal: Seite neu laden */
@@ -363,18 +369,21 @@ elements.biasSwitch.addEventListener("change", () => {
      Enthüllung — und damit für die „keine erneute Enthüllung"-Logik hier
      drunter — ist der Aufruf ein No-Op. */
   modusWechsel();
-  if (state.lastData) {
-    /* v3.0: Läuft gerade noch die gestaffelte Enthüllung, wird sie sofort
-       abgekürzt — der Moduswechsel rendert wie heute komplett neu, und dabei
-       darf nichts halb verdeckt zurückbleiben. KEINE erneute Enthüllung. */
-    enthuellungAbkuerzen();
-    renderKeepingScrollAnchor(() => renderCurrentMode(/** @type {Anzeigeergebnis} */ (state.lastData)));
-    /* v3.1: Vor dem Absenden folgen die Realitäts-Check-Zitate dem neuen
-       aktiven Modus (Antworten bleiben stehen); nach dem Absenden ist die
-       Karte eingefroren und der Aufruf ein No-Op. */
-    realitaetsCheck.modusGewechselt(state.lastData);
-  }
+  if (state.lastData) profilNeuZeichnen(state.lastData);
 });
+
+/** @param {Anzeigeergebnis} data */
+function profilNeuZeichnen(data) {
+  /* v3.0: Läuft gerade noch die gestaffelte Enthüllung, wird sie sofort
+     abgekürzt — hier wird komplett neu gezeichnet, und dabei darf nichts
+     halb verdeckt zurückbleiben. KEINE erneute Enthüllung. */
+  enthuellungAbkuerzen();
+  renderKeepingScrollAnchor(() => renderCurrentMode(data));
+  /* v3.1: Vor dem Absenden folgen die Realitäts-Check-Zitate dem
+     aktiven Modus (Antworten bleiben stehen); nach dem Absenden ist die
+     Karte eingefroren und der Aufruf ein No-Op. */
+  realitaetsCheck.modusGewechselt(data);
+}
 
 /* Text-Labels klickbar — schalten direkt um (aber nicht wenn Info-Icon geklickt) */
 document.querySelectorAll(".bias-opt").forEach((opt) => {

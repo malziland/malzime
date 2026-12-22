@@ -5,6 +5,27 @@ import { elements } from "./dom.js";
 import { t } from "./i18n.js";
 import { state } from "./state.js";
 import { leseFoto, zeitsprungArt } from "./exif.js";
+import { setStatus } from "./ui.js";
+import { meldeSichtbarenFehler } from "./sichtbare-fehler.js";
+
+/** Die auf die Seite gezogene Datei, wenn sie ein Foto sein kann; sonst `null`.
+   Ein leerer Typ zaehlt als moeglich (HEIC): Darueber entscheidet die Pruefung
+   am Inhalt. Ordner und eindeutig Fremdes (PDF, Video) werden gar nicht erst
+   gelesen; die Meldung dazu stoert keine laufende Analyse (S1-K03).
+   @param {DataTransfer|null|undefined} ablage
+   @returns {File|null} */
+export function fotoAusAblage(ablage) {
+  const datei = ablage?.files?.[0];
+  if (!datei) return null;
+  const ordner = ablage.items?.[0]?.webkitGetAsEntry?.()?.isDirectory === true;
+  const kannFotoSein = !datei.type || datei.type.startsWith("image/") || datei.type === "application/octet-stream";
+  if (!ordner && kannFotoSein) return datei;
+  if (!state.isAnalyzing && !state.uploadLaeuft && !state.wartetAufVerbindung) {
+    setStatus(t("error.invalidFormat"), undefined, "error.invalidFormat");
+    meldeSichtbarenFehler("error.invalidFormat", "ablage-kein-foto");
+  }
+  return null;
+}
 
 /** ZUERST LESEN (09.11.2026): Das gewaehlte Foto wird in den Speicher gelesen,
    BEVOR die Seite irgendetwas anderes an der Datei anfasst — Groesse, Zeit,

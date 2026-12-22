@@ -1,0 +1,323 @@
+/* Randwege aus dem Schluss-Audit (22.12.2026, S1): Jeder endet in einem
+   verstaendlichen Zustand. Echte Seite, gestelltes Netz. */
+import { describe, it, test, expect, vi, afterEach } from "vitest";
+import { ladeSeite, foto, antwort, ergebnis, exifMitDurchgereichtenBytes, TEXTE } from "./ganze-seite.js";
+
+vi.mock("../js/exif.js", (original) => exifMitDurchgereichtenBytes(original));
+vi.setConfig({ testTimeout: 20000 });
+const FRIST = { timeout: 9000 };
+const SCHLUESSEL = /^[a-z]+(\.[a-zA-Z]+)+$/;
+let seite;
+afterEach(() => {
+  if (seite) seite.ende();
+  delete globalThis.L;
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+const uhrStellen = () => vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+const vor = (ms) => vi.advanceTimersByTimeAsync(ms);
+const sichtbar = (zustand) => {
+  Object.defineProperty(document, "visibilityState", { configurable: true, value: zustand });
+  document.dispatchEvent(new Event("visibilitychange"));
+};
+
+describe("Die Sprachdatei laedt beim Start nicht (S1-K01)", () => {
+  const start = async (scheitertBis, art) => {
+    uhrStellen();
+    let nr = 0;
+    const laden = ladeSeite((u) => (u.includes("/locales/en") && ++nr <= scheitertBis ? art() : undefined));
+    /* Schrittweise: Wann die Seite ihre Zeitgeber stellt, haengt von der echten
+       Ladezeit der Module ab. */
+    let da = false;
+    laden.then(() => (da = true));
+    while (!da) await vor(50);
+    seite = await laden;
+  };
+  const arten = [
+    ["404", () => antwort({}, 404)],
+    ["Abriss", () => Promise.reject(new TypeError("Failed to fetch"))],
+  ];
+
+  test.each(arten)("%s, der zweite Versuch gelingt: alles auf Englisch, keine Meldung", async (_name, art) => {
+    await start(1, art);
+    expect(document.documentElement.lang).toBe("en");
+    seite.waehle(foto("x"));
+    await vor(100);
+    expect(seite.$("scanText").textContent).toBe(TEXTE.en["scan.upload"]);
+    expect(seite.meldungen()).toEqual([]);
+  });
+
+  test.each(arten)("%s, auch der zweite scheitert: gemeldet, Texte kommen nach", async (_name, art) => {
+    await start(2, art);
+    expect(seite.meldungen().filter((m) => m.includes('"sprachdatei"'))).toHaveLength(1);
+    seite.waehle(foto("x"));
+    await vor(4000);
+    expect(document.documentElement.lang).toBe("en");
+    expect(seite.$("scanText").textContent).not.toMatch(SCHLUESSEL);
+    expect(JSON.parse(seite.uploads()[0].optionen.body).lang).toBe("en");
+  });
+
+  it("„wieder online“ holt sie sofort", async () => {
+    await start(3, arten[1][1]);
+    await vor(3100); /* dritter Versuch vorbei, der naechste erst in fuenf Sekunden */
+    window.dispatchEvent(new Event("online"));
+    await vor(50);
+    expect(document.documentElement.lang).toBe("en");
+  });
+});
+
+describe("Die Texte kommen erst nach dem Profil", () => {
+  const kuerzel = () => {
+    const gang = document.createTreeWalker(document.body, 4);
+    const funde = [];
+    while (gang.nextNode()) if (SCHLUESSEL.test(gang.currentNode.data.trim())) funde.push(gang.currentNode.data.trim());
+    return funde.filter((s) => s in TEXTE.en);
+  };
+
+  it("Neuladen mit fertigem Profil: Danach steht nirgends mehr ein Kuerzel", async () => {
+    let lage = "weg";
+    uhrStellen();
+    const laden = ladeSeite((u) => {
+      if (u.includes("/locales/en")) return lage === "weg" ? antwort({}, 404) : undefined;
+      if (u.includes("/api/job-status")) return antwort({ status: "done", result: ergebnis("PROFIL") });
+      return undefined;
+    });
+    let da = false;
+    laden.then(() => (da = true));
+    while (!da) await vor(50);
+    seite = await laden;
+    (await import("../js/auftrag-speicher.js")).storeJobId("ALT", "ticket");
+    (await import("../js/api.js")).resumeQueueJob();
+    await vor(500);
+    expect(document.querySelector(".verdict-text").textContent).toContain("PROFIL");
+    expect(kuerzel()).toContain("verdict.title");
+    lage = "da";
+    await vor(20000);
+    expect(document.querySelector(".verdict-text").textContent).toContain("PROFIL");
+    expect(kuerzel()).toEqual([]);
+  });
+
+  it("hin- und zurueckgeschaltet, danach Netz weg: Seite und Auftrag bleiben englisch", async () => {
+    let nr = 0;
+    let netz = true;
+    uhrStellen();
+    const laden = ladeSeite((u) =>
+      (u.includes("/locales/en") && ++nr <= 2) || (u.includes("/locales/") && !netz) ? antwort({}, 404) : undefined
+    );
+    let da = false;
+    laden.then(() => (da = true));
+    while (!da) await vor(50);
+    seite = await laden;
+    for (const s of ["de", "en"]) {
+      document.querySelector(`.sprach-knopf[data-lang="${s}"]`).click();
+      await vor(50);
+    }
+    expect(document.documentElement.lang).toBe("en");
+    netz = false;
+    await vor(300000);
+    seite.waehle(foto("x"));
+    await vor(500);
+    expect(JSON.parse(seite.uploads()[0].optionen.body).lang).toBe("en");
+  });
+});
+
+describe("App-Wechsel waehrend der Text getippt wird (S1-K02)", () => {
+  const WELLE = { status: "processing", liveText: "Hallo du, das ist der lange Text der KI. ", tippAnlaufMs: 0 };
+  const getippt = () => document.getElementById("liveTextFest").textContent;
+
+  it("nach 20 Sekunden steht der Text noch da und waechst weiter", async () => {
+    let text = WELLE.liveText;
+    seite = await ladeSeite((u) => (u.includes("/api/job-status") ? antwort({ ...WELLE, liveText: text }) : undefined));
+    seite.waehle(foto("x"));
+    await vi.waitFor(() => expect(getippt().length).toBeGreaterThan(10), FRIST);
+    const vorher = getippt();
+    const durchgang = seite.state.requestId;
+    sichtbar("hidden");
+    seite.state.lastPollOk = Date.now() - 20000;
+    text += "Und hier geht er weiter, Satz fuer Satz.";
+    sichtbar("visible");
+    expect(seite.state.requestId).toBe(durchgang + 1); /* wirklich neu aufgesetzt */
+    expect(getippt().startsWith(vorher)).toBe(true);
+    await vi.waitFor(() => expect(getippt()).toContain("geht er weiter"), FRIST);
+  });
+});
+
+describe("Lesetempo nach App-Wechseln", () => {
+  it("bleibt gleich: Es laeuft immer nur eine Tipp-Schleife", async () => {
+    const text = "Das ist ein langer Satz der KI. ".repeat(60);
+    const tempo = async (wechsel) => {
+      seite = await ladeSeite((u) =>
+        u.includes("/api/job-status") ? antwort({ status: "processing", liveText: text, tippAnlaufMs: 0 }) : undefined
+      );
+      window.matchMedia = () => ({ matches: false, addEventListener() {} }); /* mit Bewegung: es wird getippt */
+      const fest = () => document.getElementById("liveTextFest").textContent.length;
+      seite.waehle(foto("x"));
+      await vi.waitFor(() => expect(fest()).toBeGreaterThan(5), FRIST);
+      for (let i = 0; i < wechsel; i++) {
+        sichtbar("hidden");
+        seite.state.lastPollOk = Date.now() - 20000;
+        sichtbar("visible");
+        await new Promise((r) => setTimeout(r, 60));
+      }
+      const anfang = fest();
+      await new Promise((r) => setTimeout(r, 1500));
+      const getippte = fest() - anfang;
+      seite.ende();
+      (await import("../js/live-anzeige.js")).abbrechen();
+      return getippte;
+    };
+    const ohne = await tempo(0);
+    expect(ohne).toBeGreaterThan(5);
+    expect(await tempo(4)).toBeLessThan(ohne * 1.6);
+  });
+});
+
+describe("Abgelegte Datei ohne Bildtyp (S1-K03)", () => {
+  const ablegen = (datei) => {
+    const ereignis = new Event("drop", { bubbles: true, cancelable: true });
+    ereignis.dataTransfer = { files: datei ? [datei] : [] };
+    document.querySelector(".file-drop").dispatchEvent(ereignis);
+  };
+
+  it("wird angenommen und geprueft wie eine gewaehlte", async () => {
+    seite = await ladeSeite();
+    ablegen(new File(["heic"], "IMG_1.HEIC", { type: "" }));
+    await vi.waitFor(() => expect(seite.uploads()).toHaveLength(1), FRIST);
+  });
+
+  const eintrag = (typ, ordner = false) => {
+    const datei = new File(["x"], "Ablage", { type: typ });
+    const ereignis = new Event("drop", { bubbles: true, cancelable: true });
+    ereignis.dataTransfer = { files: [datei], items: [{ webkitGetAsEntry: () => ({ isDirectory: ordner }) }] };
+    document.querySelector(".file-drop").dispatchEvent(ereignis);
+  };
+  test.each([
+    ["ein Ordner", "", true],
+    ["ein PDF", "application/pdf", false],
+  ])("%s: eine Meldung, kein Hochladen", async (_name, typ, ordner) => {
+    seite = await ladeSeite();
+    eintrag(typ, ordner);
+    await vi.waitFor(() => expect(seite.$("status").textContent).toContain(TEXTE.en["error.invalidFormat"]), FRIST);
+    expect(seite.uploads()).toHaveLength(0);
+    expect(seite.meldungen().join()).toContain("ablage-kein-foto");
+  });
+
+  it("ein Ordner waehrend einer Analyse: Sie laeuft ungestoert weiter", async () => {
+    seite = await ladeSeite();
+    seite.waehle(foto("x"));
+    await vi.waitFor(() => expect(seite.uploads()).toHaveLength(1), FRIST);
+    const durchgang = seite.state.requestId;
+    eintrag("", true);
+    await new Promise((r) => setTimeout(r, 50));
+    expect([seite.state.requestId, seite.$("status").textContent]).toEqual([durchgang, ""]);
+  });
+
+  it("Ablegen ohne Datei (markierter Text) tut nichts", async () => {
+    seite = await ladeSeite();
+    ablegen(null);
+    await new Promise((r) => setTimeout(r, 50));
+    expect([seite.uploads().length, seite.$("status").textContent]).toEqual([0, ""]);
+  });
+});
+
+describe("Sprache umgeschaltet und sofort ein Foto gewaehlt (S1-K04)", () => {
+  test.each([
+    ["die Datei kommt", () => antwort(TEXTE.de), "de"],
+    ["die Datei kommt nicht", () => antwort({}, 404), "en"],
+  ])("%s: Seite und Auftrag haben dieselbe Sprache", async (_name, datei, sprache) => {
+    let liefere;
+    seite = await ladeSeite((u) =>
+      u.includes("/locales/de") ? new Promise((r) => (liefere = () => r(datei()))) : undefined
+    );
+    document.querySelector('.sprach-knopf[data-lang="de"]').click();
+    seite.waehle(foto("x"));
+    await new Promise((r) => setTimeout(r, 300));
+    expect(seite.uploads()).toHaveLength(0);
+    liefere();
+    await vi.waitFor(() => expect(seite.uploads()).toHaveLength(1), FRIST);
+    expect(JSON.parse(seite.uploads()[0].optionen.body).lang).toBe(sprache);
+    expect(document.documentElement.lang).toBe(sprache);
+  });
+});
+
+describe("Warten auf einen Sprachwechsel", () => {
+  const nie = () => new Promise(() => {});
+
+  it("abgebrochener Wechsel: Das Foto wartet nicht auf ihn", async () => {
+    seite = await ladeSeite((u) => (u.includes("/locales/de") ? nie() : undefined));
+    document.querySelector('.sprach-knopf[data-lang="de"]').click();
+    document.querySelector('.sprach-knopf[data-lang="en"]').click();
+    seite.waehle(foto("x"));
+    await vi.waitFor(() => expect(seite.uploads()).toHaveLength(1), { timeout: 4000 });
+  });
+
+  it("zwei wartende Starts desselben Fotos: ein Hochladen", async () => {
+    seite = await ladeSeite();
+    const api = await import("../js/api.js");
+    let frei;
+    seite.state.sprachwechsel = new Promise((r) => (frei = r));
+    seite.waehle(foto("x"));
+    await new Promise((r) => setTimeout(r, 50));
+    seite.state.sprachwechsel = null;
+    api.analyzeImage();
+    await vi.waitFor(() => expect(seite.uploads()).toHaveLength(1), FRIST);
+    seite.ende();
+    seite.state.isAnalyzing = false; /* der juengere Durchgang ist schon zu Ende */
+    frei();
+    await new Promise((r) => setTimeout(r, 300));
+    expect(seite.uploads()).toHaveLength(1);
+  });
+});
+
+describe("Das Karten-Programm fehlt oder faellt aus (S1-K05)", () => {
+  test.each([
+    ["fehlt", undefined, "leaflet=fehlt"],
+    ["wirft", { map: () => { throw new Error("kaputt"); } }, "leaflet=da"], // prettier-ignore
+  ])("%s: Der Ort bleibt stehen, der Ausfall wird gemeldet", async (_name, leaflet, meldung) => {
+    seite = await ladeSeite();
+    if (leaflet) globalThis.L = leaflet;
+    const { renderCurrentMode } = await import("../js/render.js");
+    const daten = { ...ergebnis("PROFIL"), exif: { gpsLatitude: 48.2, gpsLongitude: 16.37 } };
+    seite.state.pendingGeocode = Promise.resolve("Teststrasse 1, Wien");
+    renderCurrentMode(daten);
+    await vi.waitFor(() => expect(seite.$("gpsMap").textContent).toContain("Teststrasse 1, Wien"), FRIST);
+    expect(seite.$("gpsMapLeaflet")).toBe(null);
+    expect(seite.$("gpsMap").querySelector(".gps-hinweis")).toBe(null);
+    await vi.waitFor(() => expect(seite.meldungen().join()).toContain(meldung), FRIST);
+    renderCurrentMode(daten);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(seite.meldungen().filter((m) => m.includes(meldung))).toHaveLength(1); /* einmal je Seitenaufruf */
+  });
+});
+
+describe("Stilles Nachpruefen der Verbindung (S1-K06)", () => {
+  it("Auftrag gibt es nicht mehr (404): Die Zusage endet, das Fragen auch", async () => {
+    let lage = "weg";
+    seite = await ladeSeite((u) => {
+      if (!u.includes("/api/job-status")) return undefined;
+      return lage === "weg" ? Promise.reject(new TypeError("Failed to fetch")) : antwort({ error: "x" }, 404);
+    });
+    uhrStellen();
+    seite.waehle(foto("x"));
+    for (let i = 0; i < 60 && !seite.state.wartetAufVerbindung; i++) await vor(2000);
+    expect(seite.state.wartetAufVerbindung).toBe(true);
+    lage = "404";
+    await vor(20000);
+    expect(seite.state.wartetAufVerbindung).toBe(false);
+    expect(seite.$("status").textContent).not.toContain(TEXTE.en["error.connectionLost"]);
+    const stand = seite.aufrufe.filter((a) => a.u.includes("/api/job-status")).length;
+    await vor(60000);
+    expect(seite.aufrufe.filter((a) => a.u.includes("/api/job-status"))).toHaveLength(stand);
+  });
+
+  it("„wieder online“ waehrend eines Uploads greift nicht ein", async () => {
+    seite = await ladeSeite((u) => (u.includes("/api/enqueue") ? new Promise(() => {}) : undefined));
+    seite.waehle(foto("x"));
+    await vi.waitFor(() => expect(seite.uploads()).toHaveLength(1), FRIST);
+    sessionStorage.setItem("malzime.queueJobId", "ALT");
+    seite.state.wartetAufVerbindung = true;
+    const durchgang = seite.state.requestId;
+    window.dispatchEvent(new Event("online"));
+    expect(seite.state.requestId).toBe(durchgang);
+  });
+});

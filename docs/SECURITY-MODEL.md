@@ -277,8 +277,8 @@ installiert und was dort ausgeführt wird, kann von außen niemand nachrechnen.
 
 ## Restrisiko: Der Alarmweg kann sich nicht selbst überwachen (seit 2026-08-12)
 
-**Entscheidung.** Die Alarmregeln (Log-Richtlinien → E-Mail + ntfy-Push; seit 01.10.2026
-fünf) werden beim Deploy je einzeln auf Existenz, Schärfe und zustellfähige Kanäle geprüft
+**Entscheidung.** Die Alarmregeln (Log-Richtlinien → E-Mail + ntfy-Push; Liste
+`ALARM_REGELN`) werden beim Deploy je einzeln auf Existenz, Schärfe und zustellfähige Kanäle geprüft
 (`verify-infrastructure.sh`), aber nicht laufend.
 
 **Begründung.** Jede Regel ist eine Anwesenheits-Bedingung auf Logzeilen: Ihr eigener
@@ -454,7 +454,7 @@ Analyse per `arrayUnion` nach (`zaehlerNachtragen`). Das geschieht ohne
 Transaktion, also ohne Lesesperre, und ohne Doppelung, denn `arrayUnion` trägt
 einen vorhandenen Wert nicht ein zweites Mal ein. Die nachlaufende Transaktion
 prüft ihrerseits, ob die Marke schon drinsteht. Nach einer Abweisung, nach einer
-Freigabe und später als 60 Sekunden nach dem Start trägt sie gar nichts mehr ein.
+Freigabe durch denselben Dienst und später als 60 Sekunden nach dem Start trägt sie gar nichts mehr ein.
 Eine Freigabe (abgebrochener Auftrag) nimmt genau den eigenen Eintrag heraus, nicht
 mehr den jüngsten.
 
@@ -489,6 +489,12 @@ im Augenblick des Zeitlimits).
 - Kommt der Schreibvorgang einer Transaktion genau in dem Augenblick an, in dem das
   Zeitlimit abläuft, und wird der Auftrag danach abgewiesen oder freigegeben,
   bleibt sein Eintrag stehen: ein Strich zu viel.
+- Meldet der Browser den Auftrag binnen 60 Sekunden wieder ab, während seine
+  Transaktion noch hängt, weiß sie davon nichts: Das Abmelden läuft in einem anderen
+  Dienst. Der Platz bleibt dann bis zu einer Stunde belegt, ohne dass gerechnet wurde.
+  Bewusst getragen (22.12.2026): Es braucht Andrang und ein Abmelden zugleich, kostet
+  weder Geld noch Daten, und eine Absprache zwischen den Diensten hieße ein weiterer
+  Schreibvorgang auf genau das Dokument, das im Andrang schon klemmt.
 
 ## Ein Ausrutscher der Datenbank ist kein Alarm (07.09.2026)
 
@@ -589,6 +595,13 @@ Browser. Weil der Neuversuch streamt,
 wird auch sein schon gelesener Text gerettet, wenn er abreißt. Vorher lief der
 Neuversuch ohne Live-Text; der halbe alte Text blieb rund 40 Sekunden stehen
 und wurde am Ende durch das Ergebnis einer anderen Modellantwort ersetzt.
+
+**Bringt auch der Neuversuch nichts, gelten die Karten des ersten (seit
+22.12.2026).** Reichten sie nicht für ein fertiges Ergebnis, werden sie im
+Speicher des laufenden Aufrufs aufgehoben (`aufgehoben` im Protokoll) und nur
+verwendet, wenn der zweite Versuch scheitert, leer oder unlesbar ist. Sie gehen
+denselben Weg wie jede Antwort, samt Kinderschutz-Filter. Vorher sah das Kind
+eine Fehlermeldung, obwohl alle Karten schon da waren.
 
 Gehäufte Neuversuche zählt die log-basierte Metrik `ki_verbindungsabriss`; mehr
 als drei in 24 Stunden lösen den Alarm „KI-Verbindung bricht gehäuft ab“ aus —
@@ -1413,8 +1426,12 @@ ganz.
 
 **Dating bis 13 (21.12.2026).** Beginnt die Altersspanne bei 13 oder darunter
 („13–15“ ja, „14–16“ nein) oder ist das Alter nicht lesbar, fallen auch
-Dating-Angebote aus der Werbung; genau dann gilt auch der Werbe-Auftrag für
-Kinder. Bis dahin stand das nur im Auftrag an die KI. Erklärsätze und Fließtext bleiben, und ab 14
+Dating-Angebote aus der Werbung; dann gilt auch der Werbe-Auftrag für
+Kinder (eine Funktion für beide: `kindBis13`). Eine reine Obergrenze bis 18 („unter 14“,
+„U16“, „bis ca. 15“, „15 oder jünger“) zählt seit 22.12.2026 ebenso, denn das untere Ende ist offen. Nennt die
+KI gar kein Alter, gilt der Auftrag für Kinder, die Sperre greift aber nicht: So bekommen
+Erwachsene höchstens harmlosere Werbung, und der Filter bleibt bei der Entscheidung oben
+(ohne Altersversuch kein Schutz). Bis dahin stand das nur im Auftrag an die KI. Erklärsätze und Fließtext bleiben, und ab 14
 bleibt alles wie bisher: Wie Dating-Apps Jugendliche ansprechen, ist Lerninhalt.
 
 **Betrachtete Alternativen.** Live nur ganze Sätze zeigen: verworfen, der Text
@@ -1694,6 +1711,12 @@ enthält keine Personendaten. Die Marke `stats/wartezeit-wache` ebenso.
 
 **Neubewertung**, wenn ein neuer Zähler eine Angabe bräuchte, die eine einzelne
 Analyse kenntlich macht, oder wenn die Zähler regelmäßig Lücken zeigen.
+
+**Die eine Marke in den Gesamtzahlen (22.12.2026).** `stats/totals` merkt sich eine
+Zufallszahl (`letzteMarke`), damit eine verlorene Bestätigung der Datenbank nicht doppelt
+zählt. Der Zähler würfelt sie selbst, jede Analyse überschreibt sie, sie steht nirgends
+sonst: Sie führt weder zu einem Auftrag noch zu einer Person. Der Satz „keine Nummer“ der
+Datenschutzerklärung meint Kennungen von Analysen und bleibt damit richtig.
 
 ## Kurze Aussetzer beim Werbe-Aufruf und Werbe-Wache (21.10.2026)
 

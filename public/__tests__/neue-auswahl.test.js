@@ -29,6 +29,30 @@ async function seiteMitHaengendenStats(status) {
   return { s, frei, api: await import("../js/api.js") };
 }
 
+/* S5-K06 (22.12.2026): Das Lesen des ersten Fotos dauert, inzwischen ist ein
+   zweites gewaehlt. Kaeme die Vorschau des ersten danach noch, stuende ein
+   fremdes Bild ueber dem Profil. */
+describe("Zwei Fotos hintereinander", () => {
+  it("das spaet gelesene erste ueberschreibt die Vorschau des zweiten nicht", async () => {
+    seite = await ladeSeite();
+    const bild = () => document.querySelector("#imagePreview img").src;
+    let nr = 0;
+    URL.createObjectURL = vi.fn(() => `blob:${++nr}`);
+    let liefere;
+    const erstes = foto("ERSTES");
+    erstes.arrayBuffer = () => new Promise((r) => (liefere = () => r(new ArrayBuffer(3))));
+    seite.waehle(erstes);
+    await vi.waitFor(() => expect(liefere).toBeTypeOf("function"), FRIST);
+    seite.waehle(foto("ZWEITES"));
+    await vi.waitFor(() => expect(seite.uploads().map(hochgeladen)).toEqual(["ZWEITES"]), FRIST);
+    const vorschau = bild();
+    expect(vorschau).toContain("blob:");
+    liefere();
+    await new Promise((r) => setTimeout(r, 100));
+    expect(bild()).toBe(vorschau);
+  });
+});
+
 describe("Neues Foto, waehrend /api/stats noch haengt", () => {
   it("das Profil des vorigen Auftrags erscheint nicht mehr, und er wird abgemeldet", async () => {
     let fertig = false;

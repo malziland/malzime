@@ -15,12 +15,23 @@ function parseMultipart(req) {
       return;
     }
 
-    const busboy = /** @type {NodeJS.WritableStream} */ (
-      Busboy({
+    /** @type {NodeJS.WritableStream} */
+    let busboy;
+    try {
+      busboy = Busboy({
         headers: req.headers,
         limits: { fileSize: MAX_UPLOAD_BYTES, files: 1, fields: 10 },
-      })
-    );
+      });
+    } catch (err) {
+      /* Kopfzeile unbrauchbar (etwa ohne `boundary`): ein Eingabefehler, kein
+         Ausfall — als 500 loeste er den Alarm "Analyse gescheitert" aus. */
+      /** @type {Fehler} */
+      const error = new Error(/** @type {Fehler} */ (err).message);
+      error.status = 400;
+      error.code = "bad_multipart";
+      reject(error);
+      return;
+    }
 
     /** @type {Record<string, string>} */
     const fields = {};

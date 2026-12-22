@@ -22,8 +22,8 @@ function loadPage() {
   /* Nur den <body>-Inhalt extrahieren (ohne <script>-Tags) */
   const bodyMatch = html.match(/<body[^>]*>([\s\S]*)<\/body>/i);
   const body = bodyMatch ? bodyMatch[1] : html;
-  const cleaned = body.replace(/<script[\s\S]*?<\/script>/gi, "");
-  document.body.innerHTML = cleaned;
+  document.body.innerHTML = body;
+  document.body.querySelectorAll("script").forEach((el) => el.remove());
 }
 
 describe("Safari keyboard accessibility (index.html)", () => {

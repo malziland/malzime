@@ -469,14 +469,19 @@ function texteNachgereicht() {
   beschriften();
   if (typeof neuZeichnen === "function") neuZeichnen();
   statusNeuSchreiben();
-  const warteText = document.getElementById("scanText");
-  if (warteText) warteText.textContent = t(/** @type {string} */ (warteText.textContent));
+  for (const id of ["scanText", "srAnnounce"]) {
+    const feld = document.getElementById(id);
+    if (feld) feld.textContent = t(/** @type {string} */ (feld.textContent));
+  }
 }
 
 /** @param {string} ziel
  * @param {boolean} neuStarten */
 async function wechseln(ziel, neuStarten) {
-  const gelang = await setLanguage(ziel);
+  const laden = setLanguage(ziel);
+  state.sprachwechsel = laden;
+  const gelang = await laden;
+  if (state.sprachwechsel === laden) state.sprachwechsel = null;
   if (gelang === null) return; /* ueberholt: Eine neuere Wahl gilt (P1-K09) */
   if (!gelang) {
     /* UX-2026-10-03-48: Die zweite Sprachdatei liess sich nicht laden (Netz
@@ -524,6 +529,7 @@ async function wechseln(ziel, neuStarten) {
 function geklickt(ziel, knopfEl) {
   if (ziel === getLanguage()) {
     setLanguage(ziel); /* laedt nichts, beendet aber einen noch offenen Wechsel (P1-K09) */
+    state.sprachwechsel = null; /* auf den wartet auch kein Foto mehr */
     return;
   }
 

@@ -64,6 +64,6 @@ All production secrets are stored in Google Cloud Secret Manager and bound to Cl
 Required secrets:
 - `ADMIN_SECRET_EU` — Bearer token for admin endpoints (Boost, Reset, Maintenance)
 - `MISTRAL_API_KEY_EU` — Mistral AI API key (paid tier)
-- `NTFY_URL_EU`, `NTFY_TOPIC_EU` — optional push notifications for the operator: hourly limit reached, long waiting times, AI billing problems (e.g. credit used up), ad generation failing, and the reminders for the half-yearly checks. Without them the service runs, but none of these warnings arrives
+- `NTFY_URL_EU`, `NTFY_TOPIC_EU` — optional push notifications for the operator: hourly limit reached, long waiting times, AI billing problems (e.g. credit used up), ad generation failing, analyses hitting their time limit, a queue or settings record that no longer match, a stopped cleanup job, and the reminders for the half-yearly checks. Without them the service runs, but none of these warnings arrives
 
 All four are bound to `europe-west1` (user-managed replication) since 2026-09-09; the `_EU` suffix marks that.

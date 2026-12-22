@@ -92,7 +92,7 @@ async function seiteMitZaehler(page) {
     (route) => {
       const host = new URL(route.request().url()).hostname;
       if (host === "nominatim.openstreetmap.org") return route.fulfill(j({ display_name: ADRESSE_AUS_ABFRAGE }));
-      if (host.endsWith("tile.openstreetmap.org")) {
+      if (host.endsWith(".tile.openstreetmap.org")) {
         return route.fulfill({ status: 200, contentType: "image/png", body: KACHEL });
       }
       return route.abort();
@@ -106,7 +106,7 @@ async function seiteMitZaehler(page) {
     kartenbilder: [],
     letzteAnfrage: Date.now(),
     nominatim: () => netz.fremd.filter((u) => new URL(u).hostname === "nominatim.openstreetmap.org"),
-    kacheln: () => netz.fremd.filter((u) => new URL(u).hostname.endsWith("tile.openstreetmap.org")),
+    kacheln: () => netz.fremd.filter((u) => new URL(u).hostname.endsWith(".tile.openstreetmap.org")),
     leeren: () => {
       netz.fremd.length = 0;
     },

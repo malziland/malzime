@@ -89,8 +89,12 @@ function vorigenDurchgangAbloesen() {
    die Analyse startet direkt bei der Foto-/Demo-Wahl. Die Einordnung „nichts
    davon ist wahr" trägt weiterhin die Disclaimer-Box auf der Seite, im
    Ergebnis und im PDF. */
+let analyseStart = 0;
 export async function analyzeImage() {
   if (state.isAnalyzing) return;
+  /* Wartet unten schon ein aelterer Start, gilt nur der juengste — sonst ginge
+     dasselbe Foto zweimal hinaus. */
+  const meinStart = ++analyseStart;
   /* Voriges Ergebnis ist ab jetzt ungueltig. Das Kleben des Umschalters haengt
      seit v3.9.0 NICHT mehr daran — er klebt immer. Das Merkmal sagt jetzt nur
      noch, ob ein fertiges Profil dasteht: Daran haengt der Beast-Lockruf
@@ -106,7 +110,10 @@ export async function analyzeImage() {
   /* Kurz auf /api/stats warten: Dort stehen Wartungsmodus und Stundenlimit.
      Loest dank Timeout in app.js immer zeitnah auf. */
   if (state.statsReady) await state.statsReady;
-  if (state.isAnalyzing) return;
+  /* Laedt gerade die andere Sprache, erst sie abwarten: Sonst kaeme das Profil
+     in der alten Sprache auf eine Seite in der neuen (S1-K04). */
+  if (state.sprachwechsel) await state.sprachwechsel;
+  if (state.isAnalyzing || meinStart !== analyseStart) return;
   return analyzeImageQueued();
 }
 
@@ -777,6 +784,10 @@ export async function resumeQueueJob({ force = false } = {}) {
   const traceId = generateTraceId();
   /** @type {Durchgang} */
   const lauf = { myId, traceId, beginn: Date.now(), timings: {} };
+  /* Der getippte Text gehoert weiter auf den Bildschirm, auch wenn der alte
+     Durchgang nach einem App-Wechsel abgeloest wird: erst anhalten, dann
+     weitertippen (S1-K02). Ohne laufenden Text tut das nichts. */
+  if (force && !liveAnzeige.istPausiert()) liveAnzeige.pausieren();
   const setztLiveTextFort = anzeigeWiederAufnehmen();
 
   try {

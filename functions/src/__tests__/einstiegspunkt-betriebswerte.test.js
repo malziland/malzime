@@ -122,4 +122,12 @@ describe("Zeitplaene", () => {
   test("der Aufraeumdienst laeuft jede Minute", () => {
     expect(einstellungen("reapJobs").schedule).toBe("every 1 minutes");
   });
+
+  /* Nur montags fiel ein Aussetzer eine Woche lang nicht auf (P5-K01, S4-K02). */
+  test.each([
+    ["erinnerung", "every day 09:00"],
+    ["laufzeitWache", "every day 07:20"],
+  ])("%s laeuft taeglich nach Wiener Zeit", (name, takt) => {
+    expect(einstellungen(name)).toMatchObject({ schedule: takt, timeZone: "Europe/Vienna" });
+  });
 });

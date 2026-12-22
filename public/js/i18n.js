@@ -1,6 +1,7 @@
 /* ── i18n Micro-Modul ── */
 
-import { mitFrist } from "./netz-hilfen.js";
+import { mitFrist, sleep, waitForNextPoll } from "./netz-hilfen.js";
+import { logClientError } from "./error-logger.js";
 
 /* P1-K03: Alles auf der Seite wartet auf die Sprachdatei, auch ein gewaehltes
    Foto. Kommt sie nicht, geht es mit den Texten im HTML weiter. */
@@ -13,12 +14,23 @@ const hole = (adresse) =>
   });
 /** @param {string} adresse */
 const holeJson = (adresse) => mitFrist(hole(adresse), SPRACHDATEI_FRIST_MS);
-/* Dieses Ereignis meldet Texte, die erst nach der Frist kamen (initI18n). */
+/* S1-K01 (22.12.2026): Beim Seitenstart zaehlt der erste Fehlschlag nicht —
+   nach einer Sekunde kommt der zweite Versuch. Danach startet die Seite, und
+   die Texte werden in diesen Abstaenden weiter geholt; „wieder online“ und
+   Sichtbarwerden wecken vorher (waitForNextPoll). Vorher zeigte die Seite bis
+   zum Neuladen technische Schluessel statt Texten. */
+const ZWEITER_VERSUCH_NACH_MS = 1000;
+const WEITERE_VERSUCHE_NACH_MS = [3000, 5000, 10000, 20000, 30000, 60000, 60000, 60000];
+/** @param {string} adresse */
+const holeMitZweitemVersuch = (adresse) =>
+  hole(adresse).catch(() => sleep(ZWEITER_VERSUCH_NACH_MS).then(() => hole(adresse)));
+/* Dieses Ereignis meldet Texte, die erst nach dem Seitenstart kamen (initI18n). */
 export const SPRACHDATEI_SPAET = "malzime-sprachdatei-spaet";
 
 /** @type {Record<string, string|string[]>} */
 let strings = {};
 let lang = "de";
+let texteDa = false; /* eine Sprachdatei ist geladen */
 let wahlNr = 0; /* zaehlt jede Sprachwahl, siehe setLanguage */
 
 /**
@@ -30,7 +42,7 @@ export async function initI18n() {
   /** @type {Promise<Record<string, string|string[]>>|null} */
   let laden = null;
   try {
-    const manifest = await holeJson("/locales/manifest.json");
+    const manifest = await mitFrist(holeMitZweitemVersuch("/locales/manifest.json"), SPRACHDATEI_FRIST_MS);
 
     const urlLang = new URLSearchParams(window.location.search).get("lang");
     /* v3.3: Eine im Tab getroffene Wahl überlebt das Neuladen — aber nicht den
@@ -47,42 +59,44 @@ export async function initI18n() {
     const requested = urlLang || gemerkt || browserLang;
     lang = manifest.languages.includes(requested) ? requested : manifest.default;
 
-    laden = hole(`/locales/${lang}.json`);
+    laden = holeMitZweitemVersuch(`/locales/${lang}.json`);
     strings = await mitFrist(laden, SPRACHDATEI_FRIST_MS);
   } catch (err) {
     /* Manifest oder Locale nicht ladbar — App läuft mit HTML-Fallback-Texten weiter */
     console.warn("[i18n] Failed to load locale, using HTML fallback");
     strings = {};
     document.documentElement.lang = "de";
-    if (err && /** @type {Error} */ (err).message === "zeitgrenze") {
-      /* Nur zu langsam: Die Sprache bleibt gewaehlt, damit ein Foto schon in ihr
-         analysiert wird, und die Texte kommen nach. Fehlt sogar das Manifest,
-         ist die Sprache unbekannt; dann sind es die deutschen. */
-      if (!laden) lang = "de";
-      reicheTexteNach(laden || hole("/locales/de.json"), lang);
-      return;
-    }
-    lang = "de";
+    logClientError(/** @type {Error} */ (err), { phase: "sprachdatei" });
+    /* Die Sprache bleibt gewaehlt, damit ein Foto schon in ihr analysiert wird,
+       und die Texte kommen nach. Fehlt sogar das Manifest, ist die Sprache
+       unbekannt; dann sind es die deutschen. */
+    if (!laden) lang = "de";
+    reicheTexteNach(laden || hole("/locales/de.json"), lang);
+    return;
   }
 
   document.documentElement.lang = lang;
 }
 
-/** @param {Promise<Record<string, string|string[]>>} laden
+/** @param {Promise<Record<string, string|string[]>>} laden der noch offene oder gescheiterte erste Abruf
  * @param {string} fuer */
-function reicheTexteNach(laden, fuer) {
-  laden.then(
-    (geladen) => {
-      if (lang !== fuer) return; /* inzwischen umgeschaltet */
-      strings = geladen;
-      document.documentElement.lang = lang;
-      applyTranslations();
-      document.dispatchEvent(new Event(SPRACHDATEI_SPAET));
-    },
-    () => {
-      if (lang === fuer) lang = "de"; /* kommt nicht mehr: Die Seite steht auf Deutsch */
-    }
-  );
+async function reicheTexteNach(laden, fuer) {
+  let geladen = await laden.catch(() => null);
+  for (const pause of WEITERE_VERSUCHE_NACH_MS) {
+    if (geladen || texteDa || lang !== fuer) break;
+    await waitForNextPoll(pause);
+    geladen = await holeJson(`/locales/${fuer}.json`).catch(() => null);
+  }
+  if (texteDa || lang !== fuer) return; /* inzwischen umgeschaltet, auch hin und zurueck */
+  if (!geladen) {
+    lang = "de"; /* kommt nicht mehr: Die Seite steht auf Deutsch */
+    return;
+  }
+  strings = geladen;
+  texteDa = true;
+  document.documentElement.lang = lang;
+  applyTranslations();
+  document.dispatchEvent(new Event(SPRACHDATEI_SPAET));
 }
 
 /**
@@ -113,6 +127,7 @@ export async function setLanguage(neu) {
   }
   if (meineWahl !== wahlNr) return null;
   strings = geladen;
+  texteDa = true;
   lang = neu;
   document.documentElement.lang = lang;
   applyTranslations();

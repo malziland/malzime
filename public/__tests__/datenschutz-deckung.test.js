@@ -225,6 +225,14 @@ describe("(e) zweiter KI-Aufruf: der Datenschutztext nennt ihn, solange es ihn g
   });
 });
 
+/* P4-K03, S4-K02: Das Dokument stats/realitaetsCheck hat kein Ablaufdatum. */
+test.each([
+  ["deutsch", TEXT_DE, "dazu Anzahl und Summe der Bewertungen im Realitäts-Check"],
+  ["englisch", TEXT_EN, "plus the number and sum of the ratings in the reality check"],
+])("die dauerhafte Summe des Realitaets-Checks steht im Text (%s)", (_sprache, text, satz) => {
+  expect(text).toContain(satz);
+});
+
 describe("englische Fassung", () => {
   test("der englische Seitentext ist lesbar (Messmittel-Kontrolle)", () => {
     expect(TEXT_EN.toLowerCase()).toContain("privacy");

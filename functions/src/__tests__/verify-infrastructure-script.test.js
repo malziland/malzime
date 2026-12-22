@@ -771,7 +771,7 @@ describe("verify-infrastructure.sh: Zweigschutz von main (OPS-2026-10-04-18)", (
   const antwort = (namen, ebene = "everyone") =>
     [`ebene=${ebene}`, ...namen.map((n) => `check=${n}`)].join("\n") + "\n";
 
-  function lauf(eingabe, umgebung = {}) {
+  function lauf(eingabe, umgebung = {}, thema = /Zweigschutz/) {
     const probe = path.join(dir, "zweigschutz.txt");
     fs.writeFileSync(probe, eingabe);
     fs.rmSync(path.join(dir, "aufrufe.log"), { force: true });
@@ -797,7 +797,7 @@ describe("verify-infrastructure.sh: Zweigschutz von main (OPS-2026-10-04-18)", (
     const zeilen = aus
       .replace(FARBCODES, "")
       .split("\n")
-      .filter((z) => /Zweigschutz/.test(z) && /[✓✗]/.test(z));
+      .filter((z) => thema.test(z) && /[✓✗]/.test(z));
     const aufrufe = fs.existsSync(path.join(dir, "aufrufe.log"))
       ? fs.readFileSync(path.join(dir, "aufrufe.log"), "utf8")
       : "";
@@ -870,9 +870,22 @@ describe("verify-infrastructure.sh: Zweigschutz von main (OPS-2026-10-04-18)", (
   test("die Abfrage ist ein lesender Aufruf — kein Schalter, der bei GitHub etwas aendert", () => {
     const skript = fs.readFileSync(SCRIPT, "utf8");
     const aufrufe = skript.split("\n").filter((z) => /(^\s*|\$\(\s*)gh\b/.test(z.replace(/^\s*#.*/, "")));
-    expect(aufrufe).toHaveLength(1);
+    expect(aufrufe).toHaveLength(2);
     expect(aufrufe[0]).toMatch(/gh api "repos\/malziland\/malzime\/branches\/main" \\$/);
+    expect(aufrufe[1]).toMatch(/gh api "repos\/malziland\/malziME\/code-scanning\/default-setup" --jq \.state /);
     expect(skript).not.toMatch(/gh api[^\n]*(-X|--method|-f |-F |--field|--raw-field|--input)/);
+  });
+
+  test.each([
+    ["configured", "✓ CodeQL ist eingeschaltet"],
+    ["not-configured", "✗ CodeQL ist eingeschaltet"],
+    ["", "✗ CodeQL NICHT geprueft"],
+  ])("CodeQL-Stand „%s“: %s", (stand, zeile) => {
+    const probe = path.join(dir, "codeql.txt");
+    fs.writeFileSync(probe, stand);
+    const { zeilen, aufrufe } = lauf("", { INFRA_PROBE_CODEQL: probe }, /CodeQL/);
+    expect(enthaelt(zeilen, zeile)).toBe(true);
+    expect(aufrufe).not.toMatch(/^gh /m);
   });
 
   test("die Soll-Liste kommt aus deploy.sh — dort stehen genau die sechs Namen", () => {

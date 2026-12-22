@@ -28,6 +28,7 @@ const { pruefeKapazitaet } = require("./kapazitaets-wache");
 const { geltendeWerte, _cacheLeeren, ZUSAGE_LOESCHFRISTEN } = require("./betriebsprofil");
 const { sendeNtfy } = require("./notify");
 const { schreibeTageswacheLebenszeichen } = require("./erinnerungs-waechter");
+const { pruefeAufraeumdienst, schreibeAufraeumdienstLebenszeichen } = require("./aufraeumdienst-lebenszeichen");
 const { ALLOWED_ORIGINS } = require("./domains");
 
 /* Seit 09.09.2026 tragen alle Secrets das Suffix _EU: Sie sind im Secret
@@ -138,8 +139,9 @@ exports.enqueue = onRequest(
 );
 
 /* processJob — Worker, NICHT public. Nur Cloud Tasks ruft ihn auf:
-   invoker "private" → Cloud Run verlangt Authentifizierung; der Cloud-
-   Tasks-Service-Account erhaelt beim Deploy die Invoker-Rolle. concurrency
+   invoker "private" → Cloud Run verlangt Authentifizierung. Das Konto der
+   Warteschlange (cloud-tasks.js) braucht dafuer ein Aufrufrecht; der Deploy
+   vergibt es NICHT (docs/SELF-HOSTING.md, Schritt 5 der Queue). concurrency
    1 = ein Job pro Instanz, die Dosierung uebernimmt die Cloud-Tasks-Queue.
    MISTRAL_API_KEY wird als Secret injiziert (mistral.js liest die env-Var). */
 exports.processJob = onRequest(
@@ -193,8 +195,7 @@ async function satzGeduldigLesen() {
 
 /* reapJobs — geplanter Lauf (jede Minute): markiert wartende Jobs, deren
    Client nicht mehr pollt, als `abandoned`, gibt ihren Warteschlangen-Platz
-   frei und loescht ihr Bild. Siehe handle-reap.js. Laeuft auch, wenn die
-   */
+   frei und loescht ihr Bild. Siehe handle-reap.js. */
 exports.reapJobs = onSchedule(
   {
     region: "europe-west1",
@@ -212,6 +213,7 @@ exports.reapJobs = onSchedule(
           melder: pushMitTitel("malziME: lange Wartezeit"),
           werbeMelder: pushMitTitel("malziME: Beast-Werbung faellt aus"),
           guthabenMelder: pushMitTitel("malziME: Mistral-Guthaben pruefen"),
+          lebenszeichen: schreibeAufraeumdienstLebenszeichen,
         })
     )
   )
@@ -327,6 +329,19 @@ exports.laufzeitWache = onSchedule(
       console.error(
         JSON.stringify({
           step: "kapazitaets-wache",
+          status: "fehler",
+          grund: String(/** @type {Fehler} */ (fehler).message),
+        })
+      );
+    }
+
+    /* S4-K01: Laeuft der Aufraeumdienst, der alle uebrigen Wachen traegt? */
+    try {
+      console.log(JSON.stringify({ step: "aufraeumdienst-wache", ...(await pruefeAufraeumdienst({ melder: push })) }));
+    } catch (fehler) {
+      console.error(
+        JSON.stringify({
+          step: "aufraeumdienst-wache",
           status: "fehler",
           grund: String(/** @type {Fehler} */ (fehler).message),
         })

@@ -459,7 +459,7 @@ describe("Beispielbild: Ort ohne Abfrage (PRIV-2026-10-03-38)", () => {
          Nominatim haengt, bis sie abgebrochen wird — wie eine langsame
          Verbindung. */
       fetchSpion.mockImplementation((adresse, optionen = {}) => {
-        if (String(adresse).includes("nominatim.openstreetmap.org")) {
+        if (new URL(adresse, "http://localhost").hostname === "nominatim.openstreetmap.org") {
           return new Promise((_, ablehnen) => {
             optionen.signal?.addEventListener("abort", () => ablehnen(new DOMException("Aborted", "AbortError")));
           });

@@ -107,8 +107,8 @@ const lauf = ({
   "suche-abgelaufen",
   `zaehlen ${JSON.stringify([abgelaufen[0]])}`,
   ...abgelaufen.slice(1),
-  ...NACH_DEM_LOESCHEN,
   ...danach,
+  ...NACH_DEM_LOESCHEN,
   schluss(zahlen),
 ];
 const warnzeile = (warning, code = null, art = "Error") =>

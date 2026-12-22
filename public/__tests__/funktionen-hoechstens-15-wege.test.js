@@ -18,6 +18,8 @@ import { ESLint } from "eslint";
 
 const WURZEL = join(import.meta.dirname, "..", "..");
 const GRENZE = 15;
+/* Wird jemand kleiner, sinkt diese Zahl mit; sie steigt nie. */
+const HOECHSTENS_AUSNAHMEN = 20;
 const AUSNAHMEN = JSON.parse(readFileSync(join(WURZEL, "scripts", "funktionen-ausnahmen.json"), "utf8"));
 
 async function messe(muster, sourceType, text) {
@@ -93,6 +95,10 @@ describe("Funktionen haben hoechstens 15 Wege", () => {
 
   it("nichts Neues ueber der Grenze, keine Ausnahme gewachsen, keine veraltet", () => {
     expect(abweichungen(gemessen.funde, AUSNAHMEN)).toEqual([]);
+  });
+
+  it("die Liste der Ausnahmen wird nur kuerzer", () => {
+    expect(Object.keys(AUSNAHMEN)).toHaveLength(HOECHSTENS_AUSNAHMEN);
   });
 
   it("erkennt eine Funktion mit 16 Wegen und laesst eine mit 15 durch", async () => {

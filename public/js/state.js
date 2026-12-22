@@ -40,6 +40,9 @@ export const state = {
   /* Promise des /api/stats-Aufrufs. analyzeImage wartet darauf, bevor der
      Upload startet (Wartungsmodus und Stundenlimit stehen dort drin). */
   statsReady: null,
+  /* Promise eines Sprachwechsels, dessen Sprachdatei noch laedt; sonst null
+     (sprachumschalter.js). analyzeImage wartet darauf. */
+  sprachwechsel: null,
   /* Die geparste /api/stats-Antwort vom Seitenstart. Der Realitäts-Check
      liest daraus den anonymen Gesamtzähler (realitaetsCheck.eingaben /
      mittelProzent) für den Vergleichsbalken ab 100 Eingaben. */

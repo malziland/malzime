@@ -471,19 +471,22 @@ EINSTELLUNG_SUMMEN = {
 # `.gitleaks.toml` und `.gitleaksignore` nehmen Ordner oder Funde aus der
 # Geheimnis-Suche (P6-K03). Wer eine davon braucht, traegt sie oben als
 # festgeschriebene Datei ein.
+# Jest wandelt jede Datei vor dem Lauf mit Babel um; eine Babel-Einstellung kann
+# dabei jeden Test in einen uebersprungenen verwandeln (S5-K01, 22.12.2026).
+_BABEL_DATEIEN = (".babelrc", ".babelrc.*", "babel.config.*")
 _PRETTIER_DATEIEN = (".prettierrc", ".prettierrc.*", "prettier.config.*", "package.yaml")
 EINSTELLUNG_FREMD = {
     "": (
         "vitest.config.*", "vite.config.*", "vitest.workspace.*", "playwright.config.*", "eslint.config.*", ".npmrc",
-        ".gitleaks.toml", ".gitleaksignore", *_PRETTIER_DATEIEN,
+        ".gitleaks.toml", ".gitleaksignore", *_PRETTIER_DATEIEN, *_BABEL_DATEIEN,
     ),
-    "functions": ("jest.config.*", "eslint.config.*", ".prettierignore", ".npmrc", *_PRETTIER_DATEIEN),
+    "functions": ("jest.config.*", "eslint.config.*", ".prettierignore", ".npmrc", *_PRETTIER_DATEIEN, *_BABEL_DATEIEN),
 }
 # Prettier nimmt die Einstellung, die der geprueften Datei am naechsten liegt:
 # In diesen Ordnern gilt deshalb jede Tiefe, auch fuer eine `package.json`.
 EINSTELLUNG_FREMD_TIEF = {
     "public": (*_PRETTIER_DATEIEN, "package.json"),
-    "functions/src": (*_PRETTIER_DATEIEN, "package.json"),
+    "functions/src": (*_PRETTIER_DATEIEN, *_BABEL_DATEIEN, "package.json"),
 }
 
 
@@ -986,6 +989,11 @@ def vertrag_npm():
             m.append(
                 f"{pfad}: der Schluessel 'prettier' geht der festgeschriebenen .prettierrc vor — "
                 "die Formatpruefung waere damit umgestellt"
+            )
+        if "babel" in daten:
+            m.append(
+                f"{pfad}: der Schluessel 'babel' veraendert, was Jest ausfuehrt — "
+                "er koennte jeden Test ueberspringen lassen"
             )
         eigene = {**(daten.get("dependencies") or {}), **(daten.get("devDependencies") or {})}
         for paket, skript in SKRIPT_PAKETE.get(pfad, {}).items():

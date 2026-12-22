@@ -13,9 +13,9 @@ Einträge mit Status **offen** sind bewusst als offen ausgewiesen.
 
 | Anforderung | Nachweisweg | Letztes Ergebnis |
 |---|---|---|
-| Backend-Unit-Tests | CI-Job `test-backend` (jeder Push/PR); lokal `npm test --prefix functions` | ✅ 8427/8427 grün — `scripts/pruefstand.sh --aus-github`: Protokolle des GitHub-Laufs 51118651115, Commit 5f44526, 2026-12-22 |
-| Frontend-Unit-Tests | CI-Job `test-frontend`; lokal `npm run test:frontend` | ✅ 1458/1458 grün — `scripts/pruefstand.sh --aus-github`: Protokolle des GitHub-Laufs 51118651115, Commit 5f44526, 2026-12-22 |
-| E2E kritischster Nutzerfluss (Demo-Foto → Queue → Disclaimer → Profil) | CI: Teil-Jobs `test-e2e-teil` (Playwright `--shard`, Container-Image = Paketversion), Pflicht-Check `test-e2e` sammelt ein; lokal `npm run test:e2e` | ✅ 454/454 grün — `scripts/pruefstand.sh --aus-github`: Protokolle des GitHub-Laufs 51118651115, Commit 5f44526, 2026-12-22 |
+| Backend-Unit-Tests | CI-Job `test-backend` (jeder Push/PR); lokal `npm test --prefix functions` | ✅ 8566/8566 grün — `scripts/pruefstand.sh`, Commit 3cdca0c, 2026-12-22 |
+| Frontend-Unit-Tests | CI-Job `test-frontend`; lokal `npm run test:frontend` | ✅ 1486/1486 grün — `scripts/pruefstand.sh`, Commit 3cdca0c, 2026-12-22 |
+| E2E kritischster Nutzerfluss (Demo-Foto → Queue → Disclaimer → Profil) | CI: Teil-Jobs `test-e2e-teil` (Playwright `--shard`, Container-Image = Paketversion), Pflicht-Check `test-e2e` sammelt ein; lokal `npm run test:e2e` | ✅ 454/454 grün — `scripts/pruefstand.sh`, Commit 3cdca0c, 2026-12-22 |
 | Lint + Format (Backend & Frontend) | Teil der CI-Jobs `test-backend`/`test-frontend` (ESLint, Prettier `--check`) | ✅ sauber — 2026-08-10 |
 | Secret-Scan (inkl. voller Historie) | CI-Job `secret-scan` (gitleaks v3.0.0, SHA-gepinnt, `fetch-depth: 0`) | ✅ kein Fund — CI-Run 29562535095, 2026-07-17 |
 | Dependency-Audit | CI-Job `datumspruefungen`: `node scripts/audit-gate.mjs functions .` (seit 17.10.2026 dort, weil es von der Uhr abhängt — vorher im Server-Job; nachts zusätzlich im Nachtlauf) — **beide** Abhängigkeitsbäume mit **allen** Abhängigkeiten einschließlich der Werkzeuge (Gate, bricht Build; High/Critical blockieren, Ausnahmen nur begründet **und mit Ablaufdatum** in `.github/audit-allowlist.json`). Bis 30.09.2026 lief das Gate mit `--omit=dev` und sah den Wurzelbaum, der nur aus Werkzeugen besteht, gar nicht | ✅ **0 Meldungen, Ausnahmeliste leer** — Gate-Lauf 2026-09-30 auf Zweig `sicherheit/abhaengigkeiten-libheif`; Gegenprobe: mit dem Wurzel-Lockfile vor #293 (undici 8.9.0) wird das Gate rot, das frühere Gate blieb dabei grün |
@@ -53,6 +53,7 @@ nachrichtlich (2026-07):
 
 - Branch Protection auf `main` mit sechs Pflicht-Checks (`test-backend`, `test-frontend`, `test-e2e`, `secret-scan`, `playwright-version`, `pruefungen`), `strict: true`, `enforce_admins: true`. Kanonisch: `gh api repos/malziland/malzime/branches/main/protection`.
 - Dependabot Security-Alerts **und Security-Updates** aktiviert (Letztere seit 2026-07-29 — vorher meldete Dependabot Lücken nur, ohne einen Reparatur-PR zu öffnen). Version-Updates monatlich und je Bereich gebündelt; Auto-Merge nur patch/minor.
+- CodeQL („Code scanning“, Standard-Einrichtung) seit 2026-12-22: GitHub prüft den Quelltext bei jedem Pull Request und wöchentlich. Ein Fund hält weder das Zusammenführen noch die Auslieferung an; gelesen wird er im Reiter „Security“. Dass die Prüfung eingeschaltet ist, misst `scripts/verify-infrastructure.sh` bei jeder Auslieferung. Kanonisch: `gh api repos/malziland/malziME/code-scanning/default-setup`.
 - GCP-Budget-Alarm und ntfy-Fehleralarm (log-basiert, siehe [ERROR-ALERTING.md](ERROR-ALERTING.md)).
 
 ## Pflege

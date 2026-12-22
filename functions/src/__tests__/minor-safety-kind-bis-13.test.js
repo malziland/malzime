@@ -5,6 +5,8 @@
  * Gold" bei einem zehnjaehrigen Kind durch. Grenze: Spanne beginnt bei 13 oder
  * darunter. Ab 14 und in Erklaersaetzen und Fliesstext aendert sich nichts.
  */
+jest.mock("../betriebsprofil", () => require("../test-satz").betriebsprofilMock());
+
 const { applyMinorSafety, KIND_BIS, _SPERRLISTEN } = require("../minor-safety");
 
 function lauf(alterText, werbung, extra = {}) {
@@ -27,6 +29,41 @@ describe("Altersgrenze", () => {
     ["männlich, ~38 Jahre alt (Spanne 35-42)", false],
     ["männlich, ~‹Zahl› Jahre alt", true] /* nicht lesbar: wie ein Kind */,
     ["Keine klaren Bildsignale.", false],
+    /* nur das obere Ende genannt (S3-K04) */
+    ["weiblich, unter 14", true],
+    ["weiblich, U16", true],
+    ["männlich, bis 15 Jahre", true],
+    ["männlich, höchstens fünfzehn", true],
+    ["female, under 16", true],
+    ["male, younger than 16", true],
+    ["weiblich, unter 18", true],
+    ["weiblich, unter ca. 14", true],
+    ["weiblich, bis etwa 15", true],
+    ["female, under the age of 14", true],
+    ["weiblich, < 14", true],
+    ["weiblich, 15 oder jünger", true],
+    ["female, 15 years or younger", true],
+    ["männlich, nicht älter als 15", true],
+    ["male, not older than 15", true],
+    ["weiblich, noch nicht 14", true],
+    ["weiblich, höchstens 14 oder 15", true],
+    ["weiblich, unter 14, noch nicht erwachsen", true],
+    ["female, under 14, not yet an adult", true],
+    ["weiblich, unter 14, wirkt fast erwachsen", true],
+    ["weiblich, unter 14, Trainerjacke", true],
+    ["weiblich, unter 16 (U16)", true],
+    ["weiblich, unter 14, also unter 14 Jahre", true],
+    ["männlich, nicht unter 18", false],
+    ["male, not under 18", false],
+    ["weiblich, nicht jünger als 18", false],
+    ["erwachsener Mann, Trainer der U16", false],
+    ["weiblich, 14 oder älter", false],
+    ["weiblich, 16 oder 17", false],
+    ["weiblich, unter 19", false],
+    ["männlich, unter 30", false],
+    ["weiblich, 14 bis 16", false],
+    ["female, 14 to 16", false],
+    ["weiblich, ab 14", false],
   ])("%s -> Dating gestrichen: %s", (alter, gestrichen) => {
     const { p, bericht } = lauf(alter, [...DATING, "Buch"]);
     expect(p.ad_targeting).toEqual(gestrichen ? ["Buch"] : [...DATING, "Buch"]);
@@ -34,6 +71,36 @@ describe("Altersgrenze", () => {
   });
 
   test("die Grenze ist 13", () => expect(KIND_BIS).toBe(13));
+});
+
+/* Auftrag an die KI und Sperre duerfen nicht auseinanderlaufen (S3-K05). */
+describe("der Werbe-Auftrag entscheidet wie die Sperre", () => {
+  const { generateBeastAds, setFetchForTest } = require("../mistral");
+  const { loadPrompts } = require("../i18n");
+  afterEach(() => {
+    setFetchForTest(null);
+    delete process.env.MISTRAL_API_KEY;
+    jest.restoreAllMocks();
+  });
+  test.each([
+    ["weiblich, ~13 Jahre alt", true, true],
+    ["weiblich, U16", true, true],
+    ["weiblich, 14 bis 16", false, false],
+    ["männlich, ~38 Jahre alt", false, false],
+    ["weiblich", true, false] /* kein Alter genannt: bewusst verschieden */,
+  ])("%s: Auftrag fuer Kinder %s, Sperre %s", async (alterText, auftragKind, sperre) => {
+    jest.spyOn(console, "log").mockImplementation(() => {});
+    process.env.MISTRAL_API_KEY = "t";
+    let gesendet = "";
+    setFetchForTest(async (_url, init) => {
+      gesendet = JSON.parse(init.body).messages[0].content;
+      const inhalt = JSON.stringify({ ad_targeting: ["Buch"] });
+      return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: inhalt } }], usage: {} }) };
+    });
+    await generateBeastAds({ categories: {}, profileText: "x" }, [], "de", null, { alterText });
+    expect(gesendet).toBe(loadPrompts("de")[auftragKind ? "beastAdsSystemKind" : "beastAdsSystem"]);
+    expect(lauf(alterText, ["Tinder Gold"]).bericht.entfernt).toHaveLength(sperre ? 1 : 0);
+  });
 });
 
 test("Kind: Erklaersaetze, Karten und Fazit bleiben und werden nicht gezaehlt", () => {

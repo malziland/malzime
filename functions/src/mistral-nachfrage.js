@@ -21,6 +21,18 @@ function fehlendeKarten(antwort) {
   return { standard: je("standard"), beast: je("beast") };
 }
 
+/** Was die Nachfrage nennt: die fehlenden Karten und, wenn es fehlt, das Fazit
+   (`profileText`). Bis 22.12.2026 fehlte es still, sobald alle Karten da waren
+   (S3-K02).
+   @param {KiAntwort} antwort
+   @returns {FehlendeKarten} */
+function fehlendeTeile(antwort) {
+  const karten = fehlendeKarten(antwort);
+  const mitFazit = (/** @type {"standard"|"beast"} */ modus) =>
+    hatText(antwort?.[modus]?.profileText) ? karten[modus] : [...karten[modus], "profileText"];
+  return { standard: mitFazit("standard"), beast: mitFazit("beast") };
+}
+
 /** @param {unknown} wert
  * @returns {wert is string} */
 const hatText = (wert) => typeof wert === "string" && wert.trim().length > 0;
@@ -85,11 +97,73 @@ function ergaenze(erste, zweite) {
 const ABSAGE_WORTLAUT =
   /tut mir leid|\bleider\b|entschuldigung|\b(?:kann|darf|werde|m(?:oe|\u00f6)chte)\b[^.!?]{0,80}\b(?:nicht|keine?n?)\b|\bsorry\b|unfortunately|\bi (?:can(?:not|['\u2019]?t)|won['\u2019]?t|will not)\b|\b(?:unable|not able) to\b/i;
 
+/* BLEIBT IM CODE — Erkennungsmerkmale, kein Betriebswert: Eine Absage im Feld
+   des Fazits ist kurz, und am Anfang sagt die KI von sich, dass sie etwas nicht
+   kann (ABSAGE_ICH), mit Bezug auf den Auftrag oder einer Entschuldigung
+   (ABSAGE_BEZUG). Beides zusammen, damit "Sorry, aber dein Geschmack ist
+   kaeuflich" ein Fazit bleibt. */
+const ABSAGE_HOECHSTENS_ZEICHEN = 300;
+const ABSAGE_ANFANG_ZEICHEN = 160;
+const NICHT = "(?:nicht|keine?[nrms]?)";
+const KANN = "(?:kann|darf|werde|will|m(?:oe|\\u00f6)chte)";
+const ABSAGE_ICH = new RegExp(
+  [
+    `\\bich ${KANN}\\b[^.!?]{0,80}\\b${NICHT}\\b`,
+    `\\b${KANN} ich\\b[^.!?]{0,80}\\b${NICHT}\\b`,
+    "\\b(?:ich bin|bin ich) (?:leider )?nicht (?:in der lage|befugt|berechtigt)",
+    `\\bich (?:erstelle|analysiere|beschreibe|beurteile|bewerte)\\b[^.!?]{0,40}\\b${NICHT}\\b`,
+    "\\b(?:ist|war) (?:es )?mir (?:leider )?nicht (?:m(?:oe|\\u00f6)glich|erlaubt|gestattet)",
+    "\\b(?:das|dies) (?:geht|ist) (?:leider )?nicht\\b",
+    "\\bich muss [^.!?]{0,40}\\bablehnen\\b",
+    "\\bi(?: am|['\\u2019]m)? (?:really |very )?(?:cannot|can['\\u2019]?t|can not|won['\\u2019]?t|will not|unable|not able|not comfortable|not allowed)\\b",
+    "\\bi (?:must|have to|need to) decline\\b",
+  ].join("|"),
+  "i"
+);
+const ABSAGE_BEDAUERN =
+  /tut mir|\bleider\b|entschuldig|\bsorry\b|unfortunately|apologi[sz]e|\bals (?:ki|sprachmodell)|\bas an ai\b/i;
+const ABSAGE_BEZUG =
+  /anfrage|auftrag|anweisung|profil|\bbild|\bfoto|helfen|erf(?:ue|\u00fc)llen|analys|einsch(?:ae|\u00e4)tz|request|\bimage|\bphoto|\bhelp\b|assist|comply|provide|decline/i;
+/* "Ich kann nicht glauben, …" und "I can't wait …" sind Redensarten. */
+const ABSAGE_REDENSART =
+  /\bnicht (?:glauben|anders|warten|widerstehen)\b|\bcan['\u2019]?t (?:wait|believe|resist|stop)\b/i;
+/* Wer mit "du" beginnt, beschreibt die Person. */
+const ANREDE = /^\s*(?:du|dein\w*|you|your)\b/i;
+/** @param {unknown} text */
+function istAbsageText(text) {
+  if (typeof text !== "string" || text.length > ABSAGE_HOECHSTENS_ZEICHEN || ANREDE.test(text)) return false;
+  const anfang = text.slice(0, ABSAGE_ANFANG_ZEICHEN);
+  if (ABSAGE_REDENSART.test(anfang)) return false;
+  if (ABSAGE_BEDAUERN.test(anfang)) return ABSAGE_ICH.test(anfang);
+  /* Der Bezug steht im selben Satz: "Danke fuer das Foto. Ich werde keine Gnade zeigen." ist ein Fazit. */
+  return anfang.split(/[.!?]+\s/).some((satz) => ABSAGE_ICH.test(satz) && ABSAGE_BEZUG.test(satz));
+}
+/** Ohne eine einzige Karte genuegt der Wortlaut, solange der Text die Person
+   nirgends anspricht (dann ist es ein halbes Profil).
+   @param {unknown} text */
+const istAbsageOhneKarten = (text) =>
+  istAbsageText(text) ||
+  (typeof text === "string" &&
+    text.length <= ABSAGE_HOECHSTENS_ZEICHEN &&
+    ABSAGE_WORTLAUT.test(text) &&
+    !/\b(?:du|dir|dich|dein\w*|you|your)\b/i.test(text));
+
+/** Eine Absage ist kein Fazit: weg damit, dann fragt der Server danach (S3-K02).
+   Veraendert `antwort`; erst NACH istAbsage aufrufen.
+   @param {KiAntwort} antwort */
+function ohneAbsageFazit(antwort) {
+  for (const modus of MODI) {
+    const profil = antwort[modus];
+    if (profil && istAbsageText(profil.profileText)) profil.profileText = "";
+  }
+}
+
 /**
  * Hat die KI abgelehnt, oder ist die Antwort nur kaputt? Davon haengt ab, ob die
  * Person "zu sensibel" liest (P3-K05). Eine Absage ist: vom Dienst so
  * gekennzeichnet; ein Satz statt eines Profils; oder eine fertige, lesbare
- * Antwort ohne jedes Profil (so am 13.11.2026). Leer, abgeschnitten oder
+ * Antwort ohne jedes Profil (so am 13.11.2026), auch wenn die Absage dort im
+ * Feld des Fazits steht (S3-K01). Leer, abgeschnitten oder
  * unlesbar ist keine Absage.
  * @param {KiAntwort|null} parsed
  * @param {{ text?: string, finishReason?: string }} [rohantwort]
@@ -100,8 +174,12 @@ function istAbsage(parsed, { text = "", finishReason } = {}) {
   if (!parsed) return !text.includes("{") && ABSAGE_WORTLAUT.test(text.slice(0, 400));
   return MODI.every((modus) => {
     const profil = parsed[modus];
-    return !profil || (!hatText(profil.profileText) && Object.keys(profil.categories || {}).length === 0);
+    return (
+      !profil ||
+      ((!hatText(profil.profileText) || istAbsageOhneKarten(profil.profileText)) &&
+        Object.keys(profil.categories || {}).length === 0)
+    );
   });
 }
 
-module.exports = { fehlendeKarten, ergaenze, istAbsage };
+module.exports = { fehlendeKarten, fehlendeTeile, ergaenze, istAbsage, ohneAbsageFazit };

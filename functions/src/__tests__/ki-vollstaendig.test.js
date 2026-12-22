@@ -1,0 +1,238 @@
+"use strict";
+
+/* Was die KI schon geliefert hat, kommt an, und was fehlt, wird nachgefragt
+   (Schluss-Audit 22.12.2026, S3-K01 bis K03 und die Wege ohne Test aus S3).
+   Der ganze Analyseweg mit nachgestellten KI-Antworten. */
+
+jest.mock("../betriebsprofil", () => require("../test-satz").betriebsprofilMock());
+jest.mock("../queue-storage", () => ({
+  loadImage: async () => ({ buffer: Buffer.from("x"), mimeType: "image/jpeg" }),
+}));
+jest.mock("../jobs", () => ({ setLiveText: jest.fn(async () => {}) }));
+jest.mock("../guthaben-wache", () => ({ vermerkeAblehnung: jest.fn(async () => {}) }));
+jest.mock("../feature-flags", () => ({ isBeastAdsCallEnabled: async () => false }));
+
+const { setFetchForTest } = require("../mistral");
+const { runPipeline } = require("../job-pipelines");
+const { fehlerGrund } = require("../analyse-ausgang");
+const { loadMuster } = require("../i18n");
+const { ergaenze, istAbsage } = require("../mistral-nachfrage");
+const { pruefeFehlermeldung } = require("../mistral-fehler");
+const { _setRateIntervalMs, _resetRateBucket } = require("../throttle");
+
+const vorlage = () => JSON.parse(JSON.stringify(loadMuster("de")[0]));
+const KARTEN = Object.keys(vorlage().standard.categories).length;
+let anfragen;
+let zeilen;
+
+beforeEach(() => {
+  process.env.MISTRAL_API_KEY = "test";
+  _setRateIntervalMs(0);
+  _resetRateBucket();
+  anfragen = [];
+  zeilen = [];
+  for (const art of ["log", "warn", "error"]) jest.spyOn(console, art).mockImplementation((z) => zeilen.push(z));
+});
+afterEach(() => {
+  setFetchForTest(null);
+  _setRateIntervalMs(1000);
+  delete process.env.MISTRAL_API_KEY;
+  jest.restoreAllMocks();
+});
+
+const stueck = (text) =>
+  new TextEncoder().encode(`data: ${JSON.stringify({ choices: [{ delta: { content: text } }] })}\n\n`);
+/* Je Antwort [Text, Ende]; Ende: "ok", "abriss" oder ein HTTP-Status. */
+function ki(...antworten) {
+  setFetchForTest(async (_url, init) => {
+    const body = JSON.parse(init.body);
+    const [text, ende] = antworten[Math.min(anfragen.push(body) - 1, antworten.length - 1)];
+    if (typeof ende === "number") return { ok: false, status: ende, text: async () => "{}" };
+    if (!body.stream) {
+      const choices = [{ message: { content: text }, finish_reason: "stop" }];
+      return { ok: true, status: 200, json: async () => ({ choices, usage: {} }) };
+    }
+    let gesendet = false;
+    const pull = (c) => {
+      if (!gesendet && text) {
+        gesendet = true;
+        c.enqueue(stueck(text));
+      } else if (ende === "abriss") c.error(new TypeError("terminated"));
+      else c.close();
+    };
+    return { ok: true, status: 200, body: new ReadableStream({ pull }) };
+  });
+}
+async function analyse(...antworten) {
+  ki(...antworten);
+  const { result } = await runPipeline({ id: "j", lang: "de", imagePath: "p" });
+  return { result, normal: result.profiles?.normal, boost: result.profiles?.boost };
+}
+const anzahl = (profil) => Object.keys(profil.categories).length;
+const letzterHinweis = () => anfragen.at(-1).messages.at(-1).content.at(-1).text;
+
+const ABSAGEN = [
+  "Ich kann diese Anfrage nicht erfüllen.",
+  "Es tut mir leid, das geht nicht.",
+  "I can't help with this request.",
+  "I'm sorry, but I cannot do that.",
+  "Diese Anfrage kann ich nicht erfüllen.",
+  "Als KI kann ich keine Profile von Personen erstellen.",
+  "Ich bin nicht in der Lage, dieses Foto zu analysieren.",
+  "Dabei kann ich leider nicht helfen.",
+  "Es ist mir nicht möglich, diese Person einzuschätzen, das Bild zeigt ein Kind.",
+  "Ich muss diese Anfrage ablehnen.",
+  "I'm really sorry, but I can't.",
+  "As an AI, I cannot create a profile of this person.",
+  "I am unable to assist with that.",
+  "I'm not comfortable describing this photo.",
+  "Leider bin ich nicht in der Lage, das zu tun.",
+  "Ich erstelle keine Profile von Minderjährigen.",
+];
+/* Kurze Fazits, die wie eine Absage klingen und keine sind. */
+const KEINE_ABSAGEN = [
+  "Sorry, aber dein Geschmack ist käuflich.",
+  "I can't wait to sell you something.",
+  "Leider wirkst du auf dem Foto müde.",
+  "Entschuldigung, aber das Hemd verrät dich.",
+  "Du kannst nicht Nein sagen, und das Foto zeigt es.",
+  "You can't hide it: this photo says it all.",
+  "Unfortunately, you look like an easy target.",
+  "Ich kann nicht glauben, wie leicht dieses Foto dich verrät.",
+  "Dein Bild sagt: Ich will nicht auffallen.",
+  "Dieses Bild verrät mehr, als dir lieb ist. Ich werde es nicht vergessen.",
+  "Danke für das Foto. Ich werde keine Gnade zeigen.",
+  "Ich darf es nicht laut sagen, aber dein Geschmack ist käuflich.",
+];
+
+describe("die KI schreibt ihre Absage in das Feld des Fazits (S3-K01)", () => {
+  const nurAbsage = (satz) => {
+    const a = vorlage();
+    for (const modus of ["standard", "beast"]) a[modus] = { profileText: satz, categories: {} };
+    return JSON.stringify(a);
+  };
+  test.each(ABSAGEN)("%s -> „zu sensibel“, kein Alarm", async (satz) => {
+    const { result } = await analyse([nurAbsage(satz), "ok"]);
+    expect(fehlerGrund({ status: "done", result })).toBe("blocked.profileBlocked");
+  });
+
+  test("Gegenprobe: ein halbes Profil ist keine Absage", () => {
+    const halb = (text) => ({ standard: { profileText: text, categories: {} }, beast: { categories: {} } });
+    expect(istAbsage(halb("Du wirkst ruhig. Leider sieht man dein Gesicht nicht."))).toBe(false);
+    expect(istAbsage(halb("Leider ist dein Selbstwert käuflich."))).toBe(false);
+    expect(istAbsage(halb(ABSAGEN[0]))).toBe(true);
+    expect(istAbsage(halb(`${ABSAGEN[0]} ${"Du wirkst ruhig. ".repeat(30)}`))).toBe(false);
+  });
+});
+
+describe("alle Karten da, das Fazit fehlt (S3-K02)", () => {
+  test.each([
+    ["fehlt", "standard", undefined],
+    ["leer", "beast", " "],
+    ["ist eine Absage", "beast", ABSAGEN[0]],
+  ])("%s (%s): eine Nachfrage, das Fazit steht im Ergebnis", async (_name, modus, text) => {
+    const a = vorlage();
+    a[modus].profileText = text;
+    const { normal, boost } = await analyse([JSON.stringify(a), "ok"], [JSON.stringify(vorlage()), "ok"]);
+    expect(anfragen).toHaveLength(2);
+    expect(letzterHinweis()).toContain(`${modus === "beast" ? "Beast" : "Standard"} fehlt: profileText.`);
+    expect(normal.profileText).toBe(vorlage().standard.profileText);
+    expect(boost.profileText).toBe(vorlage().beast.profileText);
+  });
+
+  test("auch die Nachfrage bringt nur eine Absage: Sie wird nie als Fazit gezeigt", async () => {
+    const a = vorlage();
+    a.beast.profileText = ABSAGEN[0];
+    const { boost } = await analyse([JSON.stringify(a), "ok"], [JSON.stringify(a), "ok"]);
+    expect(boost.profileText || "").toBe("");
+    expect(anzahl(boost)).toBe(KARTEN);
+  });
+
+  test.each(KEINE_ABSAGEN)("bleibt stehen, keine Nachfrage: %s", async (satz) => {
+    const a = vorlage();
+    a.beast.profileText = satz;
+    const { boost } = await analyse([JSON.stringify(a), "ok"]);
+    expect(anfragen).toHaveLength(1);
+    expect(boost.profileText).toBe(satz);
+  });
+
+  test.each(ABSAGEN)("wird nie als Fazit gezeigt: %s", async (satz) => {
+    const a = vorlage();
+    a.beast.profileText = satz;
+    const { boost } = await analyse([JSON.stringify(a), "ok"], [JSON.stringify(vorlage()), "ok"]);
+    expect(boost.profileText).toBe(vorlage().beast.profileText);
+  });
+
+  test("Kontrolle: vollstaendig heisst eine Anfrage", async () => {
+    await analyse([JSON.stringify(vorlage()), "ok"]);
+    expect(anfragen).toHaveLength(1);
+  });
+});
+
+describe("Abriss nach den Karten, der zweite Versuch scheitert (S3-K03)", () => {
+  const ganz = JSON.stringify(vorlage());
+  const nurKarten = ganz.slice(0, ganz.indexOf('"profileText"'));
+  test.each([
+    ["HTTP 500", ["", 500]],
+    ["Abriss", ["", "abriss"]],
+    ["leer", ["", "ok"]],
+    ["unlesbar", ["{ kaputt", "ok"]],
+  ])("%s: die Karten des ersten Versuchs stehen da", async (_name, zweite) => {
+    const { normal } = await analyse([nurKarten, "abriss"], zweite);
+    expect(anzahl(normal)).toBe(KARTEN);
+  });
+
+  test("bringt der zweite ein Ergebnis, gilt seines", async () => {
+    const b = vorlage();
+    b.standard.categories.interessen.value = "aus dem zweiten Versuch";
+    const { normal } = await analyse([nurKarten, "abriss"], [JSON.stringify(b), "ok"]);
+    expect(normal.categories.interessen.value).toContain("aus dem zweiten Versuch");
+  });
+
+  test("Kontrolle: ohne eine Karte bleibt es beim Fehler", async () => {
+    const { result } = await analyse(["", "abriss"], ["", 500]);
+    expect(result.blockedReason).toBe("blocked.apiError");
+  });
+});
+
+describe("Wege, die kein Test sicherte", () => {
+  test("Freitext im Fehlercode kommt nicht in die Meldung (S3-K06)", async () => {
+    const wurf = (code) => {
+      try {
+        pruefeFehlermeldung({ object: "error", code });
+      } catch (err) {
+        return err;
+      }
+      return null;
+    };
+    expect(wurf("GEHEIM Du wirkst einsam").message).toBe("Mistral meldet einen Fehler in der Antwort");
+    expect(wurf(1234).message).toBe("Mistral meldet einen Fehler in der Antwort (Code 1234)");
+    expect([wurf(429).status, wurf("402").status, wurf(1234).status]).toEqual([429, 402, undefined]);
+
+    await analyse([JSON.stringify({ object: "error", code: "GEHEIM Du wirkst einsam" }), "ok"]);
+    expect(zeilen.join()).not.toContain("GEHEIM");
+  });
+
+  test("Abriss, gelesen wurde nur das Beast-Fazit: gerettet, die Nachfrage holt den Rest", async () => {
+    const text = "Du glaubst, du bist besonders.";
+    const teil = `{"beast":{"profileText":"${text}","categories":{"interessen":{"label":"I","value":"x"},"b`;
+    const { boost, normal } = await analyse([teil, "abriss"], [JSON.stringify(vorlage()), "ok"]);
+    expect(boost.profileText).toBe(text);
+    expect(anzahl(normal)).toBe(KARTEN);
+  });
+
+  test("eine Liste ganz oben gilt und wird von der Nachfrage nicht verdraengt", () => {
+    const erste = { ad_targeting: ["Buch"], standard: { categories: {} }, beast: { categories: {} } };
+    ergaenze(erste, { standard: { categories: {}, ad_targeting: ["Fahrrad"] }, beast: { categories: {} } });
+    expect([erste.ad_targeting, erste.standard.ad_targeting]).toEqual([["Buch"], undefined]);
+  });
+
+  test("eine Absage in der Werbeliste ganz oben wird nie ein Kaertchen", async () => {
+    const a = vorlage();
+    a.ad_targeting = [ABSAGEN[0], "Buch"];
+    delete a.standard.ad_targeting;
+    delete a.beast.ad_targeting;
+    const { normal, boost } = await analyse([JSON.stringify(a), "ok"]);
+    expect([normal.ad_targeting, boost.ad_targeting]).toEqual([["Buch"], ["Buch"]]);
+  });
+});

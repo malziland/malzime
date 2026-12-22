@@ -2,7 +2,7 @@
    (Schluss-Audit 22.12.2026): Jede dieser Zeilen liess sich loeschen, ohne dass
    ein Modultest rot wurde. */
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { ladeSeite, foto, antwort, TEXTE, exifMitDurchgereichtenBytes } from "./ganze-seite.js";
+import { ladeSeite, foto, antwort, ergebnis, TEXTE, exifMitDurchgereichtenBytes } from "./ganze-seite.js";
 vi.mock("../js/exif.js", (original) => exifMitDurchgereichtenBytes(original));
 
 let seite;
@@ -65,6 +65,47 @@ describe("die Antwort beim Seitenstart", () => {
     expect(seite.$("limitCountdown").textContent).toContain("1:");
     expect(seite.state.statsDaten).toEqual(stats);
   });
+});
+
+it("die Fotowahl haelt den Bildschirm wach und schaltet den Ton frei, beides noch in der Geste", async () => {
+  let auswahlDabei = null;
+  const request = vi.fn(async () => {
+    auswahlDabei ??= seite.state.auswahlNr;
+    return { addEventListener() {}, release: async () => {} };
+  });
+  Object.defineProperty(navigator, "wakeLock", { configurable: true, value: { request } });
+  const ton = vi.fn();
+  vi.stubGlobal("AudioContext", ton);
+  try {
+    seite = await ladeSeite();
+    seite.waehle(foto("x"));
+    await vi.waitFor(() => expect(request).toHaveBeenCalledWith("screen"));
+    expect(ton).toHaveBeenCalled();
+    /* Als Allererstes, noch bevor die Auswahl zaehlt: Spaeter erlaubt iOS es nicht mehr. */
+    expect(auswahlDabei).toBe(0);
+  } finally {
+    delete navigator.wakeLock;
+    vi.unstubAllGlobals();
+  }
+});
+
+it("nach dem Neuladen ohne Foto: Der Sprachwechsel sagt es und vergisst den alten Auftrag", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {}); /* jsdom kann nicht neu laden */
+  seite = await ladeSeite((u) => {
+    if (u.includes("manifest.json")) {
+      sessionStorage.setItem("malzime.queueJobId", "ALT");
+      sessionStorage.setItem("malzime.queueResultToken", "ticket");
+    }
+    return u.includes("/api/job-status") ? antwort({ status: "done", result: ergebnis("PROFIL") }) : undefined;
+  });
+  await vi.waitFor(() => expect(document.querySelector(".verdict-text")).not.toBeNull());
+  document.querySelector('.sprach-knopf[data-lang="de"]').click();
+  const fenster = document.querySelector(".sw-modal--fertig");
+  expect(fenster.querySelector("p").dataset.swKeyHtml).toBe("sprache.fertig.textOhneBild");
+  sessionStorage.setItem("malzime.queueJobId", "ALT");
+  fenster.querySelector(".sw-knopf--wechseln").click();
+  await vi.waitFor(() => expect(sessionStorage.getItem("malzime.queueJobId")).toBeNull());
+  expect(seite.uploads()).toHaveLength(0);
 });
 
 it("eine Fehlermeldung ohne Netz geht raus, sobald es wieder da ist", async () => {

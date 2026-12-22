@@ -23,6 +23,7 @@ e2e/kopfbereich.test.js
 e2e/kurzvorstellung.test.js
 e2e/live-anzeige.test.js
 e2e/modus-merken.test.js
+e2e/neu-laden.test.js
 e2e/problemfaelle-fotoauswahl.test.js
 e2e/problemfaelle.test.js
 e2e/realitaets-check.test.js

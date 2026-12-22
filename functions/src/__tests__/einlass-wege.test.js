@@ -615,6 +615,37 @@ describe("dasselbe Foto noch einmal: vor Einlassgrenze und Stundenlimit, nie ein
   });
 });
 
+describe("Grenzen der Eingabe (Abnahme 22.12.2026)", () => {
+  test("die Groesse zaehlt in Bytes, nicht in Zeichen des Textes", async () => {
+    const gross = Buffer.concat([JPEG, Buffer.alloc(20 * 1024 * 1024)]);
+    const rumpf = gross.toString("base64");
+    expect(rumpf.length).toBeGreaterThan(MAX_UPLOAD_BYTES);
+    const folge = await einlass(anfrage({ imageBase64: rumpf }));
+    expect(folge).toContain(`speichern [${gross.length},"image/jpeg","queue-uploads/x.jpg"]`);
+    expect(folge.at(-1)).toMatch(/^antwort 200 /);
+  });
+
+  test("ein Bild braucht mindestens 12 Byte", async () => {
+    const mit = (n) => anfrage({ imageBase64: JPEG.subarray(0, n).toString("base64") });
+    expect((await einlass(mit(11))).at(-1)).toBe('antwort 400 {"error":"Invalid image data"}');
+    ablauf.length = 0;
+    expect((await einlass(mit(12))).at(-1)).toMatch(/^antwort 200 /);
+  });
+
+  test("fremde Zeichen fallen in den ersten 256 Zeichen auf", async () => {
+    const text = Buffer.concat([JPEG, Buffer.alloc(300)]).toString("base64");
+    const mit = (stelle) => anfrage({ imageBase64: `${text.slice(0, stelle)}!${text.slice(stelle)}` });
+    expect((await einlass(mit(255))).at(-1)).toBe('antwort 400 {"error":"Invalid image data"}');
+    ablauf.length = 0;
+    expect((await einlass(mit(256))).at(-1)).toMatch(/^antwort 200 /);
+  });
+
+  test("gemeldet wird das Limit, nicht der Stand", async () => {
+    welt.stundenplatz = { allowed: true, justReached: true, count: 503, limit: 500, stempel: 77.5 };
+    expect(await einlass(anfrage())).toContain("push-vermerk [500]");
+  });
+});
+
 describe("unerwartete Fehler", () => {
   test("Serverfehler: Zeile, Alarm, Zaehlung, 500", async () => {
     welt.stundenplatz = fehler("kaputt");
@@ -651,7 +682,7 @@ describe("unerwartete Fehler", () => {
     ]);
   });
 
-  test("ein Zugangswert fuer die Nachricht fehlt: Nur die Nachricht faellt aus, das Foto geht durch", async () => {
+  test("das Lesen eines Zugangswerts scheitert: Nur die Nachricht faellt aus, das Foto geht durch", async () => {
     const platz = { allowed: true, count: 500, limit: 500, stempel: 77.5 };
     welt.stundenplatz = platz;
     const normal = (await einlass(anfrage())).slice(BIS_PLATZ.length);

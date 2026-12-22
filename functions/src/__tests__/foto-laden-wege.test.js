@@ -91,6 +91,12 @@ const WARNUNG = (art, ursache = null) =>
   `warn: ${JSON.stringify({ severity: "WARNING", step: "bild-laden", status: "error", fehler: art, ursache })}`;
 const FERTIG = "bild bild image/png";
 
+test("jeder Versuch hat hoechstens 30 Sekunden", async () => {
+  const frist = jest.spyOn(AbortSignal, "timeout");
+  await lade(status(503), gut());
+  expect(frist.mock.calls).toEqual([[30_000], [30_000]]);
+});
+
 test("auf Anhieb: ein Zugang, ein Abruf, keine Zeile; der Typ ohne Zusatz", async () => {
   expect(await lade(gut())).toEqual([...VERSUCH, FERTIG]);
 });
@@ -205,6 +211,7 @@ describe("Regeln der Bibliothek", () => {
 
   test.each([
     ["Wiederholen abgeschaltet", { autoRetry: false, maxRetries: 5 }, 1],
+    ["Wiederholen ohne Angabe", { autoRetry: undefined, maxRetries: 1 }, 2],
     ["eigene Anzahl", { maxRetries: 2 }, 3],
     ["null Wiederholungen", { maxRetries: 0 }, 1],
     ["keine brauchbare Anzahl", { maxRetries: "5" }, 4],

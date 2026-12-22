@@ -445,7 +445,7 @@ EINSTELLUNG_SUMMEN = {
     "vitest.config.js": "1851f0fc6e40147a",
     "playwright.config.js": "c16cec286c14a22d",
     "eslint.config.mjs": "b039c1d18e6c7a0e",
-    "functions/eslint.config.js": "2b040ed84f9ecd2b",
+    "functions/eslint.config.js": "6c33070cc59ed910",
     ".prettierignore": "ee7c566a5bcc22f7",
     # P6-K03 (21.12.2026): `"requirePragma": true` darin, und Prettier prueft
     # nichts mehr und meldet trotzdem "All matched files use Prettier code style!".

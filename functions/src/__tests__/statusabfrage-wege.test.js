@@ -113,6 +113,22 @@ describe("wartet", () => {
   const WARTET = ['position ["Aa1Bb2Cc3Dd4Ee5Ff6Gg"]', ...SCHALTER, "satz"];
   const ENDE = 'antwort 200 {"status":"queued","position":3,"etaSeconds":180}';
 
+  /* Nach der Antwort darf die Instanz schlafen: Was dann noch laeuft, kommt
+     vielleicht nie an. */
+  test("der Herzschlag ist geschrieben, bevor es weitergeht", async () => {
+    welt.herzschlag = async () => {
+      await new Promise((r) => setTimeout(r, 1));
+      ablauf.push("herzschlag geschrieben");
+    };
+    expect(await frage({ status: "queued" })).toEqual([
+      LESEN,
+      `herzschlag ["${ID}"]`,
+      "herzschlag geschrieben",
+      ...WARTET,
+      ENDE,
+    ]);
+  });
+
   test.each([
     ["nie gesehen", undefined, true],
     ["vor genau 30 Sekunden", JETZT - 30_000, true],

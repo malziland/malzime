@@ -162,9 +162,9 @@ async function ersterBlick(res, { requestId }) {
    fuer den Boost — neben der Antwort her konnte sie ausbleiben, sobald die
    Antwort draussen war. Erst nach dem Versand gilt sie als gemeldet;
    scheitert er (`false` oder Fehler), versucht es ein spaeterer Upload.
-   Auch die Zugangswerte werden erst in der Kette gelesen: Fehlt einer, faellt
-   nur die Nachricht aus. Bis 22.12.2026 scheiterte daran der ganze Einlass,
-   und der schon gezogene Stundenplatz blieb belegt. */
+   Auch die Zugangswerte werden erst in der Kette gelesen: Wuerfe das Lesen,
+   fiele nur die Nachricht aus, nicht der Einlass. (Vorsorge: Die Bibliothek
+   liefert fuer einen fehlenden Wert heute eine leere Zeichenkette.) */
 async function meldeLimitErreicht(counter, secrets) {
   const push = Promise.resolve()
     .then(() =>

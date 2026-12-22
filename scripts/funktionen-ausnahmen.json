@@ -4,7 +4,6 @@
   "functions/src/counter.js#getStats": 17,
   "functions/src/counter.js#ohne-namen": 16,
   "functions/src/guthaben-wache.js#pruefeGuthaben": 17,
-  "functions/src/handle-admin.js#handleAdmin": 55,
   "functions/src/handle-process-job.js#handleProcessJob": 30,
   "functions/src/handle-reap.js#reapJobs": 45,
   "functions/src/job-pipelines.js#runPipeline": 38,

@@ -88,124 +88,168 @@ function adminResultPage(title, message, { abgelehnt = false } = {}) {
    nicht lesbar, bleibt die Antwort ein Erfolg (P2-K06). */
 const statistikOderNull = () => Promise.resolve(getStats()).catch(() => null);
 
+/* Welche Aktion der Pfad meint. Fuer Token und Nonce, die an die Aktion
+   gebunden sind; was wirklich geaendert wird, entscheidet der genaue Pfad
+   (AENDERUNGEN). */
+function aktionAus(path) {
+  if (path.includes("maintenance")) return "maintenance";
+  if (path.includes("boost")) return "boost";
+  if (path.includes("reset")) return "reset";
+  return "";
+}
+
+/* SEC-01: Konstantzeitiger Vergleich — kein Timing-Seitenkanal aufs Admin-Secret. */
+function bearerGueltig(req, geheimnis) {
+  const auth = req.headers["authorization"] || "";
+  const token = auth.startsWith("Bearer ") ? auth.slice(7) : "";
+  return Boolean(token && safeCompare(token, geheimnis()));
+}
+
+/* Der Link aus der Benachrichtigung: nur zum Oeffnen (GET), nie fuer die Wartung. */
+function linkGueltig(req, action, geheimnis) {
+  const token = req.query.hmac || "";
+  if (!token || !action || action === "maintenance" || req.method !== "GET") return false;
+  return verifyAdminToken(token, action, geheimnis());
+}
+
+/* Der Knopf der Bestaetigungsseite: nur zum Absenden (POST). */
+function nonceGueltig(req, nonce, action, geheimnis) {
+  if (!nonce || !action || req.method !== "POST") return false;
+  return verifyNonce(nonce, action, geheimnis());
+}
+
+/* SEC-001: GET+HMAC → Bestaetigungsseite (KEINE Mutation) */
+function zeigeBestaetigung(res, action, geheimnis) {
+  const nonce = createNonce(action, geheimnis());
+  const [titel, frage] =
+    action === "boost"
+      ? ["Boost bestaetigen", "Limit um 100 Analysen erhoehen?"]
+      : ["Reset bestaetigen", "Stundenzaehler komplett zuruecksetzen?"];
+  res.type("html").send(adminConfirmPage(action, titel, frage, nonce));
+}
+
+/* SEC-002: Nonce-Replay-Schutz — jede Nonce nur 1x verwendbar. `false`: schon
+   verwendet, die Antwort ist gegeben. */
+async function loeseNonceEin(res, nonce) {
+  const consumed = await consumeNonce(nonce);
+  if (!consumed) {
+    res.status(403).json({ error: "Nonce already used" });
+    return false;
+  }
+  /* Alte Nonces aufräumen (fire-and-forget) */
+  cleanupNonces().catch((err) => {
+    console.log(JSON.stringify({ warning: "nonce-cleanup-error", error: err.message }));
+  });
+  return true;
+}
+
+/* SEC-002: Nonce-Auth bekommt immer 100. Custom Amount nur per Bearer. */
+function boostBetrag(req, perNonce) {
+  if (perNonce) return 100;
+  const gewuenscht = Number((req.body && req.body.amount) || 100) || 100;
+  return Math.min(Math.max(gewuenscht, 1), 500);
+}
+
+function antworteBoostAbgelehnt(res, boost, { perNonce, stats }) {
+  /* Der Grund kommt nur aus dem Boost: Ohne Limit ist er gescheitert, nicht
+     an der Obergrenze — auch wenn die Statistik gerade lesbar ist. */
+  const grund =
+    boost.limit == null ? "Die aktuelle Grenze war nicht lesbar." : `Die Obergrenze (${boost.limit}) ist erreicht.`;
+  if (perNonce) {
+    res.type("html").send(adminResultPage("Boost abgelehnt", grund, { abgelehnt: true }));
+  } else {
+    res.json({ ok: false, action: "boost", abgelehnt: true, grund, stats });
+  }
+}
+
+function antworteBoostGelungen(res, { amount, limit, perNonce, stats }) {
+  if (perNonce) {
+    const neu = limit == null ? "" : ` Neues Limit: ${limit}`;
+    res.type("html").send(adminResultPage("Boost", `+${amount} Analysen hinzugefuegt.${neu}`));
+  } else {
+    res.json({ ok: true, action: "boost", limit, stats });
+  }
+}
+
+async function fuehreBoostAus(req, res, { perNonce }) {
+  const amount = boostBetrag(req, perNonce);
+  /* SEC-2026-08-13-D: Rückgabewert auswerten. Vorher wurde er verworfen und
+     die Antwort meldete IMMER Erfolg — auch wenn boostLimit ablehnte
+     (Obergrenze erreicht, Grenze nicht lesbar). Genau dann läuft eine Reaktion
+     auf einen Überlast-Alarm, und die Antwort muss die Wahrheit sagen (KERN 10:
+     Vollzugsmeldung am Rückgabewert, nicht an der Reihenfolge). */
+  const boost = await boostLimit(amount);
+  const stats = await statistikOderNull();
+  if (boost && boost.abgelehnt) return antworteBoostAbgelehnt(res, boost, { perNonce, stats });
+  /* P2-K06: Die neue Grenze kommt aus dem Boost selbst. Vorher kam sie aus
+     der Statistik; war die gerade nicht lesbar, antwortete ein gelungener
+     Boost mit 500 — wer erneut drueckte, erhoehte noch einmal. */
+  const limit = boost?.limit ?? stats?.current?.limit ?? null;
+  antworteBoostGelungen(res, { amount, limit, perNonce, stats });
+}
+
+async function fuehreResetAus(_req, res, { perNonce }) {
+  await resetCounter();
+  const stats = await statistikOderNull();
+  if (perNonce) {
+    res.type("html").send(adminResultPage("Reset", "Stundenzaehler zurueckgesetzt."));
+  } else {
+    res.json({ ok: true, action: "reset", stats });
+  }
+}
+
+/* Maintenance nur per Bearer-Auth (kein HMAC/Nonce-Flow nötig) */
+async function stelleWartungUm(req, res, { perBearer }) {
+  if (!perBearer) {
+    res.status(403).json({ error: "Maintenance requires Bearer auth" });
+    return;
+  }
+  const enabled = req.body && req.body.enabled !== undefined ? !!req.body.enabled : true;
+  const message = String((req.body && req.body.message) || "").slice(0, 500);
+  await setMaintenanceMode(enabled, message);
+  const status = await getMaintenanceStatus();
+  res.json({ ok: true, action: "maintenance", maintenance: status });
+}
+
+/* Nur genau diese Pfade aendern etwas. */
+const AENDERUNGEN = new Map([
+  ["/boost", fuehreBoostAus],
+  ["/api/admin/boost", fuehreBoostAus],
+  ["/reset", fuehreResetAus],
+  ["/api/admin/reset", fuehreResetAus],
+  ["/maintenance", stelleWartungUm],
+  ["/api/admin/maintenance", stelleWartungUm],
+]);
+
+/* Mutation ausfuehren (POST+Bearer oder POST+Nonce) */
+async function fuehreAenderungAus(req, res, path, anmeldung) {
+  if (anmeldung.perNonce && !(await loeseNonceEin(res, anmeldung.nonce))) return;
+  const aendere = AENDERUNGEN.get(path);
+  if (!aendere) {
+    res.status(404).json({ error: "Unknown action" });
+    return;
+  }
+  await aendere(req, res, anmeldung);
+}
+
 async function handleAdmin(req, res, secrets) {
   const path = req.path || "";
-  const action = path.includes("maintenance")
-    ? "maintenance"
-    : path.includes("boost")
-      ? "boost"
-      : path.includes("reset")
-        ? "reset"
-        : "";
+  const action = aktionAus(path);
+  const geheimnis = () => secrets.adminSecret.value();
+  const nonce = (req.body && req.body.nonce) || "";
 
   /* Auth: Bearer (POST), HMAC (GET → Bestaetigungsseite), oder Nonce (POST → Mutation) */
-  const auth = req.headers["authorization"] || "";
-  const bearerToken = auth.startsWith("Bearer ") ? auth.slice(7) : "";
-  const hmacToken = req.query.hmac || "";
-  const nonceToken = (req.body && req.body.nonce) || "";
-
-  /* SEC-01: Konstantzeitiger Vergleich — kein Timing-Seitenkanal aufs Admin-Secret. */
-  const isBearerAuth = bearerToken && safeCompare(bearerToken, secrets.adminSecret.value());
-  const isHmacAuth =
-    hmacToken &&
-    action &&
-    action !== "maintenance" &&
-    req.method === "GET" &&
-    verifyAdminToken(hmacToken, action, secrets.adminSecret.value());
-  const isNonceAuth =
-    nonceToken && action && req.method === "POST" && verifyNonce(nonceToken, action, secrets.adminSecret.value());
-
-  if (!isBearerAuth && !isHmacAuth && !isNonceAuth) {
+  const perBearer = bearerGueltig(req, geheimnis);
+  const perLink = linkGueltig(req, action, geheimnis);
+  const perNonce = nonceGueltig(req, nonce, action, geheimnis);
+  if (!perBearer && !perLink && !perNonce) {
     res.status(403).json({ error: "Forbidden" });
     return;
   }
 
   try {
-    /* SEC-001: GET+HMAC → Bestaetigungsseite (KEINE Mutation) */
-    if (isHmacAuth && req.method === "GET") {
-      const nonce = createNonce(action, secrets.adminSecret.value());
-      if (action === "boost") {
-        res.type("html").send(adminConfirmPage("boost", "Boost bestaetigen", "Limit um 100 Analysen erhoehen?", nonce));
-      } else if (action === "reset") {
-        res
-          .type("html")
-          .send(adminConfirmPage("reset", "Reset bestaetigen", "Stundenzaehler komplett zuruecksetzen?", nonce));
-      } else {
-        res.status(404).json({ error: "Unknown action" });
-      }
-      return;
-    }
-
-    /* SEC-002: Nonce-Replay-Schutz — jede Nonce nur 1x verwendbar */
-    if (isNonceAuth) {
-      const consumed = await consumeNonce(nonceToken);
-      if (!consumed) {
-        res.status(403).json({ error: "Nonce already used" });
-        return;
-      }
-      /* Alte Nonces aufräumen (fire-and-forget) */
-      cleanupNonces().catch((err) => {
-        console.log(JSON.stringify({ warning: "nonce-cleanup-error", error: err.message }));
-      });
-    }
-
-    /* Mutation ausfuehren (POST+Bearer oder POST+Nonce) */
-    if (path === "/boost" || path === "/api/admin/boost") {
-      /* SEC-002: Nonce-Auth bekommt immer 100. Custom Amount nur per Bearer. */
-      const amount = isNonceAuth
-        ? 100
-        : Math.min(Math.max(Number((req.body && req.body.amount) || 100) || 100, 1), 500);
-      /* SEC-2026-08-13-D: Rückgabewert auswerten. Vorher wurde er verworfen und
-         die Antwort meldete IMMER Erfolg — auch wenn boostLimit ablehnte
-         (Obergrenze erreicht, Grenze nicht lesbar). Genau dann läuft eine Reaktion
-         auf einen Überlast-Alarm, und die Antwort muss die Wahrheit sagen (KERN 10:
-         Vollzugsmeldung am Rückgabewert, nicht an der Reihenfolge). */
-      const boost = await boostLimit(amount);
-      /* P2-K06: Die neue Grenze kommt aus dem Boost selbst. Vorher kam sie aus
-         der Statistik; war die gerade nicht lesbar, antwortete ein gelungener
-         Boost mit 500 — wer erneut drueckte, erhoehte noch einmal. */
-      const data = await statistikOderNull();
-      const limit = boost?.limit ?? data?.current?.limit ?? null;
-      if (boost && boost.abgelehnt) {
-        /* Der Grund kommt nur aus dem Boost: Ohne Limit ist er gescheitert, nicht
-           an der Obergrenze — auch wenn die Statistik gerade lesbar ist. */
-        const grund =
-          boost.limit == null
-            ? "Die aktuelle Grenze war nicht lesbar."
-            : `Die Obergrenze (${boost.limit}) ist erreicht.`;
-        if (isNonceAuth) {
-          res.type("html").send(adminResultPage("Boost abgelehnt", grund, { abgelehnt: true }));
-        } else {
-          res.json({ ok: false, action: "boost", abgelehnt: true, grund, stats: data });
-        }
-      } else if (isNonceAuth) {
-        const neu = limit == null ? "" : ` Neues Limit: ${limit}`;
-        res.type("html").send(adminResultPage("Boost", `+${amount} Analysen hinzugefuegt.${neu}`));
-      } else {
-        res.json({ ok: true, action: "boost", limit, stats: data });
-      }
-    } else if (path === "/reset" || path === "/api/admin/reset") {
-      await resetCounter();
-      const data = await statistikOderNull();
-      if (isNonceAuth) {
-        res.type("html").send(adminResultPage("Reset", "Stundenzaehler zurueckgesetzt."));
-      } else {
-        res.json({ ok: true, action: "reset", stats: data });
-      }
-    } else if (path === "/maintenance" || path === "/api/admin/maintenance") {
-      /* Maintenance nur per Bearer-Auth (kein HMAC/Nonce-Flow nötig) */
-      if (!isBearerAuth) {
-        res.status(403).json({ error: "Maintenance requires Bearer auth" });
-        return;
-      }
-      const enabled = req.body && req.body.enabled !== undefined ? !!req.body.enabled : true;
-      const message = String((req.body && req.body.message) || "").slice(0, 500);
-      await setMaintenanceMode(enabled, message);
-      const status = await getMaintenanceStatus();
-      res.json({ ok: true, action: "maintenance", maintenance: status });
-    } else {
-      res.status(404).json({ error: "Unknown action" });
-    }
+    if (perLink) zeigeBestaetigung(res, action, geheimnis);
+    else await fuehreAenderungAus(req, res, path, { perBearer, perNonce, nonce });
   } catch (err) {
     console.log(JSON.stringify({ warning: "admin-error", error: err.message }));
     res.status(500).json({ error: "Admin action failed" });

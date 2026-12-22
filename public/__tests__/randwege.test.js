@@ -88,7 +88,7 @@ describe("Die Texte kommen erst nach dem Profil", () => {
     seite = await laden;
     (await import("../js/auftrag-speicher.js")).storeJobId("ALT", "ticket");
     (await import("../js/api.js")).resumeQueueJob();
-    await vor(500);
+    await vor(2000); /* vorher holt die Seite die Texte noch zweimal */
     expect(document.querySelector(".verdict-text").textContent).toContain("PROFIL");
     expect(kuerzel()).toContain("verdict.title");
     lage = "da";
@@ -556,7 +556,7 @@ describe("Abnahme des Umbaus (22.12.2026)", () => {
     seite = await laden;
     (await import("../js/auftrag-speicher.js")).storeJobId("ALT", "ticket");
     (await import("../js/api.js")).resumeQueueJob();
-    await vor(500);
+    await vor(2000); /* vorher holt die Seite die Texte noch zweimal */
     document
       .querySelectorAll("#rcZeilen .rc-optionen, #rcZeilen .rc-zeile")
       .forEach((z) => z.querySelector("button")?.click());

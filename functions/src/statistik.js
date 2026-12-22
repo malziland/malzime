@@ -239,6 +239,49 @@ function addiere(ziel, pfad, n) {
   stelle[letzter] = /** @type {number} */ (stelle[letzter] || 0) + n;
 }
 
+/** Wie der Auftrag ausging: verworfen, fertig, gescheitert oder ohne Abschluss.
+ * @param {Summen} felder
+ * @param {AuftragsDaten} job */
+function addiereAusgang(felder, job) {
+  if (job.status === "abandoned") {
+    addiere(felder, ["verworfen"], 1);
+  } else if (job.status === "done" || job.status === "failed") {
+    addiereAbschluss(felder, job);
+  } else {
+    /* Noch wartend oder laufend, als die Loeschfrist kam — kein Ausgang. */
+    addiere(felder, ["gescheitert", "ohneAbschluss"], 1);
+  }
+}
+
+/** Ein abgeschlossener Auftrag (done oder failed).
+ * @param {Summen} felder
+ * @param {AuftragsDaten} job */
+function addiereAbschluss(felder, job) {
+  const grund = fehlerGrund(job);
+  if (grund) addiere(felder, ["gescheitert", grundFeld(grund)], 1);
+  else addiere(felder, ["fertig"], 1);
+  if (job.status === "done") addiere(felder, [job.deliveredAt ? "abgeholt" : "nieAbgeholt"], 1);
+  /* Gesamtzeit nur fuer fertige Analysen: Die Summe ihrer Klassen ist dann
+     genau "fertig". */
+  if (!grund && typeof job.finishedAt === "number") {
+    const k = dauerKlasse(job.finishedAt - job.createdAt);
+    if (k) addiere(felder, ["gesamtzeit", k], 1);
+  }
+}
+
+/** Dauer, Wiederholungen und Textmenge der KI.
+ * @param {Summen} felder
+ * @param {Summen} tagFelder
+ * @param {Kennzahlen} kz */
+function addiereKennzahlen(felder, tagFelder, kz) {
+  const k = dauerKlasse(kz.kiMs);
+  if (k) addiere(felder, ["kiDauer", k], 1);
+  addiere(felder, ["kiWiederholungen"], zahl(kz.kiWiederholungen));
+  addiere(tagFelder, ["kiText", "eingabe"], zahl(kz.tokenEingabe));
+  addiere(tagFelder, ["kiText", "zwischenspeicher"], zahl(kz.tokenZwischenspeicher));
+  addiere(tagFelder, ["kiText", "ausgabe"], zahl(kz.tokenAusgabe));
+}
+
 /**
  * Was EIN Auftrag zu den Zaehlern beitraegt — reine Rechnung auf seinem
  * Dokument. `null`, wenn er nicht gezaehlt wird: Ein Auftrag, den die
@@ -257,38 +300,14 @@ function beitragEinesAuftrags(job) {
   const tagFelder = {};
   addiere(felder, ["eingereiht"], 1);
 
-  if (job.status === "abandoned") {
-    addiere(felder, ["verworfen"], 1);
-  } else if (job.status === "done" || job.status === "failed") {
-    const grund = fehlerGrund(job);
-    if (grund) addiere(felder, ["gescheitert", grundFeld(grund)], 1);
-    else addiere(felder, ["fertig"], 1);
-    if (job.status === "done") addiere(felder, [job.deliveredAt ? "abgeholt" : "nieAbgeholt"], 1);
-    /* Gesamtzeit nur fuer fertige Analysen: Die Summe ihrer Klassen ist dann
-       genau "fertig". */
-    if (!grund && typeof job.finishedAt === "number") {
-      const k = dauerKlasse(job.finishedAt - job.createdAt);
-      if (k) addiere(felder, ["gesamtzeit", k], 1);
-    }
-  } else {
-    /* Noch wartend oder laufend, als die Loeschfrist kam — kein Ausgang. */
-    addiere(felder, ["gescheitert", "ohneAbschluss"], 1);
-  }
+  addiereAusgang(felder, job);
 
   if (typeof job.startedAt === "number") {
     const k = dauerKlasse(job.startedAt - job.createdAt);
     if (k) addiere(felder, ["wartezeit", k], 1);
   }
 
-  const kz = job.kennzahlen && typeof job.kennzahlen === "object" ? job.kennzahlen : null;
-  if (kz) {
-    const k = dauerKlasse(kz.kiMs);
-    if (k) addiere(felder, ["kiDauer", k], 1);
-    addiere(felder, ["kiWiederholungen"], zahl(kz.kiWiederholungen));
-    addiere(tagFelder, ["kiText", "eingabe"], zahl(kz.tokenEingabe));
-    addiere(tagFelder, ["kiText", "zwischenspeicher"], zahl(kz.tokenZwischenspeicher));
-    addiere(tagFelder, ["kiText", "ausgabe"], zahl(kz.tokenAusgabe));
-  }
+  if (job.kennzahlen && typeof job.kennzahlen === "object") addiereKennzahlen(felder, tagFelder, job.kennzahlen);
 
   return {
     fenster: fensterId(job.createdAt),

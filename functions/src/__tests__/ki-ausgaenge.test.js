@@ -571,6 +571,15 @@ describe("Analyse-Aufruf", () => {
     expect((await analysiere({}, null)).fehler.message).toBe(`Mistral request timeout after ${grenze}ms`);
   });
 
+  test("die vorangestellte Angabe sprengt die Laengengrenze einer Karte nicht: 800 Zeichen", async () => {
+    const a = vorlage();
+    a.hard_facts.herkunft = "Mitteleuropa";
+    a.beast.categories.herkunft.value = `Nord. ${"x".repeat(794)}`;
+    ki(rumpf(JSON.stringify(a)));
+    const { herkunft } = (await analysiere()).wert.boost.categories;
+    expect(herkunft.value).toBe(`Mitteleuropa. ${"x".repeat(786)}`);
+  });
+
   test("HTTP-Fehler: eine Warnung, kein zweiter Versuch, der Fehler geht weiter", async () => {
     ki(status(400));
     const messung = {};
@@ -765,6 +774,16 @@ describe("Analyse-Aufruf", () => {
         ["log", { step: "mistral-single-large", httpMs: 7, waitMs: 0, wiederholungen: 0 }],
       ]);
       expect(messung).toMatchObject({ tokenEingabe: 200, tokenAusgabe: 40, zusatzversuche: 1 });
+    });
+
+    test("die Wartezeit in der eigenen Drossel zaehlt getrennt von der Dauer der KI", async () => {
+      const { werte } = await betriebsprofil.geltendeWerte();
+      jest.spyOn(Math, "random").mockReturnValue(0);
+      werte.tokenAbstandGrossMs = 500;
+      ki(rumpf("", { ms: 100 }), rumpf(voll(), { ms: 100 }));
+      await analysiere();
+      werte.tokenAbstandGrossMs = 0;
+      expect(zeile("mistral-single-large")).toMatchObject({ httpMs: 200, waitMs: 400 });
     });
 
     test("zweimal leer: kein Profil, keine Nachfrage, keine Absage", async () => {

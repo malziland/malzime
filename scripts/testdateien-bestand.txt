@@ -263,6 +263,7 @@ public/__tests__/api-basis.test.js
 public/__tests__/api.test.js
 public/__tests__/aussentext-ohne-auszeichnung.test.js
 public/__tests__/beast-lockruf.test.js
+public/__tests__/bedienung-rueckfrage-und-ablegen.test.js
 public/__tests__/beispielbild-karten.test.js
 public/__tests__/beispielbild-nach-foto.test.js
 public/__tests__/beispielbild-ort.test.js

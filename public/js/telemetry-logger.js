@@ -21,20 +21,31 @@ import { apiUrl } from "./api-basis.js";
 /* Im Betrieb direkt Cloud Run (EU), sonst relativ — siehe api-basis.js. */
 const TELEMETRY_ENDPOINT = apiUrl("/api/telemetry");
 
+/** @param {unknown} wert
+ * @returns {number|null} */
+function endlicheZahl(wert) {
+  return typeof wert === "number" && isFinite(wert) ? wert : null;
+}
+
+/** @param {unknown} wert */
+function objektOderNull(wert) {
+  return wert && typeof wert === "object" ? wert : null;
+}
+
 /** @param {string} eventType
  * @param {Messkontext} [context] */
 export function logTelemetry(eventType, context = {}) {
   try {
     const payload = {
       eventType: typeof eventType === "string" ? eventType : "unknown",
-      durationMs: typeof context.durationMs === "number" && isFinite(context.durationMs) ? context.durationMs : 0,
+      durationMs: endlicheZahl(context.durationMs) ?? 0,
       /* 17.12.2026: Versuche des Hochladens (1 bis 3) — nie die Zufallszahl dahinter. */
-      versuche: typeof context.versuche === "number" && isFinite(context.versuche) ? context.versuche : null,
+      versuche: endlicheZahl(context.versuche),
       online: typeof navigator !== "undefined" ? navigator.onLine : true,
       hidden: typeof document !== "undefined" ? document.hidden : false,
       url: (typeof location !== "undefined" && location.pathname) || "",
-      timings: context.timings && typeof context.timings === "object" ? context.timings : null,
-      meta: context.meta && typeof context.meta === "object" ? context.meta : null,
+      timings: objektOderNull(context.timings),
+      meta: objektOderNull(context.meta),
     };
 
     fetch(TELEMETRY_ENDPOINT, {

@@ -1,4 +1,4 @@
-/* ── Wake-Lock ──────────────────────────────────────────────────────
+/** ── Wake-Lock ──────────────────────────────────────────────────────
    Verhindert, dass das Gerät während der (bis ~3 min langen) Analyse in
    Standby geht. Geht es schlafen, friert der Browser die Seite ein und die
    laufende fetch-Anfrage stirbt — der User sieht beim Aufwachen einen Fehler,
@@ -11,7 +11,8 @@
    Fehler stumm, wir hatten null Diagnose-Daten. Werte: "not-attempted",
    "unsupported", "acquired", "denied:<FehlerName>".
 
-   Seit 10.09.2026 ein eigenes Modul (vorher Teil von api.js). */
+   Seit 10.09.2026 ein eigenes Modul (vorher Teil von api.js).
+   @type {WakeLockSentinel|null} */
 let wakeLock = null;
 let status = "not-attempted";
 /* v1.10.8: Guard gegen Doppel-Anfrage. acquireWakeLock wird jetzt aus dem
@@ -66,7 +67,7 @@ export async function acquireWakeLock() {
     /* Verweigert/nicht verfügbar — kein Abbruch, läuft ohne Wake-Lock weiter. */
     wakeLock = null;
     wakeLockRequested = false; /* das naechste Antippen darf wieder fragen */
-    status = "denied:" + (err && err.name ? err.name : "unknown");
+    status = "denied:" + (err && /** @type {Error} */ (err).name ? /** @type {Error} */ (err).name : "unknown");
   }
 }
 

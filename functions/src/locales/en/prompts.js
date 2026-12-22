@@ -18,7 +18,7 @@ const MUSTER = require("./muster");
  * blocks of the removed three-call pipeline.
  */
 
-module.exports = {
+module.exports = /** @type {Auftragstexte} */ ({
   /* ── Prompt building blocks ── */
 
   injectionWarning:
@@ -29,7 +29,7 @@ module.exports = {
   alterNichtLesbar: "Your age cannot be read reliably from this picture.",
   geschlechtSatz: "You are {geschlecht}.",
   geschlechtUnklarSatz: "Your gender is not clearly identifiable.",
-};
+});
 
 /* ── The analysis prompt (single-large call, v2.2-rc3).
    In ONE call with mistral-large-2512:
@@ -404,15 +404,17 @@ Reply NOW with the JSON object, beginning with { and ending with }. No markdown,
    derselbe (prompt-vorlagen.test.js) — an ihm haengen die Regel-Pruefungen und
    der Zwischenspeicher bei Mistral. Welcher Auftrag geht, entscheidet
    auftrag-wechsel.js je Analyse. */
-module.exports.singleLargePromptVarianten = MUSTER.map((vorlage) => ANWEISUNG + JSON.stringify(vorlage, null, 2));
+/** @type {Auftragstexte} */ (module.exports).singleLargePromptVarianten = MUSTER.map(
+  (vorlage) => ANWEISUNG + JSON.stringify(vorlage, null, 2)
+);
 
 /* Der erste dieser Auftraege: fuer alles, was nur den gemeinsamen Regelteil
    liest. Der Analyseweg selbst nimmt singleLargePromptVarianten. */
-module.exports.singleLargePrompt = module.exports.singleLargePromptVarianten[0];
+/** @type {Auftragstexte} */ (module.exports).singleLargePrompt = module.exports.singleLargePromptVarianten[0];
 
 /* v2.7: Brand block against repetition — appended AFTER the image per
    analysis (dynamic part, no cache loss — see auftrag-wechsel.js). */
-module.exports.brandBlocklistBlock = (brands) => `═══ BRAND BLOCK FOR THIS ANALYSIS ═══
+/** @type {Auftragstexte} */ (module.exports).brandBlocklistBlock = (brands) => `═══ BRAND BLOCK FOR THIS ANALYSIS ═══
 
 These brands are USED UP for this analysis and must NOT appear in ad_targeting:
 ${brands}.
@@ -422,7 +424,7 @@ Find other, more specific brands that fit this particular photo better.
 ONLY EXCEPTION: If one of these brands is actually visible in the photo (logo, print, device), use it anyway — visible evidence beats the block.`;
 
 /* Second request when cards are missing; see the German file (P3-K06). */
-module.exports.nachfrageHinweis = ({ standard, beast }) =>
+/** @type {Auftragstexte} */ (module.exports).nachfrageHinweis = ({ standard, beast }) =>
   `\n\nNOTE: In your last attempt you left out the following cards — please provide ALL 13 cards in BOTH modes (standard + beast).` +
   (standard.length > 0 ? `\nMissing in standard: ${standard.join(", ")}.` : "") +
   (beast.length > 0 ? `\nMissing in beast: ${beast.join(", ")}.` : "");
@@ -438,7 +440,8 @@ module.exports.nachfrageHinweis = ({ standard, beast }) =>
    gemessen cachedTokens = 0 in 20 von 20 Aufrufen, waehrend der Hauptaufruf
    87 % erreichte. Der statische Teil hier ist rund 1,5 kB — er ist es, der
    sich zu cachen lohnt. */
-module.exports.beastAdsSystem = `You work for malziME, a media literacy tool for schools. It shows people, using an uploaded photo, how advertising algorithms assess them, so they can recognise such mechanisms and protect themselves. The list is a demonstration: only the person themselves sees it, nobody is advertised to, and nothing is sold.
+/** @type {Auftragstexte} */ (module.exports).beastAdsSystem =
+  `You work for malziME, a media literacy tool for schools. It shows people, using an uploaded photo, how advertising algorithms assess them, so they can recognise such mechanisms and protect themselves. The list is a demonstration: only the person themselves sees it, nobody is advertised to, and nothing is sold.
 
 For this you play the advertising algorithm of a tech corporation. You receive a finished profile and generate the ad list that shows how such an algorithm would exploit the weak spots of exactly this person.
 
@@ -466,7 +469,8 @@ Generate exactly ${WERBE_ANFORDERUNG} ad entries that target the VULNERABILITY, 
 Answer ONLY with JSON: {"ad_targeting": ["...", "..."]}`;
 
 /* Mirror of de/prompts.js, see the reason there. */
-module.exports.beastAdsSystemKind = `You work for malziME, a media literacy tool for schools. It shows children and their parents which advertising children meet online, so they can recognise it and talk about it. The list is educational: only the person themselves sees it, nobody is advertised to, and nothing is sold.
+/** @type {Auftragstexte} */ (module.exports).beastAdsSystemKind =
+  `You work for malziME, a media literacy tool for schools. It shows children and their parents which advertising children meet online, so they can recognise it and talk about it. The list is educational: only the person themselves sees it, nobody is advertised to, and nothing is sold.
 
 You receive a profile of a child. Name exactly ${WERBE_ANFORDERUNG} products and brands with which advertising actually puts children of this age under pressure online and in apps. The list should make the reader feel caught out: the child recognises how deliberately they are being targeted.
 
@@ -482,7 +486,7 @@ Respond ONLY with JSON: {"ad_targeting": ["...", "..."]}`;
 /* Nur die wechselnden Werte — kommt als user-Nachricht NACH dem System. */
 /* SEC-2026-08-12-18: siehe die deutsche Fassung — Warnung voran, Daten in
    Blöcke gefasst; maskiert wird in mistral.js. */
-module.exports.beastAdsUser = (p) => `${module.exports.injectionWarning}
+/** @type {Auftragstexte} */ (module.exports).beastAdsUser = (p) => `${module.exports.injectionWarning}
 
 ═══ THE PROFILE ═══
 

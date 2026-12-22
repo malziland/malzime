@@ -48,12 +48,19 @@ const SPEICHER_SCHLUESSEL = "malzime-sprache";
 const KREUZ_ZEICHEN = "\u00d7";
 
 let eingehaengt = false;
+/** @type {HTMLElement|null} */
 let umschalter = null;
+/** @type {HTMLElement|null} */
 let modalFertig = null;
+/** @type {HTMLElement|null} */
 let modalLaeuft = null;
+/** @type {HTMLElement|null} */
 let ansage = null;
+/** @type {((datei: File) => void)|null} */
 let neuAnalysieren = null;
+/** @type {(() => void)|null} */
 let zuruecksetzen = null;
+/** @type {(() => void)|null} */
 let neuZeichnen = null;
 
 /* ── Lage bestimmen ─────────────────────────────────────────────────────── */
@@ -79,14 +86,15 @@ function lage() {
   return laeuftEtwas ? "laeuft" : "fertig";
 }
 
-/* Wohin der Umschalter gehört, je nach Seitenaufbau:
+/** Wohin der Umschalter gehört, je nach Seitenaufbau:
 
    - Startseite: in die Kopfzeile mit dem SYSTEM-AKTIV-Abzeichen (`.hero`).
    - Unterseiten: auf dieselbe Zeile wie die Rubrik oben („malziME · Statistik",
      „malziME · Rechtliches"). Dafür kommen Rubrik und Umschalter in eine
      gemeinsame Zeile — vorher stand er darüber, was nach einem losen Element
      aussah statt nach einer Kopfzeile (Nutzer-Ansage 2026-08-13).
-   - Sonst: an den Anfang des Inhalts. */
+   - Sonst: an den Anfang des Inhalts.
+   @param {HTMLElement} el */
 function umschalterEinsetzen(el) {
   /* Die WORTMARKE zuerst — sie ist die oberste Zeile jeder Seite.
      Bis 2026-08-19 haengte sich der Umschalter an die Rubrik. Seit die
@@ -134,6 +142,7 @@ function umschalterEinsetzen(el) {
 
 /* ── Bausteine ──────────────────────────────────────────────────────────── */
 
+/** @param {string} code */
 function knopf(code) {
   const b = document.createElement("button");
   b.type = "button";
@@ -177,6 +186,7 @@ function baueUmschalter() {
   return huelle;
 }
 
+/** @param {string} art */
 function modalBauen(art) {
   const grund = document.createElement("div");
   grund.className = "sw-grund";
@@ -251,19 +261,21 @@ function beschriften() {
   if (!eingehaengt) return;
   const wurzel = document.body;
 
-  wurzel.querySelectorAll("[data-sw-key]").forEach((el) => {
-    const wert = t(el.dataset.swKey);
+  /** @type {NodeListOf<HTMLElement>} */ (wurzel.querySelectorAll("[data-sw-key]")).forEach((el) => {
+    const wert = t(/** @type {string} */ (el.dataset.swKey));
     if (wert !== el.dataset.swKey) el.textContent = wert;
   });
-  wurzel.querySelectorAll("[data-sw-key-html]").forEach((el) => {
-    const wert = t(el.dataset.swKeyHtml);
+  /** @type {NodeListOf<HTMLElement>} */ (wurzel.querySelectorAll("[data-sw-key-html]")).forEach((el) => {
+    const wert = t(/** @type {string} */ (el.dataset.swKeyHtml));
     if (wert !== el.dataset.swKeyHtml) el.innerHTML = wert;
   });
 
-  const pille = umschalter.querySelector(".sprach-pille");
+  const pille = /** @type {HTMLElement} */ (/** @type {HTMLElement} */ (umschalter).querySelector(".sprach-pille"));
   pille.setAttribute("aria-label", t("sprache.gruppe"));
 
-  umschalter.querySelectorAll(".sprach-knopf").forEach((b) => {
+  /** @type {NodeListOf<HTMLElement>} */ (
+    /** @type {HTMLElement} */ (umschalter).querySelectorAll(".sprach-knopf")
+  ).forEach((b) => {
     const an = b.dataset.lang === getLanguage();
     b.classList.toggle("aktiv", an);
     b.setAttribute("aria-pressed", String(an));
@@ -272,7 +284,7 @@ function beschriften() {
        „Englisch" und findet auf einer englischen Seite kein „English". Der
        sichtbare Text steht mit im Namen (WCAG 2.5.3): Wer per Sprachsteuerung
        „DE" sagt, muss den Knopf treffen. */
-    const kuerzel = b.dataset.lang.toUpperCase();
+    const kuerzel = /** @type {string} */ (b.dataset.lang).toUpperCase();
     b.setAttribute("aria-label", `${kuerzel} – ${t(`sprache.name.${b.dataset.lang}`)}`);
   });
 
@@ -285,17 +297,22 @@ function beschriften() {
 
 /* ── Rückfrage ──────────────────────────────────────────────────────────── */
 
+/** @type {HTMLElement|null} */
 let offen = null;
+/** @type {string|null} */
 let zielSprache = null;
-/* BUG-2026-08-20-19: Haelt den Ausblend-Zeitgeber fest, damit ein Wiederoeffnen
+/** BUG-2026-08-20-19: Haelt den Ausblend-Zeitgeber fest, damit ein Wiederoeffnen
    ihn abraeumen kann. Ohne das versteckte der alte Zeitgeber den frisch
-   geoeffneten Dialog — sichtbar weg, in Wahrheit offen, Seite blockiert. */
+   geoeffneten Dialog — sichtbar weg, in Wahrheit offen, Seite blockiert.
+   @type {Zeitgeber|null} */
 let versteckZeitgeber = null;
+/** @type {HTMLElement|null} */
 let fokusVorher = null;
 
-/* Alles ausser dem Dialog stillegen. `inert` nimmt Maus, Tastatur UND
+/** Alles ausser dem Dialog stillegen. `inert` nimmt Maus, Tastatur UND
    Screenreader — damit ist der Fokus-Kaefig kein Nachbau mit Tab-Zaehlerei,
-   sondern die Zusicherung des Browsers. */
+   sondern die Zusicherung des Browsers.
+   @param {boolean} an */
 function umgebungStillegen(an) {
   Array.prototype.forEach.call(document.body.children, (kind) => {
     if (kind === offen) return;
@@ -304,6 +321,10 @@ function umgebungStillegen(an) {
   });
 }
 
+/** @param {"fertig"|"laeuft"} art
+ * @param {string} ziel
+ * @param {boolean} ohneBild
+ * @param {HTMLElement} [ausloeser] */
 function modalOeffnen(art, ziel, ohneBild, ausloeser) {
   /* BUG-2026-08-20-19: Einen noch laufenden Ausblend-Zeitgeber des vorigen
      Schliessens abraeumen — sonst versteckt er gleich den Dialog, den wir
@@ -316,17 +337,19 @@ function modalOeffnen(art, ziel, ohneBild, ausloeser) {
   /* Ein Satz, zwei Fälle: Mit Bild folgt eine neue Analyse, ohne Bild eine
      leere Startseite. Überschrift und Knöpfe bleiben gleich — der Nutzer
      wollte die Sprache wechseln, nicht über eine Löschung verhandeln. */
-  const text = art === "fertig" ? modalFertig.querySelector("[data-sw-key-html]") : null;
+  const text = /** @type {HTMLElement|null} */ (
+    art === "fertig" ? /** @type {HTMLElement} */ (modalFertig).querySelector("[data-sw-key-html]") : null
+  );
   if (text) {
     text.dataset.swKeyHtml = ohneBild ? "sprache.fertig.textOhneBild" : "sprache.fertig.text";
-    text.innerHTML = t(text.dataset.swKeyHtml);
+    text.innerHTML = t(/** @type {string} */ (text.dataset.swKeyHtml));
   }
   /* Den ausloesenden Knopf merken, NICHT document.activeElement: In WebKit
      (Safari) bekommt ein Knopf beim Klicken keinen Fokus — der Rücksprung
      landete dort im Leeren statt auf dem Umschalter. Am 2026-08-13 im
      WebKit-Lauf gemessen. */
-  fokusVorher = ausloeser || document.activeElement;
-  offen = art === "fertig" ? modalFertig : modalLaeuft;
+  fokusVorher = ausloeser || /** @type {HTMLElement|null} */ (document.activeElement);
+  offen = /** @type {HTMLElement} */ (art === "fertig" ? modalFertig : modalLaeuft);
   offen.hidden = false;
   umgebungStillegen(true);
   /* Element festhalten UND vor dem Setzen prüfen, ob es noch das offene ist.
@@ -345,7 +368,7 @@ function modalOeffnen(art, ziel, ohneBild, ausloeser) {
   requestAnimationFrame(() => {
     if (offen === dieser) dieser.classList.add("sichtbar");
   });
-  const ruhig = offen.querySelector(".sw-knopf--bleiben");
+  const ruhig = /** @type {HTMLElement|null} */ (offen.querySelector(".sw-knopf--bleiben"));
   if (ruhig) ruhig.focus();
   offen.addEventListener("focusout", fokusZurueckholen);
 }
@@ -447,9 +470,11 @@ function texteNachgereicht() {
   if (typeof neuZeichnen === "function") neuZeichnen();
   statusNeuSchreiben();
   const warteText = document.getElementById("scanText");
-  if (warteText) warteText.textContent = t(warteText.textContent);
+  if (warteText) warteText.textContent = t(/** @type {string} */ (warteText.textContent));
 }
 
+/** @param {string} ziel
+ * @param {boolean} neuStarten */
 async function wechseln(ziel, neuStarten) {
   const gelang = await setLanguage(ziel);
   if (gelang === null) return; /* ueberholt: Eine neuere Wahl gilt (P1-K09) */
@@ -494,6 +519,8 @@ async function wechseln(ziel, neuStarten) {
   if (typeof zuruecksetzen === "function") zuruecksetzen();
 }
 
+/** @param {string} ziel
+ * @param {HTMLElement} knopfEl */
 function geklickt(ziel, knopfEl) {
   if (ziel === getLanguage()) {
     setLanguage(ziel); /* laedt nichts, beendet aber einen noch offenen Wechsel (P1-K09) */
@@ -541,6 +568,7 @@ function ladefehlerMelden() {
 
 /* ── Ansage für Screenreader ────────────────────────────────────────────── */
 
+/** @param {string} text */
 function sageAn(text) {
   if (!ansage) return;
   /* Leeren und im nächsten Rahmen füllen — gleicher Text zweimal hintereinander
@@ -592,10 +620,11 @@ function fokusZurueckholen() {
   }, 0);
 }
 
-/* Fokus-Fänger. `inert` allein genügt nicht: Es verhindert, dass der Fokus in
+/** Fokus-Fänger. `inert` allein genügt nicht: Es verhindert, dass der Fokus in
    die Umgebung springt — aber hinter dem letzten Knopf verlässt er das
    Dokument in die Browserleiste, und der Weg zurück führt durch fremde
-   Bedienelemente. Deshalb wird am Rand der Liste umgebrochen. */
+   Bedienelemente. Deshalb wird am Rand der Liste umgebrochen.
+   @param {KeyboardEvent} e */
 function aufTaste(e) {
   if (!offen) return;
   if (e.key === "Escape") {
@@ -605,7 +634,9 @@ function aufTaste(e) {
   if (e.key !== "Tab") return;
 
   const ziele = Array.from(
-    offen.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')
+    /** @type {NodeListOf<HTMLButtonElement>} */ (
+      offen.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')
+    )
   ).filter((el) => !el.disabled);
   if (!ziele.length) return;
 
@@ -628,12 +659,12 @@ function aufTaste(e) {
  * eine Schnittstelle zu warten. Ein weiterer Aufruf ersetzt nur die Rückrufe;
  * ein zweiter Umschalter entsteht dabei nicht.
  *
- * @param {object} opts
- * @param {Function} opts.analysiere  Callback, der eine Datei neu analysiert.
- * @param {Function} opts.zuruecksetze  Callback, der auf die leere Seite führt.
- * @param {Function} opts.zeichneNeu  Callback für Felder, die die Seite selbst
- *   per textContent setzt; `beschriften()` erreicht die nicht. Läuft bei JEDEM
- *   Wechsel, auch ohne Neustart.
+ * `analysiere` analysiert eine Datei neu, `zuruecksetze` führt auf die leere
+ * Seite. `zeichneNeu` ist für Felder, die die Seite selbst per textContent
+ * setzt; `beschriften()` erreicht die nicht. Läuft bei JEDEM Wechsel, auch
+ * ohne Neustart.
+ *
+ * @param {Sprachwechselhaken} [opts]
  */
 export function initSprachumschalter({ analysiere, zuruecksetze, zeichneNeu } = {}) {
   neuAnalysieren = analysiere || null;

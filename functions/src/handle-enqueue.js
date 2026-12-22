@@ -42,16 +42,20 @@ const { zaehleAbweisung } = require("./statistik");
 const { feldAus, festeNummerAus, wiederholungBeantwortet, zweiterVersuchVerloren } = require("./einreichung");
 const { einlassAbschliessen, einlassZuruecknehmen, SCHLANGE_VOLL } = require("./einreichung");
 
-/* JEDE ABWEISUNG ZAEHLT (16.10.2026, statistik.js), mit festem Grund und VOR
+/** JEDE ABWEISUNG ZAEHLT (16.10.2026, statistik.js), mit festem Grund und VOR
    der Antwort (was danach laeuft, kommt vielleicht nie an); begrenzt
-   abgewartet, wirft nie, meist nur gesammelt. Die Antwort bleibt dieselbe. */
+   abgewartet, wirft nie, meist nur gesammelt. Die Antwort bleibt dieselbe.
+   @param {Antwort} res
+   @param {Abweisung} abweisung */
 async function abweisen(res, { grund, status, rumpf }) {
   await zaehleAbweisung(grund);
   res.status(status).json(rumpf);
 }
+/** @param {number} status */
 const grundNachStatus = (status) => (status >= 500 ? "unerwartet" : "ungueltig"); /* 4xx: Eingabe */
 
-/* Die Zufallsnummer des Browsers, nur in ihrem festen Format — sonst null. */
+/** Die Zufallsnummer des Browsers, nur in ihrem festen Format — sonst null.
+ * @param {unknown} roh */
 const gueltigeTraceId = (roh) => (typeof roh === "string" && /^[a-zA-Z0-9_-]{1,50}$/.test(roh) ? roh : null);
 
 const SATZ_FEHLT = {
@@ -60,8 +64,11 @@ const SATZ_FEHLT = {
   message: "Bei uns stimmt gerade eine Einstellung nicht — bitte in ein paar Minuten nochmal.",
 };
 
-/* ── Vor dem Rumpf: Wartung, Einstellungssatz, Adresse, Groesse ──
-   Liefert die Abweisung oder null. Diese Reihenfolge ist Absicht. */
+/** ── Vor dem Rumpf: Wartung, Einstellungssatz, Adresse, Groesse ──
+   Liefert die Abweisung oder null. Diese Reihenfolge ist Absicht.
+   @param {Anfrage} req
+   @param {Einlasslauf} lauf
+   @returns {Promise<Abweisung|null>} */
 async function vorabAbweisung(req, { requestId }) {
   /* Kill-Switch: Maintenance-Modus (30s Cache, fail-open) */
   const maintenance = await getMaintenanceStatus();
@@ -91,7 +98,9 @@ async function vorabAbweisung(req, { requestId }) {
   return rumpfZuGross(req, requestId);
 }
 
-/* Bot-Heuristik: Requests ohne Browser-Origin nur observieren, nicht blocken. */
+/** Bot-Heuristik: Requests ohne Browser-Origin nur observieren, nicht blocken.
+ * @param {Anfrage} req
+ * @param {Einlasslauf} lauf */
 function vermerkeFremdeHerkunft(req, { requestId }) {
   const origin = req.headers["origin"] || "";
   const referer = req.headers["referer"] || "";
@@ -100,7 +109,7 @@ function vermerkeFremdeHerkunft(req, { requestId }) {
   }
 }
 
-/* ── Einlassgrenze, erster Blick ──
+/** ── Einlassgrenze, erster Blick ──
    VORPRUEFUNG — grob, aber billig und OHNE Sperre.
    Sie faengt den Normalfall ab, BEVOR ein Bild gespeichert oder ein
    Stunden-Platz gezogen wird. Das ist nicht nur schneller, sondern auch
@@ -124,7 +133,9 @@ function vermerkeFremdeHerkunft(req, { requestId }) {
 
    Nicht ermittelbar heisst durchlassen. War die Grenze selbst lesbar und nur
    das Zaehlen scheiterte, bekommt die Nachpruefung sie trotzdem.
-   @returns {Promise<{ abgewiesen: boolean, einlassgrenze?: number|null }>} */
+   @param {Antwort} res
+   @param {Einlasslauf} lauf
+   @returns {Promise<{ abgewiesen: true, einlassgrenze?: undefined }|{ abgewiesen: false, einlassgrenze: number|null }>} */
 async function ersterBlick(res, { requestId }) {
   let einlassgrenze = null;
   try {
@@ -152,19 +163,27 @@ async function ersterBlick(res, { requestId }) {
       return { abgewiesen: true };
     }
   } catch (err) {
-    console.log(JSON.stringify({ requestId, warning: "einlassgrenze-nicht-ermittelbar", error: err.message }));
+    console.log(
+      JSON.stringify({
+        requestId,
+        warning: "einlassgrenze-nicht-ermittelbar",
+        error: /** @type {Fehler} */ (err).message,
+      })
+    );
   }
   return { abgewiesen: false, einlassgrenze };
 }
 
-/* Abgewartet, hoechstens 2 s und nur bei der EINEN Anfrage, die sie
+/** Abgewartet, hoechstens 2 s und nur bei der EINEN Anfrage, die sie
    reserviert hat (counter.js, "AM ZUSTAND"): Die Nachricht ist das Signal
    fuer den Boost — neben der Antwort her konnte sie ausbleiben, sobald die
    Antwort draussen war. Erst nach dem Versand gilt sie als gemeldet;
    scheitert er (`false` oder Fehler), versucht es ein spaeterer Upload.
    Auch die Zugangswerte werden erst in der Kette gelesen: Wuerfe das Lesen,
    fiele nur die Nachricht aus, nicht der Einlass. (Vorsorge: Die Bibliothek
-   liefert fuer einen fehlenden Wert heute eine leere Zeichenkette.) */
+   liefert fuer einen fehlenden Wert heute eine leere Zeichenkette.)
+   @param {Einlass} counter
+   @param {Meldegeheimnisse} secrets */
 async function meldeLimitErreicht(counter, secrets) {
   const push = Promise.resolve()
     .then(() =>
@@ -176,14 +195,15 @@ async function meldeLimitErreicht(counter, secrets) {
         limit: counter.limit,
       })
     )
-    .then((versandt) => (versandt === false ? null : limitGemeldet(counter.limit)))
+    .then((versandt) => (versandt === false ? null : limitGemeldet(/** @type {number} */ (counter.limit))))
     .catch((err) => console.log(JSON.stringify({ warning: "ntfy-error", error: err.message })));
   await Promise.race([push, new Promise((fertig) => setTimeout(fertig, 2000).unref())]);
 }
 
-/* ── Globales Stundenlimit (Firestore-Zähler) ──
+/** ── Globales Stundenlimit (Firestore-Zähler) ──
    Erst NACH Honeypot/Validierung zählen, damit ungültige Requests
-   das Budget nicht aufbrauchen. */
+   das Budget nicht aufbrauchen.
+   @param {Meldegeheimnisse} secrets */
 async function zieheStundenplatz(secrets) {
   const counter = await checkAndIncrement();
   if (counter.justReached) await meldeLimitErreicht(counter, secrets);
@@ -197,7 +217,9 @@ async function zieheStundenplatz(secrets) {
   return { abweisung: { grund: "stundenlimit", status: 429, rumpf } };
 }
 
-/* ── Job anlegen → Bild ablegen → in Cloud Tasks einreihen ── */
+/** ── Job anlegen → Bild ablegen → in Cloud Tasks einreihen ──
+ * @param {Antwort} res
+ * @param {{ upload: Upload, counter: Einlass, einlassgrenze: number|null, festeNummer: string|null, weiterfuehren: Weiterfuehren, lauf: Einlasslauf }} angaben */
 async function legeAnUndSchliesseAb(res, { upload, counter, einlassgrenze, festeNummer, weiterfuehren, lauf }) {
   const { requestId, traceId } = lauf;
   const { file, exif, lang } = upload;
@@ -227,10 +249,18 @@ async function legeAnUndSchliesseAb(res, { upload, counter, einlassgrenze, feste
     });
   } catch (err) {
     const lage = { festeNummer, stempel: counter.stempel, requestId, weiterfuehren };
-    if (await zweiterVersuchVerloren(res, err, lage)) return; /* dasselbe Foto, schon angelegt */
+    if (await zweiterVersuchVerloren(res, /** @type {Fehler} */ (err), lage))
+      return; /* dasselbe Foto, schon angelegt */
     /* Der Stunden-Slot ist hier schon gezogen, aber es entsteht nie eine
        Analyse — das Kind sieht "ueberlastet". */
-    console.log(JSON.stringify({ requestId, traceId, warning: "store-or-create-failed", error: err.message }));
+    console.log(
+      JSON.stringify({
+        requestId,
+        traceId,
+        warning: "store-or-create-failed",
+        error: /** @type {Fehler} */ (err).message,
+      })
+    );
     await einlassZuruecknehmen({ jobId: null, grund: "store_failed", stempel: counter.stempel, imagePath: null });
     res.status(503).json({ error: "Queue unavailable", code: "store_failed" });
     return;
@@ -252,12 +282,12 @@ async function legeAnUndSchliesseAb(res, { upload, counter, einlassgrenze, feste
 /* Fuehrt einen Auftrag zu Ende, den ein frueherer Versuch desselben Fotos
    angelegt, aber nicht eingereiht hat (einreichung.js). Er ist schon gezaehlt. */
 const weiterfuehrenMit =
-  (res, file, { requestId, traceId }) =>
-  async (job) =>
+  (/** @type {Antwort} */ res, /** @type {Foto} */ file, /** @type {Einlasslauf} */ { requestId, traceId }) =>
+  async (/** @type {Auftrag} */ job) =>
     einlassAbschliessen(res, {
       jobId: job.id,
       resultToken: job.resultToken,
-      imagePath: job.imagePath,
+      imagePath: /** @type {string} */ (job.imagePath),
       stempel: job.zaehlerStempel,
       einlassgrenze: await aktuelleEinlassgrenze().catch(() => null),
       file,
@@ -265,8 +295,12 @@ const weiterfuehrenMit =
       traceId,
     });
 
-/* Den Rumpf lesen und pruefen, was darin steht: Sprache und Zufallsnummer,
-   Honigtopf, Foto. Liefert `{ abweisung }` oder `{ upload }`. */
+/** Den Rumpf lesen und pruefen, was darin steht: Sprache und Zufallsnummer,
+   Honigtopf, Foto. Liefert `{ abweisung }` oder `{ upload }`.
+   @param {Anfrage} req
+   @param {Antwort} res
+   @param {Einlasslauf} lauf
+   @returns {Promise<{ abweisung: Abweisung, upload?: undefined }|{ abweisung?: undefined, upload: Upload }>} */
 async function nimmUploadEntgegen(req, res, lauf) {
   const { abweisung, file, exif, jsonBody, fields } = await leseAnfrage(req);
   if (abweisung) return { abweisung };
@@ -283,12 +317,19 @@ async function nimmUploadEntgegen(req, res, lauf) {
   }
   const mangel = pruefeFoto(file, lauf.requestId);
   if (mangel) return { abweisung: mangel };
-  return { upload: { file, exif, lang, festeNummer: festeNummerAus(jsonBody, fields) } };
+  /* Ohne Abweisung ist das Foto da: pruefeFoto hat es bestaetigt. */
+  return {
+    upload: /** @type {Upload} */ ({ file, exif, lang, festeNummer: festeNummerAus(jsonBody, fields) }),
+  };
 }
 
-/* DER ABLAUF DES EINLASSES. Die Reihenfolge traegt Zusagen: Eine Wiederholung
+/** DER ABLAUF DES EINLASSES. Die Reihenfolge traegt Zusagen: Eine Wiederholung
    desselben Fotos wird VOR Einlassgrenze und Stundenlimit erkannt (sonst
-   zaehlte sie doppelt), der Stundenplatz erst NACH jeder Pruefung gezogen. */
+   zaehlte sie doppelt), der Stundenplatz erst NACH jeder Pruefung gezogen.
+   @param {Anfrage} req
+   @param {Antwort} res
+   @param {Meldegeheimnisse} secrets
+   @param {Einlasslauf} lauf */
 async function nimmAn(req, res, secrets, lauf) {
   const vorab = await vorabAbweisung(req, lauf);
   if (vorab) return abweisen(res, vorab);
@@ -312,12 +353,15 @@ async function nimmAn(req, res, secrets, lauf) {
   await legeAnUndSchliesseAb(res, { upload, counter, einlassgrenze, festeNummer, weiterfuehren, lauf });
 }
 
-/* Der unerwartete Fehlerweg. Er hat nichts zurueckzugeben: Jeder Schritt,
+/** Der unerwartete Fehlerweg. Er hat nichts zurueckzugeben: Jeder Schritt,
    der etwas anlegt (Stunden-Slot, Bild, Auftrag), raeumt in seinem eigenen
    Fehlerzweig oben hinter sich auf; was danach noch scheitern kann, ist die
    Antwort selbst. Ein Auftrag, der trotzdem liegen bliebe, faellt dem
    Reaper zu (Herzschlag-Frist), weil dieser Browser nie eine jobId erhielt
-   und darum nie pollt. */
+   und darum nie pollt.
+   @param {Antwort} res
+   @param {Fehler} err
+   @param {Einlasslauf} lauf */
 async function unerwarteterFehler(res, err, { requestId, traceId }) {
   const status = err.status || 500;
   const code = err.code || "unknown_error";
@@ -326,7 +370,11 @@ async function unerwarteterFehler(res, err, { requestId, traceId }) {
   await abweisen(res, { grund: grundNachStatus(status), status, rumpf: { error: "Enqueue failed", code } });
 }
 
+/** @param {Anfrage} req
+ * @param {Antwort} res
+ * @param {Meldegeheimnisse} secrets */
 async function handleEnqueue(req, res, secrets) {
+  /** @type {Einlasslauf} */
   const lauf = { requestId: Math.random().toString(36).slice(2, 10), traceId: null };
   try {
     if (req.method !== "POST") {
@@ -335,7 +383,7 @@ async function handleEnqueue(req, res, secrets) {
     }
     await nimmAn(req, res, secrets, lauf);
   } catch (err) {
-    await unerwarteterFehler(res, err, lauf);
+    await unerwarteterFehler(res, /** @type {Fehler} */ (err), lauf);
   }
 }
 

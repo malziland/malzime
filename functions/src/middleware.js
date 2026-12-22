@@ -15,9 +15,11 @@
 
    Ein abgelaufener Eintrag zaehlt nie mit. Das Fenster endet bei `resetAt`
    (ausschliesslich) — dieselbe Grenze, an der der Zeitgeber feuert. */
+/** @type {Map<string, Adresseintrag>} */
 const rateState = new Map();
 const MAX_RATE_ENTRIES = 10000;
 
+/** @param {Anfrage} req */
 function getClientIp(req) {
   /* `req.ip` liefert der Laufzeit-Rahmen (@google-cloud/functions-framework).
      Er schaltet bei Express `trust proxy` ein; damit ist `req.ip` der ERSTE
@@ -34,6 +36,8 @@ function getClientIp(req) {
   return req.ip || "unknown";
 }
 
+/** @param {string} key
+ * @param {Adresseintrag} entry */
 function entferneEintrag(key, entry) {
   clearTimeout(entry.zeitgeber);
   /* Nur loeschen, wenn unter dem Schluessel noch DIESER Eintrag steht — ein
@@ -42,8 +46,9 @@ function entferneEintrag(key, entry) {
   if (rateState.get(key) === entry) rateState.delete(key);
 }
 
-/* Dank der Zeitgeber haelt die Liste normalerweise nur Adressen im laufenden
-   Fenster; der Durchlauf ist deshalb kurz (Obergrenze MAX_RATE_ENTRIES). */
+/** Dank der Zeitgeber haelt die Liste normalerweise nur Adressen im laufenden
+   Fenster; der Durchlauf ist deshalb kurz (Obergrenze MAX_RATE_ENTRIES).
+   @param {number} jetzt */
 function loescheAbgelaufene(jetzt) {
   for (const [key, entry] of rateState) {
     if (jetzt >= entry.resetAt) entferneEintrag(key, entry);
@@ -62,6 +67,9 @@ function loescheAbgelaufene(jetzt) {
  * Fehlen die Werte, wirft die Funktion — einen Rueckfall auf eine Konstante
  * gibt es nicht. Der Einlass (handle-enqueue.js) prueft deshalb vorher, ob ein
  * Einstellungssatz da ist, und antwortet sonst mit "configMissing".
+ * @param {string} key
+ * @param {number|undefined} grenze
+ * @param {number|undefined} fensterMs
  */
 function checkRateLimit(key, grenze, fensterMs) {
   /* Grenze und Fenster sind Pflicht — sie kommen aus dem Einstellungssatz.
@@ -77,9 +85,10 @@ function checkRateLimit(key, grenze, fensterMs) {
   if (!entry) {
     /* LRU-Cap: Wenn Map voll, ältesten Eintrag entfernen */
     if (rateState.size >= MAX_RATE_ENTRIES) {
-      const [aeltesterKey, aeltester] = rateState.entries().next().value;
+      const [aeltesterKey, aeltester] = /** @type {[string, Adresseintrag]} */ (rateState.entries().next().value);
       entferneEintrag(aeltesterKey, aeltester);
     }
+    /** @type {Adresseintrag} */
     const neu = { count: 1, resetAt: current + fenster, zeitgeber: null };
     neu.zeitgeber = setTimeout(() => entferneEintrag(key, neu), fenster);
     neu.zeitgeber.unref();

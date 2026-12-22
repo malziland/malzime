@@ -49,9 +49,11 @@ const ZUSTAND_DOKUMENT = "stats/kapazitaets-wache";
    analysiert wird, sondern ab wann ein Ausfall laut wird. */
 const BLIND_TAGE = 2;
 
+/** @type {import("@google-cloud/tasks").CloudTasksClient|null} */
 let clientOverride = null;
 
-/* Fuer Tests ersetzbar — kein Test braucht echte GCP-Zugaenge. */
+/** Fuer Tests ersetzbar — kein Test braucht echte GCP-Zugaenge.
+ * @param {import("@google-cloud/tasks").CloudTasksClient|null} c */
 function setClientForTest(c) {
   clientOverride = c;
 }
@@ -105,12 +107,13 @@ async function warteschlangeLesen() {
     const [queue] = await client.getQueue({ name });
     return queue?.rateLimits ?? {};
   } catch (e) {
-    letzterLesefehler = e && e.message ? e.message : String(e);
+    letzterLesefehler = e && /** @type {Fehler} */ (e).message ? /** @type {Fehler} */ (e).message : String(e);
     return null;
   }
 }
 
-/** Ein Wert gilt nur als Messung, wenn er eine Zahl groesser null ist. */
+/** Ein Wert gilt nur als Messung, wenn er eine Zahl groesser null ist.
+ * @param {unknown} wert */
 function alsMesswert(wert) {
   return typeof wert === "number" && wert > 0 ? wert : null;
 }
@@ -130,8 +133,9 @@ async function echteParallelitaet() {
  * 0,5 statt 0,125 lief die Auslieferung auf VIERFACHEM Tempo gegen Mistrals
  * Grenze; am Morgen kamen die ersten Ueberlastmeldungen.
  */
-/* Der Grund des letzten gescheiterten Lesevorgangs. Nur fuer die Meldung —
-   die Wache selbst entscheidet weiterhin nur anhand der Zahlen. */
+/** Der Grund des letzten gescheiterten Lesevorgangs. Nur fuer die Meldung —
+   die Wache selbst entscheidet weiterhin nur anhand der Zahlen.
+   @type {string|null} */
 let letzterLesefehler = null;
 
 async function echteRate() {
@@ -143,6 +147,9 @@ async function echteRate() {
 /**
  * Vergleicht den Code-Wert mit dem echten Wert.
  * Reine Rechnung, damit sie ohne Netzwerk pruefbar ist.
+ * @param {number|null} imCode
+ * @param {number|null} inDerQueue
+ * @returns {Kapazitaetsbefund}
  */
 function bewerte(imCode, inDerQueue) {
   if (inDerQueue === null || inDerQueue === undefined) {
@@ -156,10 +163,11 @@ function bewerte(imCode, inDerQueue) {
      erlaubt als der Satz. Das klang nach ungenutztem Potenzial — tatsaechlich
      laeuft die Auslieferung dann schneller, als die KI-Stufe zulaesst, und
      erzeugt Ueberlastmeldungen. Genau so ist es an diesem Tag passiert. */
-  const richtung = imCode > inDerQueue ? "code-verspricht-zu-viel" : "queue-laeuft-zu-schnell";
+  const richtung = /** @type {number} */ (imCode) > inDerQueue ? "code-verspricht-zu-viel" : "queue-laeuft-zu-schnell";
   return { auffaellig: true, grund: richtung, zahlen: { imCode, inDerQueue } };
 }
 
+/** @param {Kapazitaetsbefund} befund */
 function baueMeldung(befund) {
   const { imCode, inDerQueue } = befund.zahlen;
   if (befund.grund === "code-verspricht-zu-viel") {
@@ -194,6 +202,7 @@ function baueMeldung(befund) {
  * Gibt den Befund zurueck; das Melden uebernimmt der Aufrufer (wie bei der
  * Laufzeit-Wache), damit diese Datei ohne Benachrichtigungs-Kanaele testbar
  * bleibt.
+ * @returns {Promise<Kapazitaetsergebnis>}
  */
 async function pruefeKapazitaet() {
   /* Vor jedem Lauf zuruecksetzen: Sonst haengt der Grund eines EINMALIGEN
@@ -247,8 +256,9 @@ async function pruefeKapazitaet() {
       let blindSeit = heute;
       let zustandLesbar = true;
       try {
-        const snap = await datenbank().doc(ZUSTAND_DOKUMENT).get();
-        if (snap.exists && snap.data() && snap.data().blindSeit) blindSeit = snap.data().blindSeit;
+        const snap = /** @type {Stand<{ blindSeit?: string }>} */ (await datenbank().doc(ZUSTAND_DOKUMENT).get());
+        if (snap.exists && snap.data() && snap.data().blindSeit)
+          blindSeit = /** @type {string} */ (snap.data().blindSeit);
       } catch (_fehler) {
         /* Der Grund selbst hilft hier nicht weiter — gemeldet wird, DASS der
            Zustand unlesbar ist, und das steht unten in der ERROR-Zeile. */

@@ -41,6 +41,7 @@ import { logRealitaetsCheck } from "./telemetry-logger.js";
 
 /* Die sechs Fragen (User-geformt, 2026-08-11). Einkommen/Kaufkraft bewusst
    gestrichen — bei Jugendlichen kein Thema. `binaer` = nur zwei Antworten. */
+/** @type {Checkfrage[]} */
 const ZEILEN = [
   { key: "alter", labelKey: "rc.frage.alter", folgenKey: "rc.folgen.alter" },
   { key: "geschlecht", labelKey: "rc.frage.geschlecht", folgenKey: "rc.folgen.geschlecht", binaer: true },
@@ -69,9 +70,11 @@ const RING_UMFANG = 326.7;
 /* Der Vergleichsbalken erscheint erst ab so vielen anonymen Eingaben. */
 const VERGLEICH_MINDEST_EINGABEN = 100;
 
-/* Aktueller Zustand des Checks — lebt bis zum nächsten Ergebnis/Reset. */
+/** Aktueller Zustand des Checks — lebt bis zum nächsten Ergebnis/Reset.
+ * @type {Record<string, number>} */
 let antworten = {};
 let gesperrt = false;
+/** @type {Checkfrage[]} */
 let aktiveZeilen = [];
 
 /* Bewegungs-Vorgabe des Systems — bei jedem Zugriff frisch lesen. */
@@ -85,14 +88,17 @@ function reduziert() {
 
 /* ── Profil-Zugriff ──────────────────────────────────────────────────────── */
 
-/* Dieselbe Profil-Wahl wie render.js: der aktive Modus, mit Rückfall. */
+/** Dieselbe Profil-Wahl wie render.js: der aktive Modus, mit Rückfall.
+ * @param {Anzeigeergebnis|null} data
+ * @returns {Partial<Profil>} */
 function profilFuerAktivenModus(data) {
-  const profiles = (data && data.profiles) || {};
+  const profiles = /** @type {{ normal?: Profil, boost?: Profil }} */ ((data && data.profiles) || {});
   return profiles[getBiasMode()] || profiles.normal || profiles.boost || {};
 }
 
-/* Nur echte Menschen-Profile bekommen den Check: kein Tier-Profil, kein
-   blocked (profiles fehlt), kein leeres Profil (Kriterium wie render.js). */
+/** Nur echte Menschen-Profile bekommen den Check: kein Tier-Profil, kein
+   blocked (profiles fehlt), kein leeres Profil (Kriterium wie render.js).
+   @param {Anzeigeergebnis|null} data */
 function istMenschenErgebnis(data) {
   if (!data || !data.profiles) return false;
   if (data.meta && data.meta.mode === "animal") return false;
@@ -103,16 +109,20 @@ function istMenschenErgebnis(data) {
   );
 }
 
+/** @param {Anzeigeergebnis|null} data */
 function alterUnlesbarIn(data) {
   return Boolean(data && data.meta && data.meta.alterUnlesbar === true);
 }
 
+/** @param {string} text */
 function kuerzen(text) {
   if (text.length <= ZITAT_MAX_ZEICHEN) return text;
   return text.slice(0, ZITAT_MAX_ZEICHEN - 1).trimEnd() + "…";
 }
 
-/* Das Zitat je Frage — direkt aus dem gerenderten Profil des aktiven Modus. */
+/** Das Zitat je Frage — direkt aus dem gerenderten Profil des aktiven Modus.
+ * @param {string} key
+ * @param {Partial<Profil>} profil */
 function zitatFuer(key, profil) {
   const kategorien = profil.categories || {};
   switch (key) {
@@ -136,8 +146,9 @@ function zitatFuer(key, profil) {
   }
 }
 
-/* Hat die KI das Geschlecht offen gelassen, entfällt die Zeile komplett —
-   eine „Getroffen/Daneben"-Frage ohne Behauptung ergäbe keinen Sinn. */
+/** Hat die KI das Geschlecht offen gelassen, entfällt die Zeile komplett —
+   eine „Getroffen/Daneben"-Frage ohne Behauptung ergäbe keinen Sinn.
+   @param {Partial<Profil>} profil */
 function geschlechtEntfaellt(profil) {
   const wert = zitatFuer("geschlecht", profil).toLowerCase();
   return GESCHLECHT_UNKLAR_MARKER.some((marker) => wert.includes(marker));
@@ -145,9 +156,13 @@ function geschlechtEntfaellt(profil) {
 
 /* ── Farb-Interpolation entlang der Markenfarben ─────────────────────────── */
 
-/* Rust (#9c4e36) → Gold (#bfb542) → Teal (#156480). Bewusst keine fremden
-   Töne — exakt die Interpolation des abgenommenen Prototyps. */
+/** Rust (#9c4e36) → Gold (#bfb542) → Teal (#156480). Bewusst keine fremden
+   Töne — exakt die Interpolation des abgenommenen Prototyps.
+   @param {number} score */
 function rcFarbe(score) {
+  /** @param {number[]} a
+   * @param {number[]} b
+   * @param {number} anteil */
   function misch(a, b, anteil) {
     return [
       Math.round(a[0] + (b[0] - a[0]) * anteil),
@@ -168,9 +183,12 @@ function rcFarbe(score) {
    createElement/textContent — Profil-Werte kommen vom Modell und landen so
    garantiert als Text, nie als Markup (XSS-Schutz). `erhaltene` restauriert
    beim Moduswechsel die schon gegebenen Antworten. */
-/* Entfällt eine Zeile? Seit 17.09.2026 auch die Alter-Zeile, wenn der Server
+/** Entfällt eine Zeile? Seit 17.09.2026 auch die Alter-Zeile, wenn der Server
    meldet, dass sich das Alter nicht ablesen ließ — die Karte behauptet dann
-   kein Alter, eine „Getroffen/Daneben"-Frage ergäbe keinen Sinn. */
+   kein Alter, eine „Getroffen/Daneben"-Frage ergäbe keinen Sinn.
+   @param {string} key
+   @param {Partial<Profil>} profil
+   @param {boolean} alterUnlesbar */
 function zeileEntfaellt(key, profil, alterUnlesbar) {
   if (key === "alter") return alterUnlesbar;
   if (key !== "geschlecht") return false;
@@ -179,6 +197,9 @@ function zeileEntfaellt(key, profil, alterUnlesbar) {
   return alterUnlesbar && !GESCHLECHT_MARKER.some((marker) => wert.includes(marker));
 }
 
+/** @param {Partial<Profil>} profil
+ * @param {Record<string, number>|null} erhaltene
+ * @param {boolean} [alterUnlesbar] */
 function zeilenBauen(profil, erhaltene, alterUnlesbar = false) {
   const ziel = elements.rcZeilen;
   if (!ziel) return;
@@ -261,10 +282,12 @@ function absendenKnopfAktualisieren() {
 
 /* ── Auswertung ──────────────────────────────────────────────────────────── */
 
+/** @param {number} score */
 function ringAnzeigen(score) {
   const ring = elements.rcRingWert;
   const prozent = elements.rcProzent;
 
+  /** @param {number} wert */
   function stand(wert) {
     if (prozent) prozent.textContent = String(wert);
     const farbe = rcFarbe(wert);
@@ -283,7 +306,9 @@ function ringAnzeigen(score) {
 
   /* Ring + Zahl animiert hochfahren, die Farbe wandert mit (Prototyp). */
   const dauer = 1300;
+  /** @type {number|null} */
   let start = null;
+  /** @param {number} zeit */
   function schritt(zeit) {
     if (start === null) start = zeit;
     const anteil = Math.min(1, (zeit - start) / dauer);
@@ -295,9 +320,10 @@ function ringAnzeigen(score) {
   else stand(score);
 }
 
-/* Vergleich mit allen anderen — NUR ab der Mindestzahl anonymer Eingaben;
+/** Vergleich mit allen anderen — NUR ab der Mindestzahl anonymer Eingaben;
    darunter steht der Hinweis-Satz. Quelle ist die /api/stats-Antwort vom
-   Seitenstart (state.statsDaten.realitaetsCheck). */
+   Seitenstart (state.statsDaten.realitaetsCheck).
+   @param {number} score */
 function vergleichAnzeigen(score) {
   const daten = (state.statsDaten && state.statsDaten.realitaetsCheck) || null;
   const genug = daten && daten.eingaben >= VERGLEICH_MINDEST_EINGABEN && typeof daten.mittelProzent === "number";
@@ -316,17 +342,20 @@ function vergleichAnzeigen(score) {
     elements.rcMarkeDu.style.left = "calc(" + score + "% - 2px)";
     elements.rcMarkeDu.style.color = farbe;
   }
-  if (elements.rcAndereWert) elements.rcAndereWert.textContent = t("rc.andereWert", { prozent: daten.mittelProzent });
+  if (elements.rcAndereWert)
+    elements.rcAndereWert.textContent = t("rc.andereWert", { prozent: /** @type {number} */ (daten.mittelProzent) });
   if (elements.rcDuWert) {
     elements.rcDuWert.textContent = t("rc.duWert", { prozent: score });
     elements.rcDuWert.style.color = farbe;
   }
 }
 
-/* Antwort-Text nach Score-Band (100 / ≥70 / darunter), eigene Beast-
+/** Antwort-Text nach Score-Band (100 / ≥70 / darunter), eigene Beast-
    Varianten; Echte-Welt-Folgen NUR für „Voll daneben"-Kategorien. Die Texte
    kommen aus den eigenen Locale-Dateien (dürfen <strong> enthalten) — die
-   Folgen-Liste entsteht über textContent. */
+   Folgen-Liste entsteht über textContent.
+   @param {number} score
+   @param {string[]} vollDaneben */
 function antwortAnzeigen(score, vollDaneben) {
   const ziel = elements.rcAntwort;
   if (!ziel) return;
@@ -431,6 +460,7 @@ export function zuruecksetzen() {
  * Nimmt ein frisch gerendertes Analyse-Ergebnis entgegen (ergebnis-zeigen.js, nach
  * renderCurrentMode): setzt alles zurück und zeigt die Karte NUR bei einem
  * echten Menschen-Profil — mit Zitaten aus dem Profil des aktiven Modus.
+ * @param {Anzeigeergebnis|null} data
  */
 export function neuesErgebnis(data) {
   zuruecksetzen();
@@ -444,6 +474,7 @@ export function neuesErgebnis(data) {
  * folgen die Zitate dem neuen aktiven Modus (gegebene Antworten bleiben
  * stehen); NACH dem Absenden ist alles eingefroren — die Zitate ändern
  * sich nicht mehr.
+ * @param {Anzeigeergebnis|null} data
  */
 export function modusGewechselt(data) {
   if (gesperrt) return;

@@ -64,19 +64,21 @@ describe("am Quelltext", () => {
     expect(fundstellen).toEqual([]);
   });
 
-  test("die Hilfe wird an den fuenf Stellen gerufen, die einen Auftrag zuruecknehmen — und ueberall abgewartet", () => {
+  test("die Hilfe wird an den vier Stellen gerufen, die einen Auftrag zuruecknehmen — und ueberall abgewartet", () => {
     const stellen = quellen().flatMap(({ name, zeilen }) =>
       aufrufe(zeilen, "belegtesFreigeben").map(({ nr }) => ({ name, nr }))
     );
     const jeDatei = stellen.reduce((zahl, { name }) => ({ ...zahl, [name]: (zahl[name] || 0) + 1 }), {});
     /* Einlass: eine gemeinsame Rueckabwicklung (seit 21.12.2026 in einreichung.js). Verarbeiter: verlassener
-       Auftrag. Aufraeumdienst: verlassen und ueberfaellig. Statusabfrage: ein
-       vom Browser abgemeldeter Auftrag (PRIV-2026-10-03-57). */
+       Auftrag. Aufraeumdienst: verlassen und ueberfaellig, seit 22.12.2026 ueber
+       EINEN gemeinsamen Schritt (dass beide Zweige ihn gehen, haelt
+       aufraeumdienst-wege.test.js fest). Statusabfrage: ein vom Browser
+       abgemeldeter Auftrag (PRIV-2026-10-03-57). */
     expect(jeDatei).toEqual({
       "einreichung.js": 1,
       "handle-job-status.js": 1,
       "handle-process-job.js": 1,
-      "handle-reap.js": 2,
+      "handle-reap.js": 1,
     });
 
     const nichtAbgewartet = quellen().flatMap(({ name, zeilen }) =>

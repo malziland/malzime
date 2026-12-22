@@ -62,6 +62,7 @@ functions/src/              Firebase Cloud Functions (2nd Gen, Node 24, europe-w
   db.js                     Firestore-Zugang (benannte Datenbank malzime-eu)
   betriebsprofil.js         Betriebswerte aus Firestore (config/betriebsprofil): Felder, Grenzen, Cache
   modell-einstellungen.js   Erlaubte Mistral-Modelle und was am Aufruf je Modell anders ist; Nano erst nach bestaetigter Datenschutz-Zusage
+  betriebsprofil-lesen.js   Ein Lesevorgang der Betriebswerte mit Zeitgrenze
   betriebsprofil-kopplung.js  Welche Werte eines Einstellungssatzes zusammenpassen muessen
   produktiv-satz.js         Betriebswerte fuer den echten Betrieb (Quelle fuer config/betriebsprofil)
   test-satz.js              Einstellungssatz fuer die Tests
@@ -100,6 +101,7 @@ functions/src/              Firebase Cloud Functions (2nd Gen, Node 24, europe-w
   auftrag-wechsel.js        Was am Analyse-Auftrag je Analyse wechselt: Marken-Sperre und Formvorlage
   ueberlast.js              Wartezeiten und Wiederholung bei 429/502/503/504; kurzer Aussetzer beim Werbe-Aufruf
   verbindungsfehler.js      Verbindungsabriss zu einem fremden Dienst: einmal neu versuchen, Teiltext retten, Grund ohne Adressen protokollieren
+  protokoll-ohne-inhalt.js  Fehlermeldungen und Kartennamen fürs Protokoll, nie mit Text der KI
   json-repair.js            Defensiver JSON-Parser fuer LLM-Outputs (4-Stufen-Repair)
   json-abgeschnitten.js     Eine mitten im Text abgebrochene Antwort retten (letzte Stufe von json-repair.js)
   throttle.js               In-Memory-Semaphore gegen Mistral-Bursts (aktiv: jeder Mistral-Call laeuft durch die Drossel)
@@ -108,6 +110,7 @@ functions/src/              Firebase Cloud Functions (2nd Gen, Node 24, europe-w
   animal.js                 Motiv-Entscheidung am Feld `subject` der KI-Antwort + Tier-Easter-Egg-Profile
   privacy.js                Privacy-Risiken: lesbare Adresse und Telefonnummer aus dem Feld `visible_text` der KI-Antwort, Kennzeichen aus dem ganzen Text
   minor-safety.js           Kinderschutz-Filter fuer Werbekategorien (Schwelle mit Puffer); zieht danach die gezeigten Eintraege aus dem Vorrat
+  minor-safety-fliesstext.js  Was mit einem Treffer in Fazit, Kartentext oder Ueberschrift geschieht
   minor-safety-saetze.js    Ganze Saetze mit einem Wort der harten Liste entfernen (moeglicherweise Minderjaehrige), auch live
   profil-texte.js           Die eine Liste der Textfelder eines Profils, die der Kinderschutz prueft
   minor-safety-woerter.js   Wortlisten des Kinderschutz-Filters (reine Daten, deutsch und englisch; mit Wortfuge fuer zusammengesetzte Woerter)
@@ -374,8 +377,8 @@ cd functions && npm run test:coverage
 npm run test:frontend:coverage
 
 # Linting
-cd functions && npm run lint           # Backend ESLint
-npm run lint:frontend                  # Frontend ESLint
+cd functions && npm run lint           # Backend ESLint + Typprüfung
+npm run lint:frontend                  # Frontend ESLint + Typprüfung
 cd functions && npm run format:check   # Backend Prettier
 npm run format:frontend:check          # Frontend Prettier
 ```

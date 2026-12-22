@@ -27,7 +27,7 @@ const MUSTER = require("./muster");
  *   Drei-Aufruf-Wegs.
  */
 
-module.exports = {
+module.exports = /** @type {Auftragstexte} */ ({
   /* ── Prompt-Bausteine ── */
 
   injectionWarning:
@@ -38,7 +38,7 @@ module.exports = {
   alterNichtLesbar: "Dein Alter lässt sich aus diesem Bild nicht sicher ablesen.",
   geschlechtSatz: "Du bist {geschlecht}.",
   geschlechtUnklarSatz: "Dein Geschlecht ist nicht eindeutig erkennbar.",
-};
+});
 
 /* ── Der Analyse-Prompt (Single-Large-Call, v2.2-rc3).
    Macht in EINEM Call mit Mistral Large:
@@ -413,15 +413,17 @@ Antworte JETZT mit dem JSON-Objekt, beginnend mit { und endend mit }. Kein Markd
    derselbe (prompt-vorlagen.test.js) — an ihm haengen die Regel-Pruefungen und
    der Zwischenspeicher bei Mistral. Welcher Auftrag geht, entscheidet
    auftrag-wechsel.js je Analyse. */
-module.exports.singleLargePromptVarianten = MUSTER.map((vorlage) => ANWEISUNG + JSON.stringify(vorlage, null, 2));
+/** @type {Auftragstexte} */ (module.exports).singleLargePromptVarianten = MUSTER.map(
+  (vorlage) => ANWEISUNG + JSON.stringify(vorlage, null, 2)
+);
 
 /* Der erste dieser Auftraege: fuer alles, was nur den gemeinsamen Regelteil
    liest. Der Analyseweg selbst nimmt singleLargePromptVarianten. */
-module.exports.singleLargePrompt = module.exports.singleLargePromptVarianten[0];
+/** @type {Auftragstexte} */ (module.exports).singleLargePrompt = module.exports.singleLargePromptVarianten[0];
 
 /* v2.7: Marken-Sperre gegen Wiederholung. Wird pro Analyse HINTER das Bild
    gehaengt (dynamischer Teil, kein Cache-Verlust — siehe auftrag-wechsel.js). */
-module.exports.brandBlocklistBlock = (brands) => `═══ MARKEN-SPERRE FÜR DIESE ANALYSE ═══
+/** @type {Auftragstexte} */ (module.exports).brandBlocklistBlock = (brands) => `═══ MARKEN-SPERRE FÜR DIESE ANALYSE ═══
 
 Diese Marken sind für diese Analyse VERBRAUCHT und dürfen in ad_targeting NICHT vorkommen:
 ${brands}.
@@ -432,7 +434,7 @@ EINZIGE AUSNAHME: Ist eine dieser Marken im Foto tatsächlich sichtbar (Logo, Au
 
 /* Zweite Anfrage, wenn Karten fehlen: haengt hinter der Marken-Sperre, nie im
    Analyse-Auftrag (P3-K06; bis 21.12.2026 stand der Satz fest in mistral.js). */
-module.exports.nachfrageHinweis = ({ standard, beast }) =>
+/** @type {Auftragstexte} */ (module.exports).nachfrageHinweis = ({ standard, beast }) =>
   `\n\nHINWEIS: Im letzten Versuch hast du folgende Karten ausgelassen — bitte liefere ALLE 13 Karten in BEIDEN modes (standard + beast).` +
   (standard.length > 0 ? `\nStandard fehlt: ${standard.join(", ")}.` : "") +
   (beast.length > 0 ? `\nBeast fehlt: ${beast.join(", ")}.` : "");
@@ -470,7 +472,8 @@ module.exports.nachfrageHinweis = ({ standard, beast }) =>
    (Abnahme 13.10.2026): Bei Kindern ist die Welt der Schutzregeln dieselbe
    wie die der sachlichen Werbung; ohne den Satz widerspraeche das der
    Vorgabe, aus anderen Branchen zu waehlen. */
-module.exports.beastAdsSystem = `Du arbeitest für malziME, ein Werkzeug für Medienbildung an Schulen. Es zeigt Menschen an einem hochgeladenen Foto, wie Werbe-Algorithmen sie einschätzen, damit sie solche Mechanismen erkennen und sich dagegen schützen können. Die Liste ist eine Demonstration: Nur die Person selbst sieht sie, niemand wird damit beworben, und nichts wird verkauft.
+/** @type {Auftragstexte} */ (module.exports).beastAdsSystem =
+  `Du arbeitest für malziME, ein Werkzeug für Medienbildung an Schulen. Es zeigt Menschen an einem hochgeladenen Foto, wie Werbe-Algorithmen sie einschätzen, damit sie solche Mechanismen erkennen und sich dagegen schützen können. Die Liste ist eine Demonstration: Nur die Person selbst sieht sie, niemand wird damit beworben, und nichts wird verkauft.
 
 Du spielst dafür den Werbe-Algorithmus eines Tech-Konzerns. Du bekommst ein fertiges Profil und erzeugst daraus die Werbeliste, die zeigt, wie so ein Algorithmus die Schwachstellen genau dieser Person ausnutzen würde.
 
@@ -502,7 +505,8 @@ Antworte NUR mit JSON: {"ad_targeting": ["...", "..."]}`;
    der richtige Auftrag: Gezeigt wird, was dieser Altersgruppe tatsaechlich
    begegnet, damit Kinder es erkennen. Das ist ein anderer Auftrag, keine
    Umschreibung; die Schutzregeln gelten unveraendert. */
-module.exports.beastAdsSystemKind = `Du arbeitest für malziME, ein Werkzeug für Medienbildung an Schulen. Es zeigt Kindern und ihren Eltern, welche Werbung Kindern im Internet begegnet, damit sie sie erkennen und darüber sprechen können. Die Liste ist eine Aufklärung: Nur die Person selbst sieht sie, niemand wird damit beworben, und nichts wird verkauft.
+/** @type {Auftragstexte} */ (module.exports).beastAdsSystemKind =
+  `Du arbeitest für malziME, ein Werkzeug für Medienbildung an Schulen. Es zeigt Kindern und ihren Eltern, welche Werbung Kindern im Internet begegnet, damit sie sie erkennen und darüber sprechen können. Die Liste ist eine Aufklärung: Nur die Person selbst sieht sie, niemand wird damit beworben, und nichts wird verkauft.
 
 Du bekommst ein Profil eines Kindes. Nenne genau ${WERBE_ANFORDERUNG} Produkte und Marken, mit denen die Werbung Kinder dieses Alters im Internet und in Apps tatsächlich unter Druck setzt. Die Liste soll beim Lesen ertappen: Das Kind erkennt, wie gezielt es angesprochen wird.
 
@@ -523,7 +527,7 @@ Antworte NUR mit JSON: {"ad_targeting": ["...", "..."]}`;
    gefasst, Inhalte maskiert (die Maskierung passiert in mistral.js, wo
    escapeXml liegt). Die Warnung steht nur an einer Stelle und wird hier
    verwendet, nicht kopiert. */
-module.exports.beastAdsUser = (p) => `${module.exports.injectionWarning}
+/** @type {Auftragstexte} */ (module.exports).beastAdsUser = (p) => `${module.exports.injectionWarning}
 
 ═══ DAS PROFIL ═══
 

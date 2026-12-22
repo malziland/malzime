@@ -68,8 +68,8 @@ const { pruefeGuthaben } = require("./guthaben-wache");
    Index und keine entzogene Berechtigung, sondern meist ein einzelner traeger
    Datenbankzugriff (BELEG 07.09.2026, 17:37 Wien: ein Lauf ohne Werte, der
    naechste gesund, niemand betroffen — und trotzdem zwei Alarme). Ein Lauf
-   ist eine Warnung; ob es ein Fehler ist, entscheidet reapJobs am Ende ueber
-   die Laeufe in Folge. */
+   ist eine Warnung; ob es ein Fehler ist, entscheidet zaehleLaufOhneBetriebswerte
+   am Ende ueber die Laeufe in Folge. */
 /* Laeufe hintereinander, in denen mindestens eine Abfrage ohne Betriebswerte
    blieb. Lebt in der Instanz; ein Instanzwechsel setzt auf null — dann
    alarmiert ein Dauerzustand spaeter, nicht gar nicht. */
@@ -86,18 +86,21 @@ let laeufeOhneBetriebswerte = 0;
    Zeit, in der niemand analysiert. */
 const LAEUFE_BIS_ALARM = 5;
 
+/** @param {string} name
+ * @param {() => Promise<Auftrag[]>} fn
+ * @param {Aufraeumlauf} lauf */
 async function sicherFinden(name, fn, lauf) {
   try {
     return await fn();
   } catch (err) {
-    if (err && err.code === "config_missing") {
+    if (err && /** @type {Fehler} */ (err).code === "config_missing") {
       lauf.ohneBetriebswerte = true;
       console.warn(
         JSON.stringify({
           severity: "WARNING",
           step: "reap",
           warning: `reap-query-ohne-betriebswerte:${name}`,
-          message: err.message,
+          message: /** @type {Fehler} */ (err).message,
         })
       );
       return [];
@@ -107,67 +110,173 @@ async function sicherFinden(name, fn, lauf) {
         severity: "ERROR",
         step: "reap",
         error: `reap-query-fehlgeschlagen:${name}`,
-        message: err && err.message,
+        message: err && /** @type {Fehler} */ (err).message,
       })
     );
     return [];
   }
 }
 
-/* Die drei Melder: Versandwege der Wachen (index.js: ntfy); ohne sie nur Protokoll. */
+/** Geht die Auftraege eines Zweigs der Reihe nach durch und zaehlt, bei welchen
+   `schritt` mit `true` endet. Ein Fehler bei einem haelt die uebrigen nicht auf.
+
+   FEHLERZEILEN DES AUFRAEUMDIENSTES OHNE jobId UND OHNE FEHLERTEXT
+   (27.09.2026): Die Fristen, nach denen er einen Auftrag anfasst,
+   liegen fest (Anlage + Aufbewahrung, Abholung + Zustellfenster). Eine
+   jobId hier liesse sich darueber minutengenau der Abschlusszeile der
+   Analyse und damit der Kinderschutz-Zeile zuordnen; ein
+   Firestore-Fehlertext kann den Dokumentpfad samt jobId enthalten.
+   Fehlgeschlagene Schritte wiederholt der naechste Lauf ohnehin.
+   @param {Auftrag[]} auftraege
+   @param {string} warnung
+   @param {(job: Auftrag) => Promise<unknown>} schritt */
+async function jeAuftrag(auftraege, warnung, schritt) {
+  let erledigt = 0;
+  for (const job of auftraege) {
+    try {
+      if (await schritt(job)) erledigt += 1;
+    } catch (err) {
+      console.log(
+        JSON.stringify({
+          step: "reap",
+          warning: warnung,
+          code: (err && /** @type {Fehler} */ (err).code) || null,
+          art: (err && /** @type {Fehler} */ (err).name) || null,
+        })
+      );
+    }
+  }
+  return erledigt;
+}
+
+/** (1) und (2b): einen wartenden Auftrag verwerfen, der nie eine Analyse machte.
+ * @param {Auftrag} job */
+async function nimmZurueck(job) {
+  const ok = await abandonJob(job.id);
+  /* Schlug der Übergang fehl, hat ein Worker den Job zwischen Query und
+     Abbruch geclaimt — er läuft noch und braucht das Bild: nichts anfassen. */
+  if (!ok) return false;
+  /* BIZ-001: Foto loeschen und Stunden-Slot zurückgeben (ruecknahme.js). */
+  await belegtesFreigeben(job);
+  return true;
+}
+
+/** (2) In `processing` hängende Jobs → failed.
+ * @param {Auftrag} job */
+async function lassScheitern(job) {
+  await failJob(job.id, "processing_timeout");
+  await deleteImage(job.imagePath);
+  return true;
+}
+
+/** Das Dokument loeschen. OPS-2026-10-03-31: Was eine Fehlermeldung zeigte und
+   noch nicht gemeldet ist, wird jetzt gemeldet — in beiden Loeschzweigen.
+   @param {Auftrag} job */
+async function loescheDokument(job) {
+  await deleteJob(job.id);
+  nachmeldenBeimLoeschen(job);
+}
+
+/** (2c) PRIV-2026-08-12-26: Erst loeschen, dann pruefen. Scheitert die Bild-
+   loeschung, bleibt das Job-Dokument mit seinem `imagePath` stehen — sonst
+   verschwindet der einzige Verweis auf die Datei und niemand kann sie je
+   wieder finden. Der naechste Reaper-Lauf versucht es erneut; spaetestens
+   Zweig (3) raeumt das Dokument nach 2 h ab.
+   @param {Auftrag} job */
+async function loescheZugestellten(job) {
+  if (job.imagePath && !(await deleteImage(job.imagePath))) return false;
+  await loescheDokument(job);
+  return true;
+}
+
+/** (3) BUG-002 (Audit 2026-08-10): Zuerst das Bild, dann das Dokument.
+   Mit dem Dokument verschwindet `imagePath` — danach kennt niemand mehr
+   den Pfad, und ein Bild, das ein anderer Pfad liegen gelassen hat,
+   waere endgueltig verwaist. Dieser Zweig sieht JEDEN abgelaufenen Job
+   unabhaengig vom Status und ist damit die einzige Stelle, die jede
+   denkbare Waise erwischt: Stirbt der Worker hart, kippt der erste
+   Client-Poll den Job ueber `markFailedIfStale` auf `failed` — ohne
+   Loeschung — und Zweig (2) sucht nur nach `processing`, findet ihn also
+   nie wieder. Deckelt die Verweildauer auf 2 h statt auf die
+   Lifecycle-Regel (1 Tag).
+
+   PRIV-2026-08-12-26: Auch hier erst pruefen. Anders als in Zweig (2c)
+   wird das Dokument hier trotzdem geloescht, wenn die Bildloeschung
+   dauerhaft scheitert — sonst sammelten sich abgelaufene Dokumente mit
+   Nutzerdaten unbegrenzt an, und das waere der schwerere Verstoss. Der
+   Fehlschlag ist dank deleteImage laut (severity ERROR) und faellt damit
+   in die Alarmrichtlinie.
+   @param {Auftrag} job */
+async function loescheAbgelaufenen(job) {
+  const bildWeg = job.imagePath ? await deleteImage(job.imagePath) : true;
+  if (!bildWeg) {
+    console.error(
+      JSON.stringify({
+        severity: "ERROR",
+        error: "reap-bild-blieb-liegen",
+        hinweis: "Dokument wird trotzdem geraeumt; das Bild faellt auf die Lifecycle-Regel zurueck.",
+      })
+    );
+  }
+  await loescheDokument(job);
+  return true;
+}
+
+/** BUG-2026-10-03-32: Ist der Einstellungssatz gerade nicht lesbar, liefert
+   betriebsprofil.js den zuletzt gueltig gelesenen weiter — die Abfragen
+   laufen dann durch und werfen nicht. Fuer die Zaehlung ist so ein
+   Lauf trotzdem einer ohne frisch gelesene Betriebswerte: sonst kaeme der
+   Alarm fuer den Dauerzustand nie mehr. Eine Warnung je Lauf, mit demselben
+   Namensanfang wie die Warnungen der einzelnen Abfragen (die Abfrage im
+   RUNBOOK zaehlt sie nach Minuten).
+   @param {Aufraeumlauf} lauf */
+function warOhneBetriebswerte(lauf) {
+  if (lauf.ohneBetriebswerte) return true;
+  if (!letzterLeseversuchGescheitert()) return false;
+  console.warn(
+    JSON.stringify({
+      severity: "WARNING",
+      step: "reap",
+      warning: "reap-query-ohne-betriebswerte:letzter-stand",
+    })
+  );
+  return true;
+}
+
+/** Ohne Betriebswerte in LAEUFE_BIS_ALARM Laeufen hintereinander ist es kein
+   Ausrutscher mehr — dann alarmieren, jede Minute erneut, bis es wieder geht. Ein
+   gesunder Lauf setzt die Zaehlung zurueck (KERN 4: die Pruefung kann sich
+   erholen).
+   @param {boolean} ohneBetriebswerte */
+function zaehleLaufOhneBetriebswerte(ohneBetriebswerte) {
+  laeufeOhneBetriebswerte = ohneBetriebswerte ? laeufeOhneBetriebswerte + 1 : 0;
+  if (laeufeOhneBetriebswerte < LAEUFE_BIS_ALARM) return;
+  console.error(
+    JSON.stringify({
+      severity: "ERROR",
+      step: "reap",
+      error: "betriebswerte-wiederholt-nicht-lesbar",
+      laeufeInFolge: laeufeOhneBetriebswerte,
+      hinweis:
+        "Der Aufraeumer kommt seit mehreren Laeufen nicht an die Betriebswerte (config/betriebsprofil). " +
+        "Firestore und das Dokument pruefen (RUNBOOK).",
+    })
+  );
+}
+
+/** DER ABLAUF EINES LAUFS. Die Reihenfolge traegt Zusagen: Die Werbe-Wache und
+   die dauerhaften Zaehler sehen einen Auftrag, BEVOR er geloescht wird.
+   Die drei Melder: Versandwege der Wachen (index.js: ntfy); ohne sie nur Protokoll.
+   @param {{ melder?: Melder|null, werbeMelder?: Melder|null, guthabenMelder?: Melder|null }} [optionen] */
 async function reapJobs({ melder = null, werbeMelder = null, guthabenMelder = null } = {}) {
   const lauf = { ohneBetriebswerte: false };
   /* (1) Verlassene wartende Jobs → abandoned. */
-  const abandoned = await sicherFinden("abandoned", () => findAbandonedJobs(), lauf);
-  let reapedAbandoned = 0;
-  for (const job of abandoned) {
-    try {
-      const ok = await abandonJob(job.id);
-      /* Schlug der Übergang fehl, hat ein Worker den Job zwischen Query und
-         Abbruch geclaimt — er läuft noch und braucht das Bild: nichts anfassen. */
-      if (!ok) continue;
-      /* BIZ-001: Foto loeschen und Stunden-Slot zurückgeben — verlassener
-         Job machte nie eine Analyse (ruecknahme.js). */
-      await belegtesFreigeben(job);
-      reapedAbandoned += 1;
-    } catch (err) {
-      /* FEHLERZEILEN DES AUFRAEUMDIENSTES OHNE jobId UND OHNE FEHLERTEXT
-         (27.09.2026): Die Fristen, nach denen er einen Auftrag anfasst,
-         liegen fest (Anlage + Aufbewahrung, Abholung + Zustellfenster). Eine
-         jobId hier liesse sich darueber minutengenau der Abschlusszeile der
-         Analyse und damit der Kinderschutz-Zeile zuordnen; ein
-         Firestore-Fehlertext kann den Dokumentpfad samt jobId enthalten.
-         Fehlgeschlagene Schritte wiederholt der naechste Lauf ohnehin. */
-      console.log(
-        JSON.stringify({
-          step: "reap",
-          warning: "abandon-failed",
-          code: (err && err.code) || null,
-          art: (err && err.name) || null,
-        })
-      );
-    }
-  }
+  const verlassen = await sicherFinden("abandoned", () => findAbandonedJobs(), lauf);
+  const abandoned = await jeAuftrag(verlassen, "abandon-failed", nimmZurueck);
 
   /* (2) In `processing` hängende Jobs → failed. */
-  const stale = await sicherFinden("stale", () => findStaleProcessingJobs(), lauf);
-  let reapedStale = 0;
-  for (const job of stale) {
-    try {
-      await failJob(job.id, "processing_timeout");
-      await deleteImage(job.imagePath);
-      reapedStale += 1;
-    } catch (err) {
-      console.log(
-        JSON.stringify({
-          step: "reap",
-          warning: "fail-stale-failed",
-          code: (err && err.code) || null,
-          art: (err && err.name) || null,
-        })
-      );
-    }
-  }
+  const haengend = await sicherFinden("stale", () => findStaleProcessingJobs(), lauf);
+  const staleProcessing = await jeAuftrag(haengend, "fail-stale-failed", lassScheitern);
 
   /* (2b) SEC-003: Jobs, die nur noch durch Pollen am Leben gehalten werden.
      Jeder Poll erneuert `lastSeenAt`, deshalb sieht Zweig (1) sie nie. Ohne
@@ -175,109 +284,25 @@ async function reapJobs({ melder = null, werbeMelder = null, guthabenMelder = nu
      damit das komplette Stundenfenster dauerhaft blockieren — ohne dass je ein
      Platz zurueckkommt. Nach 35 Minuten wartet niemand mehr ernsthaft; der
      Browser gibt bereits nach 30 auf. */
-  const ueberfaellig = await sicherFinden("ueberfaellig", () => findUeberfaelligeJobs(), lauf);
-  let reapedUeberfaellig = 0;
-  for (const job of ueberfaellig) {
-    try {
-      const ok = await abandonJob(job.id);
-      if (!ok) continue;
-      await belegtesFreigeben(job);
-      reapedUeberfaellig += 1;
-    } catch (err) {
-      console.log(
-        JSON.stringify({
-          step: "reap",
-          warning: "overdue-failed",
-          code: (err && err.code) || null,
-          art: (err && err.name) || null,
-        })
-      );
-    }
-  }
+  const zuLangeWartend = await sicherFinden("ueberfaellig", () => findUeberfaelligeJobs(), lauf);
+  const ueberfaellig = await jeAuftrag(zuLangeWartend, "overdue-failed", nimmZurueck);
 
   /* (2c) PRIV-107b: Zugestellte Ergebnisse nach dem Browser-Wiederholungs-
      Fenster löschen — Bild zuerst (BUG-002-Regel), defensiv: normal ist es
      nach der Analyse längst weg. Davor die Werbe-Wache (wirft nie): Ein kurzes
      Zustellfenster naehme ihr sonst Auftraege weg, bevor sie sie zaehlt. */
   await pruefeWerbung({ melder: werbeMelder });
-  const zugestellt = await sicherFinden("zugestellt", () => findZugestellteJobs(), lauf);
+  const abgeholt = await sicherFinden("zugestellt", () => findZugestellteJobs(), lauf);
   /* ZAEHLEN VOR DEM LOESCHEN (16.10.2026): wirft nie, wartet begrenzt; scheitert
      es, wird trotzdem geloescht, doppelt zaehlt nichts (statistik.js). */
   const zaehlLauf = {}; /* eine Zeitgrenze fuer beide Zweige */
-  await zaehleVorDemLoeschen(zugestellt, zaehlLauf);
-  let reapedZugestellt = 0;
-  for (const job of zugestellt) {
-    try {
-      /* PRIV-2026-08-12-26: Erst loeschen, dann pruefen. Scheitert die Bild-
-         loeschung, bleibt das Job-Dokument mit seinem `imagePath` stehen — sonst
-         verschwindet der einzige Verweis auf die Datei und niemand kann sie je
-         wieder finden. Der naechste Reaper-Lauf versucht es erneut; spaetestens
-         Zweig (3) raeumt das Dokument nach 2 h ab. */
-      if (job.imagePath && !(await deleteImage(job.imagePath))) continue;
-      await deleteJob(job.id);
-      /* OPS-2026-10-03-31: Was eine Fehlermeldung zeigte und noch nicht
-         gemeldet ist, wird jetzt gemeldet — hier und in Zweig (3). */
-      nachmeldenBeimLoeschen(job);
-      reapedZugestellt += 1;
-    } catch (err) {
-      console.log(
-        JSON.stringify({
-          step: "reap",
-          warning: "delete-delivered-failed",
-          code: (err && err.code) || null,
-          art: (err && err.name) || null,
-        })
-      );
-    }
-  }
+  await zaehleVorDemLoeschen(abgeholt, zaehlLauf);
+  const zugestellt = await jeAuftrag(abgeholt, "delete-delivered-failed", loescheZugestellten);
 
   /* (3) Abgelaufene Job-Dokumente → gelöscht. */
-  const expired = await sicherFinden("expired", () => findExpiredJobs(), lauf);
-  await zaehleVorDemLoeschen(expired, zaehlLauf); /* wie in (2c) */
-
-  let reapedExpired = 0;
-  for (const job of expired) {
-    try {
-      /* BUG-002 (Audit 2026-08-10): Zuerst das Bild, dann das Dokument.
-         Mit dem Dokument verschwindet `imagePath` — danach kennt niemand mehr
-         den Pfad, und ein Bild, das ein anderer Pfad liegen gelassen hat,
-         waere endgueltig verwaist. Dieser Zweig sieht JEDEN abgelaufenen Job
-         unabhaengig vom Status und ist damit die einzige Stelle, die jede
-         denkbare Waise erwischt: Stirbt der Worker hart, kippt der erste
-         Client-Poll den Job ueber `markFailedIfStale` auf `failed` — ohne
-         Loeschung — und Zweig (2) sucht nur nach `processing`, findet ihn also
-         nie wieder. Deckelt die Verweildauer auf 2 h statt auf die
-         Lifecycle-Regel (1 Tag). */
-      /* PRIV-2026-08-12-26: Auch hier erst pruefen. Anders als in Zweig (2c)
-         wird das Dokument hier trotzdem geloescht, wenn die Bildloeschung
-         dauerhaft scheitert — sonst sammelten sich abgelaufene Dokumente mit
-         Nutzerdaten unbegrenzt an, und das waere der schwerere Verstoss. Der
-         Fehlschlag ist dank deleteImage laut (severity ERROR) und faellt damit
-         in die Alarmrichtlinie. */
-      const bildWeg = job.imagePath ? await deleteImage(job.imagePath) : true;
-      if (!bildWeg) {
-        console.error(
-          JSON.stringify({
-            severity: "ERROR",
-            error: "reap-bild-blieb-liegen",
-            hinweis: "Dokument wird trotzdem geraeumt; das Bild faellt auf die Lifecycle-Regel zurueck.",
-          })
-        );
-      }
-      await deleteJob(job.id);
-      nachmeldenBeimLoeschen(job);
-      reapedExpired += 1;
-    } catch (err) {
-      console.log(
-        JSON.stringify({
-          step: "reap",
-          warning: "delete-expired-failed",
-          code: (err && err.code) || null,
-          art: (err && err.name) || null,
-        })
-      );
-    }
-  }
+  const abgelaufen = await sicherFinden("expired", () => findExpiredJobs(), lauf);
+  await zaehleVorDemLoeschen(abgelaufen, zaehlLauf); /* wie in (2c) */
+  const expired = await jeAuftrag(abgelaufen, "delete-expired-failed", loescheAbgelaufenen);
 
   /* AUDIT-BEFUND OPS-2026-08-12-11, P5-K03, P5-K06: Waechter ueber die
      Erinnerung, die taegliche Wache und einen vergessenen Wartungsmodus. Hier,
@@ -288,64 +313,11 @@ async function reapJobs({ melder = null, werbeMelder = null, guthabenMelder = nu
   await pruefeWartezeit({ melder });
   await pruefeGuthaben({ melder: guthabenMelder });
 
-  /* BUG-2026-10-03-32: Ist der Einstellungssatz gerade nicht lesbar, liefert
-     betriebsprofil.js den zuletzt gueltig gelesenen weiter — die Abfragen oben
-     laufen dann durch und werfen nicht. Fuer die Zaehlung unten ist so ein
-     Lauf trotzdem einer ohne frisch gelesene Betriebswerte: sonst kaeme der
-     Alarm fuer den Dauerzustand nie mehr. Eine Warnung je Lauf, mit demselben
-     Namensanfang wie die Warnungen der einzelnen Abfragen (die Abfrage im
-     RUNBOOK zaehlt sie nach Minuten). */
-  if (!lauf.ohneBetriebswerte && letzterLeseversuchGescheitert()) {
-    lauf.ohneBetriebswerte = true;
-    console.warn(
-      JSON.stringify({
-        severity: "WARNING",
-        step: "reap",
-        warning: "reap-query-ohne-betriebswerte:letzter-stand",
-      })
-    );
-  }
+  zaehleLaufOhneBetriebswerte(warOhneBetriebswerte(lauf));
 
-  /* Ohne Betriebswerte in LAEUFE_BIS_ALARM Laeufen hintereinander ist es kein
-     Ausrutscher mehr — dann alarmieren, jede Minute erneut, bis es wieder geht. Ein
-     gesunder Lauf setzt die Zaehlung zurueck (KERN 4: die Pruefung kann sich
-     erholen). */
-  if (lauf.ohneBetriebswerte) {
-    laeufeOhneBetriebswerte += 1;
-    if (laeufeOhneBetriebswerte >= LAEUFE_BIS_ALARM) {
-      console.error(
-        JSON.stringify({
-          severity: "ERROR",
-          step: "reap",
-          error: "betriebswerte-wiederholt-nicht-lesbar",
-          laeufeInFolge: laeufeOhneBetriebswerte,
-          hinweis:
-            "Der Aufraeumer kommt seit mehreren Laeufen nicht an die Betriebswerte (config/betriebsprofil). " +
-            "Firestore und das Dokument pruefen (RUNBOOK).",
-        })
-      );
-    }
-  } else {
-    laeufeOhneBetriebswerte = 0;
-  }
-
-  console.log(
-    JSON.stringify({
-      step: "reap",
-      abandoned: reapedAbandoned,
-      staleProcessing: reapedStale,
-      expired: reapedExpired,
-      ueberfaellig: reapedUeberfaellig,
-      zugestellt: reapedZugestellt,
-    })
-  );
-  return {
-    abandoned: reapedAbandoned,
-    staleProcessing: reapedStale,
-    expired: reapedExpired,
-    ueberfaellig: reapedUeberfaellig,
-    zugestellt: reapedZugestellt,
-  };
+  const ergebnis = { abandoned, staleProcessing, expired, ueberfaellig, zugestellt };
+  console.log(JSON.stringify({ step: "reap", ...ergebnis }));
+  return ergebnis;
 }
 
 module.exports = { reapJobs };

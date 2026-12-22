@@ -11,20 +11,29 @@
 
 const { REQUIRED_CARDS, findMissingCards } = require("./mistral-antwort");
 
-const MODI = ["standard", "beast"];
+const MODI = /** @type {const} */ (["standard", "beast"]);
 
+/** @param {KiAntwort} antwort
+ * @returns {FehlendeKarten} */
 function fehlendeKarten(antwort) {
-  const je = (modus) => (antwort && antwort[modus] ? findMissingCards(antwort[modus]) : REQUIRED_CARDS.slice());
+  const je = (/** @type {"standard"|"beast"} */ modus) =>
+    antwort && antwort[modus] ? findMissingCards(antwort[modus]) : REQUIRED_CARDS.slice();
   return { standard: je("standard"), beast: je("beast") };
 }
 
+/** @param {unknown} wert
+ * @returns {wert is string} */
 const hatText = (wert) => typeof wert === "string" && wert.trim().length > 0;
 
-const LISTEN = ["ad_targeting", "manipulation_triggers"];
+const LISTEN = /** @type {const} */ (["ad_targeting", "manipulation_triggers"]);
+/** @param {unknown} liste */
 const istLeer = (liste) => !Array.isArray(liste) || liste.length === 0;
 
-/* Karten, Profiltext und Listen eines Modus. Eine Liste ganz oben in der ersten
-   Antwort gilt fuer beide Ansichten (mistral.js) und wird nicht verdraengt. */
+/** Karten, Profiltext und Listen eines Modus. Eine Liste ganz oben in der ersten
+   Antwort gilt fuer beide Ansichten (mistral.js) und wird nicht verdraengt.
+   @param {KiProfil} erste
+   @param {KiProfil} zweite
+   @param {KiAntwort} oben */
 function ergaenzeModus(erste, zweite, oben) {
   const nachgeliefert = zweite.categories || {};
   const fehlend = findMissingCards(erste);
@@ -38,16 +47,20 @@ function ergaenzeModus(erste, zweite, oben) {
   }
 }
 
-/* Die Grundangaben. Der Altersanker (und die Herkunft) wird nur uebernommen,
+/** Die Grundangaben. Der Altersanker (und die Herkunft) wird nur uebernommen,
    wenn die erste Antwort dazu GAR nichts sagt, auch auf keiner Karte: Sonst
    stuende eine zweite Schaetzung vor den Texten der ersten, und der
-   Kinderschutz laese das Alter der zweiten. */
+   Kinderschutz laese das Alter der zweiten.
+   @param {KiAntwort} erste
+   @param {KiAntwort} zweite
+   @param {FehlendeKarten} fehlend */
 function ergaenzeGrundangaben(erste, zweite, fehlend) {
   if (!hatText(erste.subject) && hatText(zweite.subject)) erste.subject = zweite.subject;
   if (typeof erste.visible_text !== "string" && hatText(zweite.visible_text)) erste.visible_text = zweite.visible_text;
   const anker = erste.hard_facts && typeof erste.hard_facts === "object" ? erste.hard_facts : {};
+  /** @type {Grundangaben} */
   const neu = (zweite.hard_facts && typeof zweite.hard_facts === "object" && zweite.hard_facts) || {};
-  for (const feld of ["alter_geschlecht", "herkunft"]) {
+  for (const feld of /** @type {const} */ (["alter_geschlecht", "herkunft"])) {
     const aufKeinerKarte = MODI.every((modus) => fehlend[modus].includes(feld));
     if (!anker[feld] && aufKeinerKarte && neu[feld]) anker[feld] = neu[feld];
   }
@@ -57,6 +70,8 @@ function ergaenzeGrundangaben(erste, zweite, fehlend) {
 /**
  * Traegt in die erste Antwort nach, was ihr fehlt; was sie hat, bleibt stehen.
  * Veraendert `erste`.
+ * @param {KiAntwort} erste
+ * @param {KiAntwort} zweite
  */
 function ergaenze(erste, zweite) {
   ergaenzeGrundangaben(erste, zweite, fehlendeKarten(erste));
@@ -76,6 +91,8 @@ const ABSAGE_WORTLAUT =
  * gekennzeichnet; ein Satz statt eines Profils; oder eine fertige, lesbare
  * Antwort ohne jedes Profil (so am 13.11.2026). Leer, abgeschnitten oder
  * unlesbar ist keine Absage.
+ * @param {KiAntwort|null} parsed
+ * @param {{ text?: string, finishReason?: string }} [rohantwort]
  */
 function istAbsage(parsed, { text = "", finishReason } = {}) {
   if (finishReason === "content_filter" || finishReason === "refusal") return true;

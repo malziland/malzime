@@ -34,6 +34,7 @@ const { markiereAbbruch } = require("./verbindungsfehler");
 function getApiKey() {
   const key = process.env.MISTRAL_API_KEY_EU || process.env.MISTRAL_API_KEY;
   if (!key) {
+    /** @type {Fehler} */
     const e = new Error("MISTRAL_API_KEY_EU environment variable not set");
     e.code = "no_api_key";
     throw e;
@@ -41,8 +42,10 @@ function getApiKey() {
   return key;
 }
 
+/** @type {typeof fetch} */
 let fetchImpl = (...args) => fetch(...args);
 
+/** @param {typeof fetch|null} impl */
 function setFetchForTest(impl) {
   fetchImpl = impl || ((...args) => fetch(...args));
 }
@@ -51,12 +54,13 @@ function setFetchForTest(impl) {
    Logzeile je Wiederholung liegen in ueberlast.js (08.09.2026). */
 const { WIEDERHOLBARE_STATUS, istUeberlast, ueberlastWartezeiten, planeWiederholung } = require("./ueberlast");
 
-/* v2.5: Wie viele Eingabe-Tokens kamen aus dem Prompt-Cache (10% Preis statt
+/** v2.5: Wie viele Eingabe-Tokens kamen aus dem Prompt-Cache (10% Preis statt
    100%)? Das ist die einzige belastbare Erfolgskontrolle fuers Caching — ohne
    diese Zahl waere die Ersparnis Behauptung statt Messung.
    Defensiv gegen mehrere Feldnamen: Mistral folgt weitgehend der
    OpenAI-Konvention (`prompt_tokens_details.cached_tokens`), garantiert das
-   aber nicht vertraglich. Unbekanntes Feld => 0, nie ein Fehler. */
+   aber nicht vertraglich. Unbekanntes Feld => 0, nie ein Fehler.
+   @param {KiVerbrauch|undefined} usage */
 function readCachedTokens(usage) {
   const candidates = [
     usage?.prompt_tokens_details?.cached_tokens,
@@ -67,7 +71,7 @@ function readCachedTokens(usage) {
   return hit || 0;
 }
 
-/* REL-01: Jeder Mistral-HTTP-Call läuft durch die Per-Instance-Semaphore aus
+/** REL-01: Jeder Mistral-HTTP-Call läuft durch die Per-Instance-Semaphore aus
    throttle.js. Damit kann eine einzelne Cloud-Function-Instanz bei einem
    Workshop-Burst (viele gleichzeitige Uploads, je 2 Mistral-Calls) nicht mehr
    beliebig viele Requests gleichzeitig gegen Mistrals RPS-Limit feuern —
@@ -77,7 +81,9 @@ function readCachedTokens(usage) {
 
    Seit 10.09.2026 gibt es dort nur noch EINEN Takt fuer alle Aufrufe
    (throttle.js): Mistral zaehlt Anfragen, nicht deren Groesse, und es gibt
-   nur noch ein Modell. */
+   nur noch ein Modell.
+   @param {KiAufruf} options
+   @returns {Promise<KiAufrufErgebnis>} */
 async function callMistralRaw(options) {
   /* waitMs misst, wie lange der Call auf einen freien Semaphore-Slot UND einen
      Token-Bucket-Tick gewartet hat — der reine Drossel-Anteil an der Wartezeit.
@@ -107,10 +113,13 @@ async function callMistralRaw(options) {
   return { ...result, waitMs };
 }
 
-/* Der Rumpf der Anfrage. v3.0 Phase 1: Ohne Live-Text ist er bitgenau der
-   fruehere — das ist die Rueckfall-Garantie des Flags (kein `stream: true`). */
+/** Der Rumpf der Anfrage. v3.0 Phase 1: Ohne Live-Text ist er bitgenau der
+   fruehere — das ist die Rueckfall-Garantie des Flags (kein `stream: true`).
+   @param {KiAufruf} aufruf
+   @param {boolean} streamen */
 function baueAnfrage({ model, messages, maxTokens, temperature, forceJSON, antwortSchema, cacheKey }, streamen) {
   const { aufrufZusatz, ohneTemperatur } = modellEinstellungen(model);
+  /** @type {Record<string, unknown>} */
   const body = {
     model,
     messages,
@@ -139,8 +148,10 @@ function baueAnfrage({ model, messages, maxTokens, temperature, forceJSON, antwo
   return body;
 }
 
-/* Beide Pflichtwerte kommen aus dem Einstellungssatz; ohne sie wird nicht
-   geraten, sondern abgebrochen. */
+/** Beide Pflichtwerte kommen aus dem Einstellungssatz; ohne sie wird nicht
+   geraten, sondern abgebrochen.
+   @param {number|undefined} timeoutCapMs
+   @param {number[]|undefined} ueberlastWartezeitenMs */
 function pruefePflichtwerte(timeoutCapMs, ueberlastWartezeitenMs) {
   if (typeof timeoutCapMs !== "number" || !(timeoutCapMs > 0)) {
     throw new Error("callMistral: timeoutCapMs fehlt (mistralTimeoutMs aus dem Einstellungssatz)");
@@ -152,7 +163,7 @@ function pruefePflichtwerte(timeoutCapMs, ueberlastWartezeitenMs) {
   }
 }
 
-/* Wie lange der naechste Versuch laufen darf; wirft, wenn nichts mehr uebrig ist.
+/** Wie lange der naechste Versuch laufen darf; wirft, wenn nichts mehr uebrig ist.
 
    v1.10.6 Fix: `timeoutCapMs` deckelt den Einzelaufruf. Verhindert, dass ein
    grosses Gesamtbudget den Timeout fuer Einzel-Calls mit hochzieht: Das
@@ -175,11 +186,14 @@ function pruefePflichtwerte(timeoutCapMs, ueberlastWartezeitenMs) {
 
    BUG-2026-08-13-37: Nur `null`/`undefined` heisst "kein Budget genannt". Ein
    erschoepftes Budget (exakt 0) bekam frueher den vollen Timeout und konnte
-   das Function-Timeout reissen; ein Budget ≤ 0 bricht jetzt sofort ab. */
+   das Function-Timeout reissen; ein Budget ≤ 0 bricht jetzt sofort ab.
+   @param {{ timeoutMs?: number, timeoutCapMs: number }} grenzen
+   @param {number} aufrufStart */
 function zeitgrenzeDesVersuchs({ timeoutMs, timeoutCapMs }, aufrufStart) {
   const verbraucht = Date.now() - aufrufStart;
   const budget = timeoutMs == null ? timeoutCapMs : timeoutMs - verbraucht;
   if (budget <= 0) {
+    /** @type {Fehler} */
     const err = new Error("Mistral-Budget erschoepft");
     err.code = "timeout";
     throw err;
@@ -187,19 +201,24 @@ function zeitgrenzeDesVersuchs({ timeoutMs, timeoutCapMs }, aufrufStart) {
   return Math.min(budget, timeoutCapMs);
 }
 
-/* Die Uhr eines Versuchs. Sie bleibt SCHARF, bis die Antwort zu Ende gelesen
+/** Die Uhr eines Versuchs. Sie bleibt SCHARF, bis die Antwort zu Ende gelesen
    ist — mit und ohne Stream (BUG-2026-10-03-27): `fetch` liefert schon bei den
    Headern zurueck, der Rumpf kommt danach. Ohne den aktiven Waechter koennte
-   ein ausbleibender Rumpf den Worker endlos festhalten. */
+   ein ausbleibender Rumpf den Worker endlos festhalten.
+   @param {number} ms */
 function starteUhr(ms) {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), ms);
   return { ms, signal: controller.signal, stoppe: () => clearTimeout(timeoutId) };
 }
 
+/** @param {Fehler} err */
 const istEigenerAbbruch = (err) => Boolean(err && err.name === "AbortError");
 
-/* Schickt die Anfrage ab; kommt keine Antwort zustande, ist die Uhr aus. */
+/** Schickt die Anfrage ab; kommt keine Antwort zustande, ist die Uhr aus.
+ * @param {string} apiKey
+ * @param {object} body
+ * @param {Versuchsuhr} uhr */
 async function sende(apiKey, body, uhr) {
   try {
     return await fetchImpl(MISTRAL_ENDPOINT, {
@@ -213,14 +232,15 @@ async function sende(apiKey, body, uhr) {
     });
   } catch (err) {
     uhr.stoppe();
-    if (istEigenerAbbruch(err)) throw zeitFehler(uhr.ms);
-    throw markiereAbbruch(err, "");
+    if (istEigenerAbbruch(/** @type {Fehler} */ (err))) throw zeitFehler(uhr.ms);
+    throw markiereAbbruch(/** @type {Fehler} */ (err), "");
   }
 }
 
-/* KA-09 (Kurzaudit 2026-08-12): Den nie gelesenen Antwortrumpf aktiv
+/** KA-09 (Kurzaudit 2026-08-12): Den nie gelesenen Antwortrumpf aktiv
    verwerfen, sonst bleibt die Verbindung bis zum Speicherbereiniger
-   offen — bei Workshop-Bursts mit vielen 429ern unnötiger Ballast. */
+   offen — bei Workshop-Bursts mit vielen 429ern unnötiger Ballast.
+   @param {Response} res */
 async function verwirfRumpf(res) {
   try {
     if (res.body && typeof res.body.cancel === "function") await res.body.cancel();
@@ -229,13 +249,16 @@ async function verwirfRumpf(res) {
   }
 }
 
+/** @param {number} status */
 function aussetzerFehler(status) {
   const meldung =
     status === 429 ? "Mistral 429 rate limited" : `Mistral HTTP ${status}: voruebergehend nicht erreichbar`;
   return Object.assign(new Error(meldung), { status });
 }
 
-/* Der Fehler zu einer Antwort mit Fehlerstatus. */
+/** Der Fehler zu einer Antwort mit Fehlerstatus.
+ * @param {Response} res
+ * @param {Versuchsuhr} uhr */
 async function fehlerAusAntwort(res, uhr) {
   let bodyText = "";
   try {
@@ -247,23 +270,31 @@ async function fehlerAusAntwort(res, uhr) {
   return httpFehler(res.status, bodyText);
 }
 
-/* Stream-Fehler sind normale Aufruf-Fehler: Ein Abbruch durch unseren
+/** Stream-Fehler sind normale Aufruf-Fehler: Ein Abbruch durch unseren
    Timeout wirft im Reader einen AbortError (Phase-0-Messung) und wird
    hier — wie beim Nicht-Stream-fetch — zum `timeout`-Fehler; alles
    andere propagiert unveraendert in die bestehende Fehlerbehandlung.
-   BUG-2026-08-28-02: Was bis zum Abbruch ankam, faehrt mit. */
+   BUG-2026-08-28-02: Was bis zum Abbruch ankam, faehrt mit.
+   @param {Response} res
+   @param {LiveEmpfaenger} onLiveText
+   @param {Versuchsuhr} uhr
+   @returns {Promise<KiRohantwort>} */
 async function leseStrom(res, onLiveText, uhr) {
+  /** @type {{ text?: string }} */
   const spur = {};
   try {
     return await leseStreamAntwort(res, onLiveText, spur);
   } catch (err) {
-    if (istEigenerAbbruch(err)) throw Object.assign(zeitFehler(uhr.ms), { teiltext: spur.text || "" });
-    throw markiereAbbruch(err, spur.text);
+    if (istEigenerAbbruch(/** @type {Fehler} */ (err)))
+      throw Object.assign(zeitFehler(uhr.ms), { teiltext: spur.text || "" });
+    throw markiereAbbruch(/** @type {Fehler} */ (err), spur.text);
   } finally {
     uhr.stoppe();
   }
 }
 
+/** @param {unknown} inhalt
+ * @returns {string} */
 function textAusInhalt(inhalt) {
   if (typeof inhalt === "string") return inhalt;
   if (!Array.isArray(inhalt)) return "";
@@ -273,13 +304,17 @@ function textAusInhalt(inhalt) {
     .join("");
 }
 
-/* Die Antwort in einem Stueck; dieselbe Form wie leseStrom. */
+/** Die Antwort in einem Stueck; dieselbe Form wie leseStrom.
+ * @param {Response} res
+ * @param {Versuchsuhr} uhr
+ * @returns {Promise<KiRohantwort>} */
 async function leseRumpf(res, uhr) {
+  /** @type {KiStueck} */
   let json;
   try {
-    json = await res.json();
+    json = /** @type {KiStueck} */ (await res.json());
   } catch (err) {
-    throw istEigenerAbbruch(err) ? zeitFehler(uhr.ms) : leseFehler(err);
+    throw istEigenerAbbruch(/** @type {Fehler} */ (err)) ? zeitFehler(uhr.ms) : leseFehler(/** @type {Fehler} */ (err));
   } finally {
     uhr.stoppe();
   }
@@ -292,8 +327,12 @@ async function leseRumpf(res, uhr) {
   };
 }
 
-/* Die eine Ergebnisform, mit und ohne Strom — inklusive `trim()`, damit der
-   Gesamtstring in beiden Faellen byte-identisch ist. */
+/** Die eine Ergebnisform, mit und ohne Strom — inklusive `trim()`, damit der
+   Gesamtstring in beiden Faellen byte-identisch ist.
+   @param {KiRohantwort} antwort
+   @param {number} httpStart
+   @param {number} wiederholungen
+   @returns {KiAufrufErgebnis} */
 function alsErgebnis({ text, finishReason, usage }, httpStart, wiederholungen) {
   return {
     text: text.trim(),
@@ -306,8 +345,15 @@ function alsErgebnis({ text, finishReason, usage }, httpStart, wiederholungen) {
   };
 }
 
+/** @param {KiAufruf} options
+ * @returns {Promise<KiAufrufErgebnis>} */
 async function callMistralRawUnthrottled(options) {
-  const { timeoutMs, timeoutCapMs, onLiveText, ueberlastWartezeitenMs: backoffs } = options;
+  const {
+    timeoutMs,
+    timeoutCapMs,
+    onLiveText,
+    ueberlastWartezeitenMs: backoffs,
+  } = /** @type {KiAufruf & Pflichtwerte} */ (options);
   const apiKey = getApiKey();
   const streamen = typeof onLiveText === "function";
   const body = baueAnfrage(options, streamen);
@@ -349,6 +395,7 @@ async function callMistralRawUnthrottled(options) {
 async function betriebswerteOderAbbruch() {
   const { werte, profil, grund, modell } = await geltendeWerte();
   if (!werte) {
+    /** @type {Fehler} */
     const fehler = new Error(`Betriebswerte fehlen: ${grund || "unbekannt"}`);
     fehler.code = "config_missing";
     throw fehler;

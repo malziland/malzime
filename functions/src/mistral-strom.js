@@ -39,12 +39,15 @@ const { liveOhneHarteWoerter, ohneAngefangeneWoerter } = require("./minor-safety
    niemand (der Client pollt im 2-Sekunden-Takt). Fuer Tests umstellbar. */
 let liveIntervalMs = 2000;
 
+/** @param {number} [ms] */
 function _setLiveIntervalMsForTest(ms) {
   liveIntervalMs = typeof ms === "number" ? ms : 2000;
 }
 
-/* Der Text eines Stuecks. Analog zum Nicht-Stream-Pfad: multimodale Antworten
-   koennen ihn als Array von {type:"text"}-Teilen liefern. */
+/** Der Text eines Stuecks. Analog zum Nicht-Stream-Pfad: multimodale Antworten
+   koennen ihn als Array von {type:"text"}-Teilen liefern.
+   @param {unknown} delta
+   @returns {string} */
 function textAusDelta(delta) {
   if (typeof delta === "string") return delta;
   if (!Array.isArray(delta)) return "";
@@ -54,7 +57,9 @@ function textAusDelta(delta) {
     .join("");
 }
 
-/* Die Daten einer Zeile, oder undefined, wenn sie keine traegt. */
+/** Die Daten einer Zeile, oder undefined, wenn sie keine traegt.
+ * @param {string} zeile
+ * @returns {KiStueck|undefined} */
 function datenDerZeile(zeile) {
   if (!zeile.startsWith("data:")) return undefined; /* Leerzeilen, Kommentare */
   const nutzlast = zeile.slice(5).trim(); /* nimmt auch ein \r vor dem \n weg (CRLF) */
@@ -68,7 +73,9 @@ function datenDerZeile(zeile) {
   }
 }
 
-/* Traegt ein Datenstueck in den Stand der Antwort ein. */
+/** Traegt ein Datenstueck in den Stand der Antwort ein.
+ * @param {KiStueck} chunk
+ * @param {KiRohantwort} stand */
 function uebernimmStueck(chunk, stand) {
   pruefeFehlermeldung(chunk, stand.text);
   const choice = chunk.choices?.[0];
@@ -77,8 +84,11 @@ function uebernimmStueck(chunk, stand) {
   if (chunk.usage) stand.usage = chunk.usage; /* kommt im letzten Chunk */
 }
 
-/* Verarbeitet alle KOMPLETTEN Zeilen und gibt den Rest zurueck: Er wartet auf
-   den naechsten Chunk. */
+/** Verarbeitet alle KOMPLETTEN Zeilen und gibt den Rest zurueck: Er wartet auf
+   den naechsten Chunk.
+   @param {string} rohtext
+   @param {KiRohantwort} stand
+   @returns {string} */
 function uebernimmZeilen(rohtext, stand) {
   const zeilen = rohtext.split("\n");
   const rest = zeilen.pop();
@@ -86,12 +96,14 @@ function uebernimmZeilen(rohtext, stand) {
     const chunk = datenDerZeile(zeile);
     if (chunk !== undefined) uebernimmStueck(chunk, stand);
   }
-  return rest;
+  return /** @type {string} */ (rest); /* split liefert mindestens ein Stueck */
 }
 
-/* Eine Live-Welle, still bei Fehlern. Solange nicht einmal der Standard-Text
+/** Eine Live-Welle, still bei Fehlern. Solange nicht einmal der Standard-Text
    begonnen hat (standard === null), gibt es nichts zu melden — Beast beginnt
-   ohnehin erst nach dem Standard-Profil. */
+   ohnehin erst nach dem Standard-Profil.
+   @param {string} text
+   @param {LiveEmpfaenger} onLiveText */
 function sendeLiveWelle(text, onLiveText) {
   try {
     /* Kinderschutz: Karten mit einem Wort der harten Liste erscheinen live
@@ -116,13 +128,18 @@ function sendeLiveWelle(text, onLiveText) {
  * mitgefuehrt. Reisst die Uhr mitten im Strom, wirft der Reader einen
  * AbortError und der Text waere sonst mit dem Stack-Frame verloren — obwohl
  * darin ein fast vollstaendiges Ergebnis steht.
+ * @param {Response} res
+ * @param {LiveEmpfaenger} onLiveText
+ * @param {{ text?: string }} spur
+ * @returns {Promise<KiRohantwort>}
  */
 async function leseStreamAntwort(res, onLiveText, spur) {
-  const reader = res.body.getReader();
+  const reader = /** @type {ReadableStream<Uint8Array>} */ (res.body).getReader();
   /* {stream: true}: haelt unvollstaendige Mehrbyte-Sequenzen (Umlaute,
      Emojis) zurueck, bis die restlichen Bytes im naechsten Chunk ankommen —
      ohne das entstuenden Ersatzzeichen mitten im Text. */
   const decoder = new TextDecoder("utf-8");
+  /** @type {KiRohantwort} */
   const stand = { text: "", finishReason: "unknown", usage: {} };
   let zeilenRest = ""; /* noch nicht durch \n abgeschlossene SSE-Rohdaten */
   let letzteWelle = 0;

@@ -32,7 +32,12 @@ const { deleteImage } = require("./queue-storage");
 const WARTEN_HOECHSTENS_MS = 5000;
 const ZU_LANGE = Symbol("zu-lange");
 
-/** Wartet hoechstens WARTEN_HOECHSTENS_MS auf `vorgang`; dauert er laenger, kommt `ersatz` zurueck und eine Warnzeile. */
+/** Wartet hoechstens WARTEN_HOECHSTENS_MS auf `vorgang`; dauert er laenger, kommt `ersatz` zurueck und eine Warnzeile.
+ * @template T
+ * @param {Promise<T>} vorgang
+ * @param {string} warnung
+ * @param {T} ersatz
+ * @returns {Promise<T>} */
 async function hoechstens(vorgang, warnung, ersatz) {
   let uhr = null;
   const zuLange = new Promise((fertig) => {
@@ -58,7 +63,7 @@ async function hoechstens(vorgang, warnung, ersatz) {
  * liegen bleiben darf; ein Platz, der nicht zurueckkommt, kostet hoechstens
  * 60 Minuten Kapazitaet.
  *
- * @param {{ zaehlerStempel?: number, imagePath?: string|null }} auftrag
+ * @param {{ zaehlerStempel?: number|null, imagePath?: string|null }} auftrag
  *   die Marke des Einlasses und der Pfad des Fotos (ein Auftragsdokument
  *   passt so, wie es ist). Ohne Pfad wird nur der Platz freigegeben.
  * @returns {Promise<boolean>} ob das Foto weg ist (wie deleteImage: `true`

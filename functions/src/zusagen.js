@@ -37,6 +37,7 @@ const VORWARNUNG_TAGE = 7;
    einen Termin, deshalb drei Wochen statt einer. */
 const VORWARNUNG_HANDPRUEFUNG_TAGE = 21;
 
+/** @type {Record<string, number>} */
 const MONATE = {
   Januar: 0,
   Februar: 1,
@@ -64,16 +65,20 @@ const BARRIEREFREIHEIT_MUSTER =
  * Liest das ZDR-Pruefdatum aus dem HTML der Datenschutzerklaerung.
  * Gibt `null` zurueck, wenn es fehlt oder die Formulierung geaendert wurde —
  * beide Waechter behandeln das als Fehlerfall, nicht als „alles in Ordnung".
+ * @param {string} html
  */
 function leseZdrPruefdatum(html) {
   return leseDatum(html, PRUEFDATUM_MUSTER);
 }
 
-/** Liest das Pruefdatum aus dem HTML der Erklaerung zur Barrierefreiheit. */
+/** Liest das Pruefdatum aus dem HTML der Erklaerung zur Barrierefreiheit.
+ * @param {string} html */
 function leseBarrierefreiheitsPruefdatum(html) {
   return leseDatum(html, BARRIEREFREIHEIT_MUSTER);
 }
 
+/** @param {string} html
+ * @param {RegExp} muster */
 function leseDatum(html, muster) {
   const treffer = String(html || "").match(muster);
   if (!treffer) return null;
@@ -87,6 +92,9 @@ function leseDatum(html, muster) {
 /**
  * Bewertet ein Pruefdatum gegen die Frist.
  * `jetzt` ist injizierbar, damit Tests nicht von der echten Uhr abhaengen.
+ * @param {Date} datum
+ * @param {number} [jetzt]
+ * @param {number} [vorwarnungTage]
  */
 function bewerteFrist(datum, jetzt = Date.now(), vorwarnungTage = VORWARNUNG_TAGE) {
   const tageAlt = Math.floor((jetzt - datum.getTime()) / 86400000);
@@ -100,7 +108,8 @@ function bewerteFrist(datum, jetzt = Date.now(), vorwarnungTage = VORWARNUNG_TAG
   };
 }
 
-/** Formatiert ein Datum als „11. August 2026" fuer Meldungstexte. */
+/** Formatiert ein Datum als „11. August 2026" fuer Meldungstexte.
+ * @param {Date} datum */
 function formatiereDatum(datum) {
   const monat = Object.keys(MONATE).find((m) => MONATE[m] === datum.getMonth());
   return `${datum.getDate()}. ${monat} ${datum.getFullYear()}`;

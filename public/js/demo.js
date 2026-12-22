@@ -19,11 +19,12 @@ import { logClientError } from "./error-logger.js";
    trotzdem nicht mehr wörtlich. */
 const DEMO_BUSTER = "?v=2026122205";
 
-/* 2026-08-13: Die KI-Kennzeichnung ist in die Pixel gebrannt (Pflicht seit
+/** 2026-08-13: Die KI-Kennzeichnung ist in die Pixel gebrannt (Pflicht seit
    08/2026 — ein CSS-Etikett verschwindet, sobald jemand das Bild speichert).
    Ein gebranntes Zeichen kann nicht mitübersetzen: Bei englischer Oberfläche
    stand trotzdem „KI ERSTELLT" im Bild. Deshalb zwei Dateisätze, die Pfade
-   liegen als Übersetzungsschlüssel (`demo.full.*`) in den Locale-Dateien. */
+   liegen als Übersetzungsschlüssel (`demo.full.*`) in den Locale-Dateien.
+   @param {string} key */
 function demoBildPfad(key) {
   const pfad = t(`demo.full.${key}`);
   /* Fällt der Schlüssel aus (Locale unvollständig), lieber die deutsche Fassung
@@ -49,7 +50,7 @@ export function initDemo(bereit = Promise.resolve()) {
       /* v3.0: Klang-Aktivierung direkt in der Klick-Geste — nach dem ersten
          `await` wäre die Nutzer-Aktivierung für den AudioContext verfallen. */
       klangAktivieren();
-      const key = btn.dataset.demo;
+      const key = /** @type {HTMLElement} */ (btn).dataset.demo;
       if (!key || !DEMO_KEYS.includes(key)) return;
       /* Pfad ERST nach dem Warten auflösen — er haengt an der Sprache, und die
          steht erst fest, wenn die Uebersetzung da ist. */
@@ -58,10 +59,11 @@ export function initDemo(bereit = Promise.resolve()) {
   });
 }
 
-/* P1-K05: Nur ein wirklich geliefertes Bild zaehlt. Eine Fehlerseite (404, 503)
+/** P1-K05: Nur ein wirklich geliefertes Bild zaehlt. Eine Fehlerseite (404, 503)
    oder die Anmeldeseite eines Schul-WLANs kommt ebenfalls als Antwort an —
    sie wurde bis dahin als Foto weitergereicht, und das Kind las „Bild konnte
-   nicht geoeffnet werden“ statt „Verbindung pruefen“. */
+   nicht geoeffnet werden“ statt „Verbindung pruefen“.
+   @param {string} url */
 async function holeBild(url) {
   const antwort = await fetch(url);
   if (!antwort.ok) throw new Error(`HTTP ${antwort.status}`);
@@ -73,6 +75,8 @@ async function holeBild(url) {
 /* P1-K03: Haengt das Laden, gibt es nach dieser Zeit die Verbindungsmeldung. */
 const LADE_FRIST_MS = 60000;
 
+/** @param {string} url
+ * @param {string} name */
 async function loadDemoImage(url, name) {
   /* BUG-2026-10-03-45: Das Bild wird erst geladen, dann analysiert — im
      Schul-WLAN dauert das. Kommt in dieser Zeit eine neuere Auswahl (ein
@@ -154,6 +158,6 @@ async function loadDemoImage(url, name) {
     /* BUG-2026-08-20-02 (Nachlauf): `demo` steht nicht auf der Feldliste des
        Loggers und waere stillschweigend verlorengegangen — welches Beispielbild
        es traf, gehoert aber genau zur Diagnose. Darum in `errorDetail`. */
-    logClientError(err, { phase: "demo-image-load", errorDetail: `demo=${name}`.slice(0, 60) });
+    logClientError(/** @type {Error} */ (err), { phase: "demo-image-load", errorDetail: `demo=${name}`.slice(0, 60) });
   }
 }

@@ -43,14 +43,20 @@ const WARTUNG_MAX_MS = STUNDE_MS;
    Tagen ist ein fehlendes Lebenszeichen selbst ein ERROR. */
 const ERINNERUNG_AUSGELIEFERT_MS = Date.parse("2026-08-12T00:00:00Z");
 
+/** @param {unknown} wert */
 const zahl = (wert) => (typeof wert === "number" && Number.isFinite(wert) ? wert : 0);
+/** @param {number} ms */
 const alsZeit = (ms) => new Date(ms).toISOString();
 
 /* Jede Pruefung bekommt die Daten des Dokuments (oder null) und gibt die
    faelligen Meldungen zurueck: { seit, error, hinweis, … }. `seit` ist der
    Beginn der Stoerung — eine neue Stoerung meldet auch innerhalb von 24 h. */
 
+/** @param {Waechterdaten} daten
+ * @param {number} jetzt
+ * @returns {Stoerung[]} */
 function pruefeErinnerung(daten, jetzt) {
+  /** @type {Stoerung[]} */
   const meldungen = [];
   /* OPS-2026-08-13-44: auf letzterErfolg schauen, nicht letzterLauf — sonst
      hält eine Erinnerung, die NUR läuft aber scheitert (Seite nicht lesbar,
@@ -94,6 +100,10 @@ function pruefeErinnerung(daten, jetzt) {
   return meldungen;
 }
 
+/** @param {Waechterdaten} daten
+ * @param {number} jetzt
+ * @param {Verweis} ref
+ * @returns {Promise<Stoerung[]>} */
 async function pruefeTageswache(daten, jetzt, ref) {
   const stand = zahl(daten && daten.letzterLauf) || zahl(daten && daten.beobachtetSeit);
   if (!stand) {
@@ -108,7 +118,7 @@ async function pruefeTageswache(daten, jetzt, ref) {
     {
       seit: stand,
       error: "tageswache-lebenszeichen-veraltet",
-      letzterLauf: daten.letzterLauf ? alsZeit(stand) : null,
+      letzterLauf: /** @type {Felder} */ (daten).letzterLauf ? alsZeit(stand) : null,
       alterTage: Math.floor((jetzt - stand) / TAG_MS),
       hinweis:
         "Die taegliche Wache (laufzeitWache, 7:20 Uhr) ist seit ueber zwei Tagen nicht zu Ende gelaufen. " +
@@ -117,6 +127,9 @@ async function pruefeTageswache(daten, jetzt, ref) {
   ];
 }
 
+/** @param {Waechterdaten} daten
+ * @param {number} jetzt
+ * @returns {Stoerung[]} */
 function pruefeWartungsmodus(daten, jetzt) {
   if (!daten || !daten.enabled) return [];
   /* Ohne Zeitpunkt (von Hand in der Konsole gesetzt) ist die Dauer unbekannt —
@@ -135,6 +148,7 @@ function pruefeWartungsmodus(daten, jetzt) {
   ];
 }
 
+/** @type {Beobachtung[]} */
 const BEOBACHTET = [
   { pfad: "config/erinnerung", was: "das Lebenszeichen der Erinnerung", pruefe: pruefeErinnerung },
   { pfad: TAGESWACHE_DOC, was: "das Lebenszeichen der taeglichen Wache", pruefe: pruefeTageswache },
@@ -142,13 +156,16 @@ const BEOBACHTET = [
 ];
 
 /* Zuletzt gemeldet, je Meldung — Rueckfall, falls `stats/waechter` klemmt. */
+/** @type {Map<string, number>} */
 const zuletztGemeldet = new Map();
 
+/** @param {Stoerung} stoerung
+ * @param {number} jetzt */
 async function meldeHoechstensTaeglich({ seit, ...meldung }, jetzt) {
   const ref = datenbank().doc(MARKEN_DOC);
   let marke = 0;
   try {
-    const snap = await mitZeitgrenze(ref.get());
+    const snap = /** @type {Stand<Felder>} */ (await mitZeitgrenze(ref.get()));
     marke = zahl(snap.exists && snap.data()[meldung.error]);
   } catch (_) {
     /* Nicht lesbar: Es gilt, was diese Instanz weiss. */
@@ -168,8 +185,11 @@ async function meldeHoechstensTaeglich({ seit, ...meldung }, jetzt) {
    (OPS-2026-10-03-25) — gezaehlt je Instanz mit der Schwelle des
    Aufraeumdienstes (er reicht sie herein). Ein einzelner Lauf ist eine
    Warnung; bleibt es dabei, ist der Waechter blind: ein Fehler je Lauf. */
+/** @type {Map<string, number>} */
 const laeufeUnlesbar = new Map();
 
+/** @param {Beobachtung} b
+ * @param {number} laeufeBisAlarm */
 async function beobachte({ pfad, was, pruefe }, laeufeBisAlarm) {
   const jetzt = Date.now();
   try {
@@ -187,7 +207,7 @@ async function beobachte({ pfad, was, pruefe }, laeufeBisAlarm) {
         step: "reap",
         warning: "lebenszeichen-nicht-lesbar",
         dokument: pfad,
-        error: err.message,
+        error: /** @type {Fehler} */ (err).message,
       })
     );
     if (laeufe >= laeufeBisAlarm) {
@@ -208,7 +228,8 @@ async function beobachte({ pfad, was, pruefe }, laeufeBisAlarm) {
 }
 
 /** Ein Durchgang ueber ALLE beobachteten Dokumente (der Name stammt aus der
- *  Zeit, als es nur die Erinnerung war). Wirft nie. */
+ *  Zeit, als es nur die Erinnerung war). Wirft nie.
+ * @param {number} laeufeBisAlarm */
 async function pruefeErinnerungsLebenszeichen(laeufeBisAlarm) {
   await Promise.all(BEOBACHTET.map((b) => beobachte(b, laeufeBisAlarm)));
 }
@@ -220,7 +241,11 @@ async function schreibeTageswacheLebenszeichen() {
     await mitZeitgrenze(datenbank().doc(TAGESWACHE_DOC).set({ letzterLauf: Date.now() }, { merge: true }));
   } catch (err) {
     console.warn(
-      JSON.stringify({ severity: "WARNING", warning: "tageswache-lebenszeichen-fehlgeschlagen", error: err.message })
+      JSON.stringify({
+        severity: "WARNING",
+        warning: "tageswache-lebenszeichen-fehlgeschlagen",
+        error: /** @type {Fehler} */ (err).message,
+      })
     );
   }
 }

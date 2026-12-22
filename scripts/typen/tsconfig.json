@@ -1,0 +1,18 @@
+{
+  "compilerOptions": {
+    "noEmit": true,
+    "allowJs": true,
+    "checkJs": true,
+    "strict": true,
+    "noFallthroughCasesInSwitch": true,
+    "allowUmdGlobalAccess": true,
+    "target": "es2023",
+    "lib": ["es2023", "dom", "dom.iterable"],
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "types": ["leaflet"],
+    "typeRoots": ["../../node_modules/@types"]
+  },
+  "include": ["../../public/*.js", "../../public/js/**/*.js", "./*.d.ts"],
+  "exclude": ["../../public/foto-helfer-sw.js"]
+}

@@ -54,6 +54,7 @@ const ENDE_SCHLUESSEL = "malzime.sauberBeendet";
 const FENSTER_MS = 60 * 1000;
 const SCHWELLE = 3;
 
+/** @param {string} schluessel */
 function lies(schluessel) {
   try {
     return sessionStorage.getItem(schluessel);
@@ -62,6 +63,8 @@ function lies(schluessel) {
   }
 }
 
+/** @param {string} schluessel
+ * @param {string} wert */
 function schreibe(schluessel, wert) {
   try {
     sessionStorage.setItem(schluessel, wert);
@@ -74,6 +77,7 @@ function schreibe(schluessel, wert) {
  * Hält fest, wie weit die Seite gekommen ist. Stirbt sie danach, steht in der
  * Meldung, an welcher Stelle — das ist der Unterschied zwischen „irgendwo" und
  * einer verwertbaren Spur.
+ * @param {string} name
  */
 export function merkePhase(name) {
   schreibe(PHASE_SCHLUESSEL, String(name).slice(0, 40));
@@ -83,8 +87,8 @@ export function merkePhase(name) {
  * Muss als eine der ERSTEN Zeilen beim Seitenstart laufen — sonst zählt ein
  * Absturz, der vor diesem Aufruf passiert, gar nicht mit.
  *
- * @param {object} haken
- * @param {Function} haken.verwirfAuftrag  wird bei erkannter Schleife gerufen
+ * @param {{ verwirfAuftrag?: () => void }} [haken] `verwirfAuftrag` wird bei
+ *   erkannter Schleife gerufen
  * @returns {boolean} true, wenn eine Schleife erkannt wurde
  */
 export function initAbsturzWache({ verwirfAuftrag } = {}) {
@@ -110,10 +114,11 @@ export function initAbsturzWache({ verwirfAuftrag } = {}) {
        stumm, statt den Start zu gefährden. */
   }
 
+  /** @type {number[]} */
   let starts = [];
   try {
     const roh = lies(STARTS_SCHLUESSEL);
-    if (roh) starts = JSON.parse(roh).filter((z) => typeof z === "number");
+    if (roh) starts = JSON.parse(roh).filter((/** @type {unknown} */ z) => typeof z === "number");
   } catch (_err) {
     starts = [];
   }

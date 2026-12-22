@@ -89,8 +89,8 @@ describe("Vertrag der Fehlermeldung (logClientError)", () => {
   test("kein Aufruf erfindet ein Kontext-Feld, das der Logger verwirft", () => {
     const verstoesse = [];
     for (const { pfad, argumente } of stellen) {
-      /* `${name}` in einer Textvorlage ist kein Feld. */
-      const ohnePlatzhalter = argumente.replace(/\$\{[^}]*\}/g, "");
+      /* `${name}` in einer Textvorlage ist kein Feld, eine Typangabe im Kommentar auch nicht. */
+      const ohnePlatzhalter = argumente.replace(/\$\{[^}]*\}|\/\*[\s\S]*?\*\//g, "");
       if (!ohnePlatzhalter.includes("{")) continue;
       const objekt = ohnePlatzhalter.slice(ohnePlatzhalter.indexOf("{") + 1);
       /* Auch die Kurzschreibweise (`traceId,` statt `traceId: traceId,`): Bis

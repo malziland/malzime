@@ -38,7 +38,7 @@ const JOB_ID_MUSTER = /^[A-Za-z0-9]{20}$/;
    fälschlich als verlassen gilt. */
 const TOUCH_MINDESTABSTAND_MS = 30_000;
 
-/* Wartezeit-Schätzung aus der Warteschlangen-Position.
+/** Wartezeit-Schätzung aus der Warteschlangen-Position.
 
    FEATURE-2026-08-29-02: Rechnet mit der GEMESSENEN Dauer der letzten Läufe
    statt mit `QUEUE_AVG_JOB_SECONDS`. Die feste Zahl stammte vom 23.05. und war
@@ -46,7 +46,8 @@ const TOUCH_MINDESTABSTAND_MS = 30_000;
    stimmt, ist schlechter als keine.
 
    `null` heißt ausdrücklich „keine belastbare Zeitangabe" (zu wenige oder zu
-   alte Messwerte). Der Client zeigt dann die Position, die immer stimmt. */
+   alte Messwerte). Der Client zeigt dann die Position, die immer stimmt.
+   @param {number} position */
 async function etaForPosition(position) {
   const { sekunden, frisch, gemessen } = await dauerJeAnalyse(await isGemesseneDauerAn());
   if (gemessen && !frisch) return null;
@@ -71,7 +72,7 @@ async function isGemesseneDauerAn() {
   }
 }
 
-/* PRIV-2026-10-03-57: Der Browser meldet einen Job ab, den er nicht mehr
+/** PRIV-2026-10-03-57: Der Browser meldet einen Job ab, den er nicht mehr
    abholt — jemand hat ein anderes Foto gewählt. Ohne Abmeldung liefe die
    Analyse des verworfenen Fotos trotzdem (ein KI-Aufruf, ein Platz im
    Stundenkontingent), bis die Karenz des Aufräumdienstes greift.
@@ -85,7 +86,10 @@ async function isGemesseneDauerAn() {
 
    Danach dieselbe Rücknahme wie im Aufräumdienst (ruecknahme.js): Bild
    löschen und Platz im Stundenkontingent zurückgeben. Der Aufrufer wertet die
-   Antwort nicht aus; scheitert etwas, räumt der Aufräumdienst wie bisher. */
+   Antwort nicht aus; scheitert etwas, räumt der Aufräumdienst wie bisher.
+   @param {Auftrag} job
+   @param {string} token
+   @param {Antwort} res */
 async function verwerfeAufWunsch(job, token, res) {
   if (!ticketPasst(job, token)) {
     res.status(403).json({ error: "Forbidden" });
@@ -104,33 +108,37 @@ async function verwerfeAufWunsch(job, token, res) {
       JSON.stringify({
         severity: "WARNING",
         warning: "job-abmelden-fehlgeschlagen",
-        code: (err && err.code) || null,
-        art: (err && err.name) || null,
+        code: (err && /** @type {Fehler} */ (err).code) || null,
+        art: (err && /** @type {Fehler} */ (err).name) || null,
       })
     );
   }
   res.status(200).json({ verworfen });
 }
 
-/* Ohne Einstellungssatz (07.10.2026): Fristen und Wartezeit kommen aus dem
+/** Ohne Einstellungssatz (07.10.2026): Fristen und Wartezeit kommen aus dem
    Satz; fehlt er, werfen die Stellen, die ihn brauchen. Bisher blieb das
    ungefangen — der Browser bekam einen Serverfehler, und jede Abfrage (alle
    zwei Sekunden je wartendem Geraet) schrieb eine Fehlerzeile in den Alarm.
    Jetzt: 503, eine Warnung ohne Auftragsnummer. Der Browser fragt weiter wie
    bei jeder kurzen Stoerung; den Alarm zum fehlenden Satz loesen der Einlass
-   und die Satz-Wache aus, nicht jede einzelne Abfrage. */
+   und die Satz-Wache aus, nicht jede einzelne Abfrage.
+   @param {Anfrage} req
+   @param {Antwort} res */
 async function handleJobStatus(req, res) {
   try {
     await beantworte(req, res);
   } catch (err) {
-    if (!err || err.code !== "config_missing") throw err;
+    if (!err || /** @type {Fehler} */ (err).code !== "config_missing") throw err;
     console.log(JSON.stringify({ severity: "WARNING", warning: "job-status-ohne-einstellungssatz" }));
     res.status(503).json({ error: "config_missing" });
   }
 }
 
-/* Prueft Methode und Auftragsnummer, bevor irgendetwas gelesen wird.
-   Liefert den Eingabefehler oder null. */
+/** Prueft Methode und Auftragsnummer, bevor irgendetwas gelesen wird.
+   Liefert den Eingabefehler oder null.
+   @param {Anfrage} req
+   @param {string} jobId */
 function eingabeFehler(req, jobId) {
   if (req.method !== "GET" && req.method !== "DELETE") return { status: 405, error: "Method not allowed" };
   if (!jobId) return { status: 400, error: "Missing jobId" };
@@ -148,9 +156,14 @@ function eingabeFehler(req, jobId) {
   return null;
 }
 
-/* Eine Angabe aus der Adresse, nur als Text — Listen und Objekte zaehlen nicht. */
+/** Eine Angabe aus der Adresse, nur als Text — Listen und Objekte zaehlen nicht.
+ * @param {Anfrage} req
+ * @param {string} name */
 const angabe = (req, name) => (req.query && typeof req.query[name] === "string" ? req.query[name] : "");
 
+/** @param {Auftrag} job
+ * @param {string} jobId
+ * @param {Antwort} res */
 async function antworteWartend(job, jobId, res) {
   /* Liveness-Herzschlag: Dieser Poll belegt, dass der Client noch da ist.
      SEC-2026-08-13-C: NICHT bei jedem Poll schreiben. Vorher war /api/job-status
@@ -171,14 +184,17 @@ async function antworteWartend(job, jobId, res) {
   });
 }
 
-/* v3.0 Phase 1: Der bereits angekommene Live-Profiltext, sobald der
+/** v3.0 Phase 1: Der bereits angekommene Live-Profiltext, sobald der
    Worker ihn ins Job-Dokument gelegt hat (fest eingebaut seit 10.09.2026,
    vorher Flag `useLiveText`). Er ist ein Vorgriff auf das `result` und
    unterliegt deshalb DEMSELBEN PRIV-003-Abhol-Ticket wie das fertige
    Ergebnis — der Client schickt das Ticket ohnehin bei jedem Poll mit.
-   Vor der ersten Welle fehlen die Felder einfach. */
+   Vor der ersten Welle fehlen die Felder einfach.
+   @param {Auftrag} job
+   @param {string} token */
 async function liveVorgriff(job, token) {
   if (typeof job.liveText !== "string" || !ticketPasst(job, token)) return {};
+  /** @type {Partial<Statusantwort>} */
   const felder = { liveText: job.liveText };
   /* DOC-2026-08-13-FE-08: Zeitstempel des Live-Text-Stands. Der Client wertet
      ihn derzeit nicht aus (Teil des Live-Text-Protokolls, für Reihenfolge/
@@ -200,12 +216,15 @@ async function liveVorgriff(job, token) {
      Ticket-Block wie die Texte. Sie sind derselbe Vorgriff auf `result`
      und unterliegen damit derselben PRIV-003-Bindung; ein zweiter
      Pruefpfad waere eine zweite Stelle, an der man ihn vergessen kann. */
-  for (const feld of ["liveKartenStandard", "liveKartenBeast"]) {
+  for (const feld of /** @type {const} */ (["liveKartenStandard", "liveKartenBeast"])) {
     if (Array.isArray(job[feld])) felder[feld] = job[feld];
   }
   return felder;
 }
 
+/** @param {Auftrag} job
+ * @param {string} token
+ * @param {Antwort} res */
 async function antworteLaufend(job, token, res) {
   /* Der Job läuft bereits — die Restzeit ist die Dauer einer Analyse. */
   const laufend = await dauerJeAnalyse(await isGemesseneDauerAn());
@@ -218,7 +237,10 @@ async function antworteLaufend(job, token, res) {
   res.status(200).json({ ...stand, ...vorgriff });
 }
 
-/* Je Zustand des Auftrags eine Antwort; unbekannte Zustaende gelten als gescheitert. */
+/** Je Zustand des Auftrags eine Antwort; unbekannte Zustaende gelten als gescheitert.
+ * @param {Auftrag} job
+ * @param {{ jobId: string, token: string }} anfrage
+ * @param {Antwort} res */
 async function beantworteStand(job, { jobId, token }, res) {
   if (job.status === "queued") return antworteWartend(job, jobId, res);
   if (job.status === "processing") return antworteLaufend(job, token, res);
@@ -233,6 +255,8 @@ async function beantworteStand(job, { jobId, token }, res) {
   res.status(200).json({ status: "failed", errorReason: job.errorReason || "unknown" });
 }
 
+/** @param {Anfrage} req
+ * @param {Antwort} res */
 async function beantworte(req, res) {
   const jobId = angabe(req, "jobId");
   const abgelehnt = eingabeFehler(req, jobId);

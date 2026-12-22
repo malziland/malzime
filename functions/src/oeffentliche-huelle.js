@@ -8,7 +8,7 @@
  * keine Antwort im Zwischenspeicher des Browsers, keine gepackten Anfragen.
  */
 
-/* PRIV-2026-09-10-06: Keine Antwort unserer oeffentlichen Schnittstellen darf
+/** PRIV-2026-09-10-06: Keine Antwort unserer oeffentlichen Schnittstellen darf
    im Zwischenspeicher des Browsers liegen bleiben — allen voran das fertige
    Profil aus job-status. Die Datenschutzerklaerung sagt, dass nach dem
    Schliessen der Seite im Browser nichts mehr da ist; ohne diese Kopfzeile war
@@ -27,7 +27,9 @@
    nicht einstellbar) — der Speicher ist dann schon belegt. Verhindert wird
    nur, dass das Programm mit dem Rumpf weiterarbeitet, und der Versuch steht
    im Protokoll. docs/SECURITY-MODEL.md, Restrisiko 9;
-   gepackte-anfragen.test.js. */
+   gepackte-anfragen.test.js.
+   @param {(req: Anfrage, res: Antwort) => void|Promise<void>} handler
+   @returns {(req: Anfrage, res: Antwort) => void|Promise<void>} */
 function ohneZwischenspeicher(handler) {
   return (req, res) => {
     res.setHeader("Cache-Control", "no-store");

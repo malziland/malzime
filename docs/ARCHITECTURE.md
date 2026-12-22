@@ -250,6 +250,7 @@ Für Google Cloud Tasks gibt es keinen Emulator. Im Lokal-Modus (`QUEUE_LOCAL=1`
 | `job-pipelines.js` | Der Analyseweg eines Auftrags (`runPipeline`): ein Aufruf an Mistral Large liefert Beschreibung und beide Profile, danach die Beast-Werbung |
 | `ueberlast.js` | Was ein Mistral-Aufruf tut, wenn Mistral ablehnt (429) oder kurz weg ist (502, 503, 504); was beim Werbe-Aufruf als kurzer Aussetzer gilt |
 | `verbindungsfehler.js` | Verbindungsabriss zu einem fremden Dienst: erkennen, einmal neu versuchen, schon gelesenen Text retten, Grund protokollieren — nur Code und Kurztext, nie Adressen |
+| `protokoll-ohne-inhalt.js` | Fehlermeldungen und Kartennamen fürs Betriebsprotokoll, nie mit Text der KI |
 | `json-repair.js` | Defensiver JSON-Parser (direkt → heuristisch → json5 → Truncation-Recovery) |
 | `json-abgeschnitten.js` | Letzte Stufe davon: eine mitten im Text abgebrochene Antwort retten |
 | `throttle.js` | In-Memory-Semaphore + Token-Bucket gegen Mistral-Bursts (seit v1.7.0 in `mistral.js` aktiv) |
@@ -276,6 +277,7 @@ Für Google Cloud Tasks gibt es keinen Emulator. Im Lokal-Modus (`QUEUE_LOCAL=1`
 | `lokale-schalter.js` | Schalter nur für lokale Läufe (`MISTRAL_MOCK`, `QUEUE_LOCAL`, `NTFY_STUMM`): wirken nie in der Produktion; steht dort einer auf 1, startet `index.js` nicht |
 | `job-helfer.js` | Kleine Entscheidungen im Analyseablauf (Werbe-Schalter, Fehlerarten, Ersatzbeschreibung) |
 | `minor-safety.js` | Kinderschutz-Filter für Werbekategorien bei möglicherweise Minderjährigen (Schwelle mit Puffer: `SCHUTZ_BIS`) |
+| `minor-safety-fliesstext.js` | Was mit einem Treffer in Fazit, Kartentext oder Überschrift geschieht: melden, Satz entfernen, feste Überschrift, Karte löschen; die Wortprüfungen kommen aus `minor-safety.js` |
 | `minor-safety-saetze.js` | Ganze Sätze mit einem Wort der harten Liste entfernen (bei möglicherweise Minderjährigen) und die Live-Anzeige davon frei halten; die Wortprüfung kommt aus `minor-safety.js` |
 | `profil-texte.js` | Die eine Liste der Textfelder eines Profils (Fazit, Kartentext, Überschrift), die der Kinderschutz prüft |
 | `minor-safety-woerter.js` | Wortlisten des Kinderschutz-Filters: je Thema deutsch und englisch, „nur als Werbe-Eintrag“, harmlose Wendungen (reine Daten, angewandt von `minor-safety.js`) |
@@ -291,6 +293,7 @@ Für Google Cloud Tasks gibt es keinen Emulator. Im Lokal-Modus (`QUEUE_LOCAL=1`
 | `erinnerungs-waechter.js` | Wächter über Läufe und Zustände, deren Ausfall sonst niemand meldet: Lebenszeichen der Erinnerung und der täglichen Wache, nicht zugestellter Push der Erinnerung, Wartungsmodus länger als 60 Minuten an (vom Aufräumdienst je Lauf gerufen) |
 | `wachen-hilfen.js` | Was mehrere Wachen brauchen: Zeitgrenze um Datenbank-Zugriffe, Wiener Uhrzeit für die Nachrichten |
 | `modell-einstellungen.js` | Erlaubte Mistral-Modelle und was am Aufruf je Modell anders ist; Nano nur mit bestätigter Datenschutz-Zusage (weitergereicht von `config.js`) |
+| `betriebsprofil-lesen.js` | Ein Lesevorgang des Einstellungsdokuments mit Zeitgrenze (von `betriebsprofil.js` gerufen); meldet die Dauer einer zu späten Antwort |
 | `betriebsprofil-kopplung.js` | Welche Werte eines Satzes zusammenpassen müssen (reine Rechnung, von `betriebsprofil.js` aufgerufen) |
 | `produktiv-satz.js` | Betriebswerte für den echten Betrieb — Quelle für `config/betriebsprofil` |
 | `test-satz.js` | Einstellungssatz für die Tests |

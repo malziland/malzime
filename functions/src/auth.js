@@ -19,10 +19,18 @@ const crypto = require("crypto");
 const ZWECK_TOKEN = "token";
 const ZWECK_NONCE = "nonce";
 
+/** @param {string} zweck
+ * @param {string} action
+ * @param {number|string} expires
+ * @param {string} secret */
 function signiere(zweck, action, expires, secret) {
   return crypto.createHmac("sha256", secret).update(`${zweck}.${action}.${expires}`).digest("hex");
 }
 
+/** @param {string} action
+ * @param {string} secret
+ * @param {number} ttlMs
+ * @param {string} [zweck] */
 function createAdminToken(action, secret, ttlMs, zweck = ZWECK_TOKEN) {
   if (typeof ttlMs !== "number" || !(ttlMs > 0)) {
     throw new Error("createAdminToken: ticketGueltigkeitMs fehlt");
@@ -34,6 +42,10 @@ function createAdminToken(action, secret, ttlMs, zweck = ZWECK_TOKEN) {
 /**
  * Validiert einen HMAC-signierten Admin-Token.
  * Prueft: Format, Ablaufzeit, Action-Bindung, Signatur (timing-safe).
+ * @param {unknown} token
+ * @param {string} action
+ * @param {string} secret
+ * @param {string} [zweck]
  */
 function verifyAdminToken(token, action, secret, zweck = ZWECK_TOKEN) {
   if (!token || typeof token !== "string") return false;
@@ -58,6 +70,8 @@ const NONCE_TTL_MS = 5 * 60 * 1000; // 5 Minuten
 /**
  * Erstellt eine kurzlebige Nonce fuer Admin-Bestaetigungsseiten (SEC-001).
  * Format: {expires}.{signature} — wie ein Token, aber mit 5 Min TTL.
+ * @param {string} action
+ * @param {string} secret
  */
 function createNonce(action, secret) {
   return createAdminToken(action, secret, NONCE_TTL_MS, ZWECK_NONCE);
@@ -65,6 +79,9 @@ function createNonce(action, secret) {
 
 /**
  * Validiert eine Nonce. Wrapper um verifyAdminToken.
+ * @param {unknown} nonce
+ * @param {string} action
+ * @param {string} secret
  */
 function verifyNonce(nonce, action, secret) {
   return verifyAdminToken(nonce, action, secret, ZWECK_NONCE);
@@ -84,6 +101,7 @@ function verifyNonce(nonce, action, secret) {
  * Bibliothek den Schreibvorgang von selbst und meldet ALREADY_EXISTS ueber den
  * eigenen Eintrag. Als eigener gilt er nur mit der Zufallszahl DIESES Aufrufs;
  * jeder weitere Aufruf hat eine andere und bleibt abgewiesen.
+ * @param {string} nonce
  */
 async function consumeNonce(nonce) {
   const { datenbank } = require("./db");
@@ -94,16 +112,16 @@ async function consumeNonce(nonce) {
     await ref.create({ usedAt: Date.now(), aufruf });
     return true;
   } catch (err) {
-    if (err.code === 6) {
+    if (/** @type {Fehler} */ (err).code === 6) {
       /* ALREADY_EXISTS. Nicht nachlesbar heisst: abgewiesen. */
       try {
-        const snap = await ref.get();
+        const snap = /** @type {Stand<{ aufruf?: string }>} */ (await ref.get());
         return Boolean(snap.exists && snap.data().aufruf === aufruf);
       } catch (_) {
         return false;
       }
     }
-    console.log(JSON.stringify({ warning: "nonce-store-error", error: err.message }));
+    console.log(JSON.stringify({ warning: "nonce-store-error", error: /** @type {Fehler} */ (err).message }));
     return false; // fail-closed
   }
 }
@@ -127,6 +145,7 @@ async function cleanupNonces() {
  * Realitaets-Checks (KA-02): Im Job-Dokument liegt NUR der Hash, nie das
  * Ticket selbst — wer die Datenbank liest, kann daraus kein gueltiges
  * Ticket rekonstruieren (dieselbe Philosophie wie beim resultToken-Vergleich).
+ * @param {unknown} value
  */
 function sha256Hex(value) {
   return crypto.createHash("sha256").update(String(value)).digest("hex");
@@ -137,6 +156,8 @@ function sha256Hex(value) {
  * Verhindert Timing-Seitenkanaele, ueber die ein Angreifer ein Secret
  * byteweise rekonstruieren koennte. Ein Laengen-Mismatch wird frueh und
  * ohne Vergleich abgefangen — die Laenge ist ohnehin kein Geheimnis.
+ * @param {unknown} a
+ * @param {unknown} b
  */
 function safeCompare(a, b) {
   if (typeof a !== "string" || typeof b !== "string") return false;

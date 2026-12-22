@@ -50,10 +50,12 @@ const ERROR_ENDPOINT = apiUrl("/api/errors");
    der juengste Fehler ist der, der zum aktuellen Zustand passt. */
 const WARTESCHLANGE_MAX = 10;
 
-/* Reiner Arbeitsspeicher — bewusst kein sessionStorage, kein localStorage.
-   Siehe Modul-Kommentar. */
+/** Reiner Arbeitsspeicher — bewusst kein sessionStorage, kein localStorage.
+   Siehe Modul-Kommentar.
+   @type {object[]} */
 let warteschlange = [];
 
+/** @param {object} payload */
 function zurueckstellen(payload) {
   warteschlange.push(payload);
   if (warteschlange.length > WARTESCHLANGE_MAX) {
@@ -74,6 +76,7 @@ function zurueckstellen(payload) {
    nur im Arbeitsspeicher. */
 const NACHSENDE_PAUSEN_MS = [15000, 60000, 180000];
 let nachsendeVersuche = 0;
+/** @type {Zeitgeber|null} */
 let nachsendeUhr = null;
 
 function planeNachsenden() {
@@ -102,6 +105,7 @@ export function offeneMeldungen() {
  * durchgeht. Beachte: `fetch` lehnt einen echten Netzfehler mit einer
  * abgelehnten Promise ab — ein HTTP-Fehlerstatus dagegen gilt als Erfolg.
  * Beides wird hier getrennt behandelt, sonst zaehlte ein 500er als zugestellt.
+ * @param {object} payload
  */
 function senden(payload) {
   return fetch(ERROR_ENDPOINT, {
@@ -168,45 +172,65 @@ export function initFehlerNachsendung() {
   });
 }
 
+/** Nur der erwartete Typ kommt durch, sonst `null`. `laenge` kuerzt.
+ * @param {unknown} wert
+ * @param {number} [laenge] */
+const textOderNull = (wert, laenge) => (typeof wert === "string" ? wert.slice(0, laenge) : null);
+/** @param {unknown} wert */
+const messwertOderNull = (wert) => (typeof wert === "number" && isFinite(wert) ? wert : null);
+
+/* Zustand der Seite im Augenblick des Fehlers; ohne Browser-Umgebung gelten Vorgaben. */
+const istOnline = () => (typeof navigator !== "undefined" ? navigator.onLine : true);
+const istVerborgen = () => (typeof document !== "undefined" ? document.hidden : false);
+const seitenPfad = () => (typeof location !== "undefined" && location.pathname) || "";
+
+/** DIE FESTE FELDLISTE der Meldung — gespiegelt in functions/src/handle-errors.js.
+   Ein Feld, das hier nicht steht, geht nie hinaus.
+   @param {Error|null|undefined} error
+   @param {Fehlerkontext} context
+   @param {Geraeteangaben} client */
+function baueMeldung(error, context, client) {
+  return {
+    errorName: (error && error.name) || "Error",
+    errorMessage: ((error && error.message) || "").slice(0, 500),
+    phase: textOderNull(context.phase) ?? "unknown",
+    durationMs: messwertOderNull(context.durationMs) ?? 0,
+    online: istOnline(),
+    hidden: istVerborgen(),
+    userAgent: coarseUserAgent(),
+    url: seitenPfad(),
+    requestId: textOderNull(context.requestId),
+    traceId: textOderNull(context.traceId),
+    httpStatus: typeof context.httpStatus === "number" ? context.httpStatus : null,
+    /* 17.12.2026: Versuche des Hochladens (1 bis 3) — nie die Zufallszahl dahinter. */
+    versuche: messwertOderNull(context.versuche),
+    wakeLock: textOderNull(context.wakeLock),
+    fileFormat: textOderNull(context.fileFormat),
+    errorDetail: textOderNull(context.errorDetail),
+    fileSizeKb: messwertOderNull(context.fileSizeKb),
+    msSeitAuswahl: messwertOderNull(context.msSeitAuswahl),
+    zweiterLeseweg: textOderNull(context.zweiterLeseweg),
+    /* Kopf-Lesetest (16.09.2026): "ok", "leer" oder ein Fehlername — kein Inhalt. */
+    kopfLesetest: textOderNull(context.kopfLesetest, 40),
+    /* Ausweichweg (09.11.2026): "ok" kommt hier nie an; sonst "kein-helfer",
+       "status-422:NotReadableError", "leer" oder ein Fehlername — kein Inhalt. */
+    ausweichweg: textOderNull(context.ausweichweg, 40),
+    /* Lesefehler (09.10.2026): Art der Zeitangabe der Datei ("keine",
+       "sekunden", "millisekunden", "unbekannt") und Vergleich mit der
+       vorigen Auswahl ("neu", "gleich", "bis-2s", "stunden", "anders") —
+       feste Woerter, kein Datum, kein Dateiname. */
+    dateizeit: textOderNull(context.dateizeit, 15),
+    zeitsprung: textOderNull(context.zeitsprung, 10),
+    timings: context.timings && typeof context.timings === "object" ? context.timings : null,
+    client,
+  };
+}
+
+/** @param {Error} error
+ * @param {Fehlerkontext} [context] */
 export function logClientError(error, context = {}) {
   try {
-    const clientCtx = collectClientContext();
-
-    const payload = {
-      errorName: (error && error.name) || "Error",
-      errorMessage: ((error && error.message) || "").slice(0, 500),
-      phase: typeof context.phase === "string" ? context.phase : "unknown",
-      durationMs: typeof context.durationMs === "number" && isFinite(context.durationMs) ? context.durationMs : 0,
-      online: typeof navigator !== "undefined" ? navigator.onLine : true,
-      hidden: typeof document !== "undefined" ? document.hidden : false,
-      userAgent: coarseUserAgent(),
-      url: (typeof location !== "undefined" && location.pathname) || "",
-      requestId: typeof context.requestId === "string" ? context.requestId : null,
-      traceId: typeof context.traceId === "string" ? context.traceId : null,
-      httpStatus: typeof context.httpStatus === "number" ? context.httpStatus : null,
-      /* 17.12.2026: Versuche des Hochladens (1 bis 3) — nie die Zufallszahl dahinter. */
-      versuche: typeof context.versuche === "number" && isFinite(context.versuche) ? context.versuche : null,
-      wakeLock: typeof context.wakeLock === "string" ? context.wakeLock : null,
-      fileFormat: typeof context.fileFormat === "string" ? context.fileFormat : null,
-      errorDetail: typeof context.errorDetail === "string" ? context.errorDetail : null,
-      fileSizeKb: typeof context.fileSizeKb === "number" && isFinite(context.fileSizeKb) ? context.fileSizeKb : null,
-      msSeitAuswahl:
-        typeof context.msSeitAuswahl === "number" && isFinite(context.msSeitAuswahl) ? context.msSeitAuswahl : null,
-      zweiterLeseweg: typeof context.zweiterLeseweg === "string" ? context.zweiterLeseweg : null,
-      /* Kopf-Lesetest (16.09.2026): "ok", "leer" oder ein Fehlername — kein Inhalt. */
-      kopfLesetest: typeof context.kopfLesetest === "string" ? context.kopfLesetest.slice(0, 40) : null,
-      /* Ausweichweg (09.11.2026): "ok" kommt hier nie an; sonst "kein-helfer",
-         "status-422:NotReadableError", "leer" oder ein Fehlername — kein Inhalt. */
-      ausweichweg: typeof context.ausweichweg === "string" ? context.ausweichweg.slice(0, 40) : null,
-      /* Lesefehler (09.10.2026): Art der Zeitangabe der Datei ("keine",
-         "sekunden", "millisekunden", "unbekannt") und Vergleich mit der
-         vorigen Auswahl ("neu", "gleich", "bis-2s", "stunden", "anders") —
-         feste Woerter, kein Datum, kein Dateiname. */
-      dateizeit: typeof context.dateizeit === "string" ? context.dateizeit.slice(0, 15) : null,
-      zeitsprung: typeof context.zeitsprung === "string" ? context.zeitsprung.slice(0, 10) : null,
-      timings: context.timings && typeof context.timings === "object" ? context.timings : null,
-      client: clientCtx,
-    };
+    const payload = baueMeldung(error, context, collectClientContext());
 
     /* Ist das Geraet nachweislich offline, gar nicht erst senden: Der Versuch
        scheitert ohnehin und die Warteschlange ist der schnellere Weg. */

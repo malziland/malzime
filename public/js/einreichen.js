@@ -28,14 +28,15 @@ import { sleep, fetchWithTimeout, mitFrist, KURZER_RUMPF_MS } from "./netz-hilfe
 export const WIEDERHOLUNGS_PAUSEN_MS = Object.freeze([2000, 5000]);
 
 /**
+ * @template T
  * @param {object} p
- * @param {() => Promise<Response>} p.senden  ein Versuch; wirft bei Verbindungsfehler
+ * @param {() => Promise<T>} p.senden  ein Versuch; wirft bei Verbindungsfehler
  * @param {AbortController} [p.abbruch]       Abbruch-Schalter des Aufrufers
  * @param {(versuch: number) => void} [p.beiWiederholung]  vor jeder Wiederholung (2, 3)
  * @param {(ms: number) => Promise<void>} [p.warten]
  * @param {() => boolean} [p.istOnline]
  * @param {readonly number[]} [p.pausenMs]
- * @returns {Promise<{ antwort: Response, versuche: number }>}
+ * @returns {Promise<{ antwort: T, versuche: number }>}
  */
 export async function einreichenMitWiederholung({
   senden,
@@ -52,13 +53,13 @@ export async function einreichenMitWiederholung({
     } catch (err) {
       const abgebrochen = () => Boolean(abbruch && abbruch.signal.aborted);
       if (abgebrochen() || versuch > pausenMs.length || !istOnline()) {
-        err.versuche = versuch;
+        /** @type {Fotofehler} */ (err).versuche = versuch;
         throw err;
       }
       beiWiederholung(versuch + 1);
       await warten(pausenMs[versuch - 1]);
       if (abgebrochen()) {
-        err.versuche = versuch;
+        /** @type {Fotofehler} */ (err).versuche = versuch;
         throw err;
       }
     }
@@ -79,10 +80,12 @@ export function neueEinreichung() {
   return null;
 }
 
-/* Der Einreih-Aufruf selbst (bis 17.12.2026 in api.js): ein POST mit dem
+/** Der Einreih-Aufruf selbst (bis 17.12.2026 in api.js): ein POST mit dem
    vorbereiteten Rumpf und der Zufallszahl, je Versuch mit Zeitgrenze. Liefert
    { antwort, daten, versuche }; `daten` ist der gelesene Rumpf einer Zusage,
-   bei einer Fehlerantwort null. */
+   bei einer Fehlerantwort null.
+   @param {{ url: string, rumpf: object, zeitgrenzeMs: number, abbruch: AbortController, beiWiederholung: (versuch: number) => void }} p
+   @returns {Promise<{ antwort: Netzantwort, daten: Partial<Auftragsmarke>|null, versuche: number }>} */
 export async function reiheEin({ url, rumpf, zeitgrenzeMs, abbruch, beiWiederholung }) {
   const einreichung = neueEinreichung();
   const body = JSON.stringify(einreichung ? { ...rumpf, einreichung } : rumpf);
@@ -96,7 +99,15 @@ export async function reiheEin({ url, rumpf, zeitgrenzeMs, abbruch, beiWiederhol
         zeitgrenzeMs,
         abbruch
       );
-      return { antwort, daten: antwort.ok ? await mitFrist(antwort.jsonMitTimeout(), KURZER_RUMPF_MS) : null };
+      return {
+        antwort,
+        daten: antwort.ok
+          ? await mitFrist(
+              /** @type {Promise<Partial<Auftragsmarke>|null>} */ (antwort.jsonMitTimeout()),
+              KURZER_RUMPF_MS
+            )
+          : null,
+      };
     },
   });
   return { ...ausgang, versuche };

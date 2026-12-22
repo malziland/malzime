@@ -56,6 +56,7 @@ const FENSTER_MS = 10 * 60 * 1000;
    Dauer-Klassen, jeweils AUSSCHLIESSLICH ("unter 30 s": 29,999 s ja, genau
    30 s nicht — die zaehlen zur naechsten Klasse). Alles ab 8 Minuten ist
    "laenger". Geaendert werden darf das nur mit neuen Feldnamen. */
+/** @type {ReadonlyArray<readonly [string, number]>} */
 const KLASSEN = Object.freeze([
   ["unter30s", 30 * 1000],
   ["unter1min", 60 * 1000],
@@ -144,12 +145,14 @@ const ABWEISUNGSGRUENDE = Object.freeze([
 
 /* ── Reine Rechnung ─────────────────────────────────────────────────────── */
 
-/** Beginn des 10-Minuten-Fensters (UTC, ms), in dem `ms` liegt. */
+/** Beginn des 10-Minuten-Fensters (UTC, ms), in dem `ms` liegt.
+ * @param {number} ms */
 function fensterBeginn(ms) {
   return Math.floor(ms / FENSTER_MS) * FENSTER_MS;
 }
 
-/** Dokumentname des Fensters, z. B. "fenster-2026-10-16T06-20Z" (UTC). */
+/** Dokumentname des Fensters, z. B. "fenster-2026-10-16T06-20Z" (UTC).
+ * @param {number} ms */
 function fensterId(ms) {
   const iso = new Date(fensterBeginn(ms)).toISOString(); // 2026-10-16T06:20:00.000Z
   return `fenster-${iso.slice(0, 13)}-${iso.slice(14, 16)}Z`;
@@ -162,17 +165,20 @@ const WIEN = new Intl.DateTimeFormat("en-CA", {
   day: "2-digit",
 });
 
-/** Wiener Datum als "JJJJ-MM-TT". */
+/** Wiener Datum als "JJJJ-MM-TT".
+ * @param {number} ms */
 function wienerDatum(ms) {
   return WIEN.format(new Date(ms));
 }
 
-/** Dokumentname des Tages, z. B. "tag-2026-10-16" (Wiener Datum). */
+/** Dokumentname des Tages, z. B. "tag-2026-10-16" (Wiener Datum).
+ * @param {number} ms */
 function tagId(ms) {
   return `tag-${wienerDatum(ms)}`;
 }
 
-/** Klasse einer Dauer in ms; null bei ungueltigem Wert. */
+/** Klasse einer Dauer in ms; null bei ungueltigem Wert.
+ * @param {number} ms */
 function dauerKlasse(ms) {
   if (typeof ms !== "number" || !Number.isFinite(ms) || ms < 0) return null;
   for (const [name, grenze] of KLASSEN) {
@@ -181,13 +187,16 @@ function dauerKlasse(ms) {
   return KLASSE_LAENGER;
 }
 
-/** Feldname eines Fehlgrunds: "blocked.overloaded" -> "overloaded". */
+/** Feldname eines Fehlgrunds: "blocked.overloaded" -> "overloaded".
+ * @param {unknown} grund */
 function grundFeld(grund) {
   const kurz = String(grund || "").replace(/^blocked\./, "");
   return /^[A-Za-z0-9_-]{1,40}$/.test(kurz) ? kurz : "unbekannt";
 }
 
-/** Geraetefamilie aus den groben Angaben einer Fehlermeldung. */
+/** Geraetefamilie aus den groben Angaben einer Fehlermeldung.
+ * @param {unknown} userAgent
+ * @param {unknown} bildschirm */
 function geraetefamilie(userAgent, bildschirm) {
   const ua = typeof userAgent === "string" ? userAgent : "";
   const system = ua.includes(" / ") ? ua.slice(ua.lastIndexOf(" / ") + 3).trim() : "";
@@ -202,25 +211,30 @@ function geraetefamilie(userAgent, bildschirm) {
   return "unbekannt";
 }
 
-/** Feldname einer Phase: bekannte Phase oder "andere". */
+/** Feldname einer Phase: bekannte Phase oder "andere".
+ * @param {unknown} phase */
 function phaseFeld(phase) {
-  return PHASEN.includes(phase) ? phase : "andere";
+  return PHASEN.includes(/** @type {string} */ (phase)) ? /** @type {string} */ (phase) : "andere";
 }
 
+/** @param {unknown} wert */
 function zahl(wert) {
   return typeof wert === "number" && Number.isFinite(wert) && wert > 0 ? Math.round(wert) : 0;
 }
 
-/* Addiert `n` an der Stelle `pfad` in einem verschachtelten Objekt. */
+/** Addiert `n` an der Stelle `pfad` in einem verschachtelten Objekt.
+ * @param {Summen} ziel
+ * @param {string[]} pfad
+ * @param {number} n */
 function addiere(ziel, pfad, n) {
   if (!n) return;
   let stelle = ziel;
   for (let i = 0; i < pfad.length - 1; i += 1) {
     stelle[pfad[i]] = stelle[pfad[i]] || {};
-    stelle = stelle[pfad[i]];
+    stelle = /** @type {Summen} */ (stelle[pfad[i]]);
   }
   const letzter = pfad[pfad.length - 1];
-  stelle[letzter] = (stelle[letzter] || 0) + n;
+  stelle[letzter] = /** @type {number} */ (stelle[letzter] || 0) + n;
 }
 
 /**
@@ -229,12 +243,15 @@ function addiere(ziel, pfad, n) {
  * Annahmestelle gleich wieder zurueckgenommen hat (`abbruchArt: "einlass"`),
  * ist dort schon als Abweisung gezaehlt.
  *
- * @returns {{fenster: string, beginn: number, tag: string, felder: object, tagFelder: object}|null}
+ * @param {AuftragsDaten} job
+ * @returns {{ fenster: string, beginn: number, tag: string, felder: Summen, tagFelder: Summen }|null}
  */
 function beitragEinesAuftrags(job) {
   if (!job || typeof job.createdAt !== "number") return null;
   if (job.abbruchArt === "einlass") return null;
+  /** @type {Summen} */
   const felder = {};
+  /** @type {Summen} */
   const tagFelder = {};
   addiere(felder, ["eingereiht"], 1);
 
@@ -280,7 +297,9 @@ function beitragEinesAuftrags(job) {
   };
 }
 
-/** Addiert ein verschachteltes Zahlenobjekt in ein anderes. */
+/** Addiert ein verschachteltes Zahlenobjekt in ein anderes.
+ * @param {Summen} ziel
+ * @param {Summen} quelle */
 function summiereIn(ziel, quelle) {
   for (const [k, v] of Object.entries(quelle || {})) {
     if (typeof v === "number") addiere(ziel, [k], v);
@@ -292,8 +311,11 @@ function summiereIn(ziel, quelle) {
   return ziel;
 }
 
-/** Wandelt ein verschachteltes Zahlenobjekt in Firestore-Inkremente. */
+/** Wandelt ein verschachteltes Zahlenobjekt in Firestore-Inkremente.
+ * @param {Summen} summe
+ * @returns {Inkremente} */
 function alsInkremente(summe) {
+  /** @type {Inkremente} */
   const aus = {};
   for (const [k, v] of Object.entries(summe || {})) {
     if (typeof v === "number") aus[k] = FieldValue.increment(v);
@@ -302,6 +324,8 @@ function alsInkremente(summe) {
   return aus;
 }
 
+/** @param {Summen|undefined} objekt
+ * @returns {boolean} */
 function hatWerte(objekt) {
   return Object.values(objekt || {}).some((v) => (typeof v === "number" ? v !== 0 : hatWerte(v)));
 }
@@ -310,7 +334,9 @@ function hatWerte(objekt) {
 
 const ZU_LANGE = Symbol("zu-lange");
 
-/** Wartet hoechstens `ms` auf `vorgang`; danach kommt ZU_LANGE zurueck. Wirft, wenn der Vorgang wirft. */
+/** Wartet hoechstens `ms` auf `vorgang`; danach kommt ZU_LANGE zurueck. Wirft, wenn der Vorgang wirft.
+ * @param {Promise<unknown>} vorgang
+ * @param {number} ms */
 async function hoechstens(vorgang, ms) {
   let uhr = null;
   const zuLange = new Promise((fertig) => {
@@ -324,8 +350,11 @@ async function hoechstens(vorgang, ms) {
   }
 }
 
-/* Nur Code und Art (wie im Aufraeumdienst): Ein Firestore-Fehlertext kann den
-   Dokumentpfad samt jobId enthalten. */
+/** Nur Code und Art (wie im Aufraeumdienst): Ein Firestore-Fehlertext kann den
+   Dokumentpfad samt jobId enthalten.
+   @param {string} warnung
+   @param {Fehler|null} err
+   @param {object} [zusatz] */
 function warne(warnung, err, zusatz = {}) {
   console.warn(
     JSON.stringify({
@@ -343,21 +372,26 @@ function warne(warnung, err, zusatz = {}) {
 
 let zaehlFehlerInFolge = 0;
 
-/* Eine Transaktion fuer einen Teil der Auftraege EINES Fensters. Sie liest
+/** Eine Transaktion fuer einen Teil der Auftraege EINES Fensters. Sie liest
    die Auftraege frisch, zaehlt nur die, die es noch gibt und die noch nicht
    gezaehlt sind, und markiert genau diese (`gezaehlt: true`) — im selben
    Schritt wie die Erhoehung. Laeuft ein zweiter Lauf parallel, sieht seine
-   Transaktion die Marke und zaehlt nichts doppelt. */
+   Transaktion die Marke und zaehlt nichts doppelt.
+   @param {AuftragsVerweis[]} refs
+   @param {string} fensterName
+   @param {number} beginn */
 async function zaehleTeil(refs, fensterName, beginn) {
   const db = datenbank();
   return db.runTransaction(async (tx) => {
     const snaps = await tx.getAll(...refs);
+    /** @type {Summen} */
     const fenster = {};
+    /** @type {Record<string, Summen>} */
     const tage = {};
     const zuMarkieren = [];
     for (const snap of snaps) {
       if (!snap.exists) continue;
-      const daten = snap.data() || {};
+      const daten = /** @type {AuftragsDaten} */ (snap.data() || {});
       if (daten.gezaehlt === true) continue;
       zuMarkieren.push(snap.ref);
       const beitrag = beitragEinesAuftrags(daten);
@@ -400,9 +434,9 @@ async function zaehleTeil(refs, fensterName, beginn) {
  * Objekt des Aufraeumlaufs (beide Loeschzweige), die erste Nutzung setzt die
  * Frist. Was danach noch kaeme, wird nicht gezaehlt (Warnzeile).
  *
- * @param {Array<{id: string, createdAt?: number, gezaehlt?: boolean}>} auftraege
+ * @param {Auftrag[]} auftraege
  *   die Liste aus der Loeschabfrage
- * @param {{zaehlenBis?: number}} [lauf] gemeinsame Frist des Laufs
+ * @param {Aufraeumlauf} [lauf] gemeinsame Frist des Laufs
  * @returns {Promise<{gezaehlt: number, gescheitert: number}>}
  */
 async function zaehleVorDemLoeschen(auftraege, lauf = {}) {
@@ -411,17 +445,18 @@ async function zaehleVorDemLoeschen(auftraege, lauf = {}) {
     (j) => j && typeof j.id === "string" && j.gezaehlt !== true && typeof j.createdAt === "number"
   );
   if (offen.length === 0) return ergebnis;
+  /** @type {Map<string, { beginn: number, ids: string[] }>} */
   const gruppen = new Map();
   for (const job of offen) {
     const name = fensterId(job.createdAt);
     if (!gruppen.has(name)) gruppen.set(name, { beginn: fensterBeginn(job.createdAt), ids: [] });
-    gruppen.get(name).ids.push(job.id);
+    /** @type {{ ids: string[] }} */ (gruppen.get(name)).ids.push(job.id);
   }
   let db;
   try {
     db = datenbank();
   } catch (err) {
-    warne("statistik-zaehlen-fehlgeschlagen", err);
+    warne("statistik-zaehlen-fehlgeschlagen", /** @type {Fehler} */ (err));
     ergebnis.gescheitert = offen.length;
     return zaehlLaufAbschliessen(ergebnis);
   }
@@ -437,7 +472,10 @@ async function zaehleVorDemLoeschen(auftraege, lauf = {}) {
       }
       try {
         const refs = teil.map((id) => db.collection("jobs").doc(id));
-        const n = await hoechstens(zaehleTeil(refs, name, gruppe.beginn), Math.min(ZAEHLEN_WARTEN_MS, rest));
+        const n = await hoechstens(
+          zaehleTeil(/** @type {AuftragsVerweis[]} */ (refs), name, gruppe.beginn),
+          Math.min(ZAEHLEN_WARTEN_MS, rest)
+        );
         if (n === ZU_LANGE) {
           /* Die Transaktion laeuft vielleicht noch und zaehlt dann richtig —
              oder sie scheitert am inzwischen geloeschten Auftrag. Doppelt
@@ -448,7 +486,7 @@ async function zaehleVorDemLoeschen(auftraege, lauf = {}) {
           ergebnis.gezaehlt += n;
         }
       } catch (err) {
-        warne("statistik-zaehlen-fehlgeschlagen", err, { auftraege: teil.length });
+        warne("statistik-zaehlen-fehlgeschlagen", /** @type {Fehler} */ (err), { auftraege: teil.length });
         ergebnis.gescheitert += teil.length;
       }
     }
@@ -460,9 +498,10 @@ async function zaehleVorDemLoeschen(auftraege, lauf = {}) {
   return zaehlLaufAbschliessen(ergebnis);
 }
 
-/* Ein Lauf mit gescheitertem Zaehlen ist eine Warnung; ZAEHL_FEHLER_BIS_ALARM
+/** Ein Lauf mit gescheitertem Zaehlen ist eine Warnung; ZAEHL_FEHLER_BIS_ALARM
    solche Laeufe in Folge sind ein Ausfall (severity ERROR, Alarm). Ein Lauf
-   ohne Fehler setzt zurueck. Lebt in der Instanz, wie im Aufraeumdienst. */
+   ohne Fehler setzt zurueck. Lebt in der Instanz, wie im Aufraeumdienst.
+   @param {{ gezaehlt: number, gescheitert: number }} ergebnis */
 function zaehlLaufAbschliessen(ergebnis) {
   if (ergebnis.gescheitert > 0) {
     zaehlFehlerInFolge += 1;
@@ -485,13 +524,18 @@ function zaehlLaufAbschliessen(ergebnis) {
 
 /* ── Sammler fuer oeffentliche Schnittstellen ───────────────────────────── */
 
-/* Vorgemerkte Erhoehungen dieser Instanz: Dokumentname -> { kopf, summe }. */
+/** Vorgemerkte Erhoehungen dieser Instanz: Dokumentname -> { kopf, summe }.
+ * @type {Map<string, { kopf: object, summe: Summen }>} */
 let vorgemerkt = new Map();
 let letzterSchreibversuch = 0;
 
+/** @param {string} dokument
+ * @param {object} kopf
+ * @param {string[]} pfad
+ * @param {number} [n] */
 function vormerken(dokument, kopf, pfad, n = 1) {
   if (!vorgemerkt.has(dokument)) vorgemerkt.set(dokument, { kopf, summe: {} });
-  addiere(vorgemerkt.get(dokument).summe, pfad, n);
+  addiere(/** @type {{ summe: Summen }} */ (vorgemerkt.get(dokument)).summe, pfad, n);
 }
 
 /* Schreibt alles Vorgemerkte: ein Schreibvorgang je Dokument. Was dabei
@@ -512,8 +556,12 @@ async function schreibeVorgemerktes() {
   if (ergebnis === ZU_LANGE) warne("statistik-sammler-nicht-abgewartet", null, { dokumente: jetzt.size });
 }
 
-/* Merkt vor und schreibt, wenn der letzte Schreibversuch dieser Instanz
-   mindestens SAMMEL_ABSTAND_MS zurueckliegt. Wirft nie. */
+/** Merkt vor und schreibt, wenn der letzte Schreibversuch dieser Instanz
+   mindestens SAMMEL_ABSTAND_MS zurueckliegt. Wirft nie.
+   @param {string} dokument
+   @param {object} kopf
+   @param {string[]} pfad
+   @param {number} jetzt */
 async function zaehleBestmoeglich(dokument, kopf, pfad, jetzt) {
   try {
     vormerken(dokument, kopf, pfad);
@@ -521,7 +569,7 @@ async function zaehleBestmoeglich(dokument, kopf, pfad, jetzt) {
     letzterSchreibversuch = jetzt;
     await schreibeVorgemerktes();
   } catch (err) {
-    warne("statistik-sammler-fehlgeschlagen", err);
+    warne("statistik-sammler-fehlgeschlagen", /** @type {Fehler} */ (err));
   }
 }
 
@@ -529,6 +577,7 @@ async function zaehleBestmoeglich(dokument, kopf, pfad, jetzt) {
  * Zaehlt eine Abweisung der Annahmestelle im Fenster von `jetzt`. Wirft nie,
  * wartet hoechstens SAMMEL_WARTEN_MS (meist gar nicht: siehe Sammler).
  * @param {string} grund einer aus ABWEISUNGSGRUENDE
+ * @param {number} [jetzt]
  */
 async function zaehleAbweisung(grund, jetzt = Date.now()) {
   const feld = ABWEISUNGSGRUENDE.includes(grund) ? grund : "unbekannt";
@@ -543,6 +592,8 @@ async function zaehleAbweisung(grund, jetzt = Date.now()) {
 /**
  * Zaehlt eine Fehlermeldung des Browsers im Tag von `jetzt`, nach Phase und
  * Geraetefamilie. Wirft nie, wartet hoechstens SAMMEL_WARTEN_MS.
+ * @param {{ phase?: unknown, userAgent?: unknown, bildschirm?: unknown }} meldung
+ * @param {number} [jetzt]
  */
 async function zaehleBrowserFehler({ phase, userAgent, bildschirm }, jetzt = Date.now()) {
   await zaehleBestmoeglich(

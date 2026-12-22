@@ -206,7 +206,7 @@ GitHub-Secrets `NTFY_URL_EU` und `NTFY_TOPIC_EU` und passt die Bedingung
 `github.repository` im Workflow an. Der Deploy-Riegel hält alle fünf Workflows,
 `.github/dependabot.yml` und die Einstellungsdateien der Prüfwerkzeuge (`vitest.config.js`,
 `playwright.config.js`, beide ESLint-Einstellungen, `.prettierignore`,
-beide `.prettierrc`, `functions/jest.setup.js`) per Prüfsumme fest,
+beide `.prettierrc`, `functions/jest.setup.js`, die drei `tsconfig.json` der Typprüfung) per Prüfsumme fest,
 dazu den Wortlaut der npm-Skripte hinter den Pflicht-Schritten: Nach jeder Änderung an
 einer dieser Stellen die neue Summe bzw. den neuen Wortlaut eintragen
 (`python3 scripts/pruefe-deploy-riegel.py --vertrag-summen` zeigt die Summen), sonst wird

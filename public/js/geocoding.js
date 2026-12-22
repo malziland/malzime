@@ -22,22 +22,27 @@ import { getLanguage, t } from "./i18n.js";
    außen gefragt wird. Kommt ein Bild dazu, braucht es Kartenausschnitt und
    Adresse (public/__tests__/beispielbild-karten.test.js verlangt beides). */
 export const BEISPIEL_SCHLUESSEL = Object.freeze(["selfie", "cafe", "hiker"]);
+/** @type {WeakMap<File, string>} */
 const beispielbilder = new WeakMap();
 
-/** Merkt eine Datei als Beispielbild. Unbekannte Schlüssel werden nicht gemerkt. */
+/** Merkt eine Datei als Beispielbild. Unbekannte Schlüssel werden nicht gemerkt.
+ * @param {File} datei
+ * @param {string} schluessel */
 export function merkeBeispielbild(datei, schluessel) {
   if (!datei || typeof datei !== "object") return;
   if (!BEISPIEL_SCHLUESSEL.includes(schluessel)) return;
   beispielbilder.set(datei, schluessel);
 }
 
-/** Der Schlüssel des Beispielbilds — oder null, wenn die Datei keines ist. */
+/** Der Schlüssel des Beispielbilds — oder null, wenn die Datei keines ist.
+ * @param {File|null} datei */
 function beispielSchluessel(datei) {
   return (datei && typeof datei === "object" && beispielbilder.get(datei)) || null;
 }
 
-/* Fehlt ein Text in der Sprachdatei, gibt t() den Schlüssel zurück — dann
-   lieber nichts als einen Schlüsselnamen auf dem Bildschirm. */
+/** Fehlt ein Text in der Sprachdatei, gibt t() den Schlüssel zurück — dann
+   lieber nichts als einen Schlüsselnamen auf dem Bildschirm.
+   @param {string} schluessel */
 function textOderLeer(schluessel) {
   const text = t(schluessel);
   return text === schluessel ? "" : text;
@@ -102,8 +107,10 @@ export function festerOrtsbereichHtml(datei, koordinaten) {
   `;
 }
 
-/* Geocoding vorausladen — wird gestartet sobald GPS gefunden wird,
-   läuft parallel zur Analyse. Retry bei TLS 425 "Too Early". */
+/** Geocoding vorausladen — wird gestartet sobald GPS gefunden wird,
+   läuft parallel zur Analyse. Retry bei TLS 425 "Too Early".
+   @param {number} lat
+   @param {number} lng */
 export function startGeocoding(lat, lng) {
   /* Laufendes Geocoding abbrechen (BUG-005) */
   if (state.geocodeAbortController) state.geocodeAbortController.abort();
@@ -119,7 +126,7 @@ export function startGeocoding(lat, lng) {
   state.geocodeAbortController = new AbortController();
   const signal = state.geocodeAbortController.signal;
   const timeoutId = setTimeout(() => {
-    if (!signal.aborted) state.geocodeAbortController.abort();
+    if (!signal.aborted) /** @type {AbortController} */ (state.geocodeAbortController).abort();
   }, 15000);
 
   const geoUrl = `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json&accept-language=${getLanguage()}`;

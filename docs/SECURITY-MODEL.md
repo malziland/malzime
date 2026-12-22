@@ -556,7 +556,7 @@ Warnungen in derselben Minute und zählt einmal) — dann ist es kein Ausrutsche
 sondern ein Muster, und die Ursache gehört gesucht, nicht die Schwelle
 verschoben. Stand 01.10.2026, 13:00 Wien: drei Minuten an diesem Tag (10:52,
 11:30, 12:57) — an der Grenze, nicht darüber, wie am 10.09.2026. Seit 01.10.2026 protokolliert
-`betriebsprofil.js` zusätzlich, wie lange ein zu später Zugriff tatsächlich
+`betriebsprofil-lesen.js` zusätzlich, wie lange ein zu später Zugriff tatsächlich
 brauchte, sobald die Antwort doch noch kommt (`status: "spaete-antwort"`, nur
 `dauerMs`) — bisher stand dort nur „länger als 2000 ms“.
 

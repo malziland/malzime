@@ -40,6 +40,8 @@ function laeuftInProduktion(env = process.env) {
  * Ist der lokale Schalter `name` an? Nur der Wert "1" schaltet ein, und in der
  * Produktion nie. Ein Name ausserhalb der Liste ist ein Programmierfehler und
  * wirft — sonst liesse sich die Liste umgehen, indem man sie nicht pflegt.
+ * @param {string} name
+ * @param {NodeJS.ProcessEnv} [env]
  */
 function lokalSchalterAn(name, env = process.env) {
   if (!NUR_LOKAL.includes(name)) {

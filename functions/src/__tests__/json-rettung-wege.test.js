@@ -199,7 +199,8 @@ describe("Grenzen je Ebene", () => {
       beast: {},
       ...LEER,
     });
-    expect(applyBounds({ standard: "Text", beast: null })).toEqual({ standard: "Text", beast: null, ...LEER });
+    /* Ein Modus in falscher Form ist kein Profil und fehlt (protokoll-ohne-ki-text.test.js). */
+    expect(Object.keys(applyBounds({ standard: "Text", beast: null })).sort()).toEqual(Object.keys(LEER).sort());
     expect(applyBounds({ standard: { categories: null } }).standard).toEqual({ categories: {} });
   });
 

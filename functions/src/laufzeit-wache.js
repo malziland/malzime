@@ -65,6 +65,8 @@ const MIN_JE_MESSTAG = 3;
 const AKTUELL_TAGE = 7;
 const TAG_MS = 86400000;
 
+/** @param {number[]} zahlen
+ * @returns {number|null} */
 function median(zahlen) {
   if (zahlen.length === 0) return null;
   const s = zahlen.slice().sort((a, b) => a - b);
@@ -78,6 +80,9 @@ function median(zahlen) {
  * Rueckgabe: { auffaellig, grund, zahlen } — `auffaellig` false heisst
  * ausdruecklich "geprueft und in Ordnung", nicht "nicht geprueft". Fehlt die
  * Datengrundlage, steht das als Grund drin.
+ * @param {Messtag[]} tage
+ * @param {number} zeitgrenzeMs
+ * @param {string} [abDatum]
  */
 function bewerte(tage, zeitgrenzeMs, abDatum = "") {
   const nahAnGrenzeMs = zeitgrenzeMs * NAH_AN_GRENZE_FAKTOR;
@@ -88,7 +93,8 @@ function bewerte(tage, zeitgrenzeMs, abDatum = "") {
   /* Wie viele der letzten Messtage sind fuer sich allein langsam? Hier zaehlen
      auch aeltere mit: Bei einem Workshop je Woche laegen sonst nie zwei
      langsame Messtage nebeneinander. */
-  const langsameTage = (istLangsam) => letzte.filter((t) => t.w.length >= MIN_JE_MESSTAG && istLangsam(t.w)).length;
+  const langsameTage = (/** @type {(werte: number[]) => boolean} */ istLangsam) =>
+    letzte.filter((t) => t.w.length >= MIN_JE_MESSTAG && istLangsam(t.w)).length;
 
   const werteJuengst = juengste.flatMap((t) => t.w);
   const werteDavor = davor.flatMap((t) => t.w);
@@ -99,7 +105,8 @@ function bewerte(tage, zeitgrenzeMs, abDatum = "") {
 
   /* Indikator 1: Naehe zur Zeitgrenze. Braucht keinen Vergleichszeitraum und
      ist deshalb auch dann aussagekraeftig, wenn das Werkzeug lange ruhte. */
-  const anteil = (werte) => werte.filter((s) => s * 1000 >= nahAnGrenzeMs).length / werte.length;
+  const anteil = (/** @type {number[]} */ werte) =>
+    werte.filter((s) => s * 1000 >= nahAnGrenzeMs).length / werte.length;
   const anteilNah = anteil(werteJuengst);
   if (anteilNah >= NAH_AN_GRENZE_ANTEIL) {
     return {
@@ -118,13 +125,14 @@ function bewerte(tage, zeitgrenzeMs, abDatum = "") {
   if (werteDavor.length < MIN_ANALYSEN) {
     return { auffaellig: false, grund: "kein-vergleichszeitraum", zahlen: { davor: werteDavor.length } };
   }
-  const jetzt = median(werteJuengst);
-  const frueher = median(werteDavor);
+  /* Beide Listen sind an dieser Stelle nicht leer (MIN_ANALYSEN). */
+  const jetzt = /** @type {number} */ (median(werteJuengst));
+  const frueher = /** @type {number} */ (median(werteDavor));
   if (frueher > 0 && jetzt / frueher >= FAKTOR_SCHWELLE) {
     return {
       auffaellig: true,
       grund: "verlangsamung",
-      langsameTage: langsameTage((w) => median(w) / frueher >= FAKTOR_SCHWELLE),
+      langsameTage: langsameTage((w) => /** @type {number} */ (median(w)) / frueher >= FAKTOR_SCHWELLE),
       zahlen: { jetztSekunden: jetzt, frueherSekunden: frueher, faktor: Math.round((jetzt / frueher) * 10) / 10 },
     };
   }
@@ -132,7 +140,8 @@ function bewerte(tage, zeitgrenzeMs, abDatum = "") {
   return { auffaellig: false, grund: "im-rahmen", zahlen: { jetztSekunden: jetzt, frueherSekunden: frueher } };
 }
 
-/** Formuliert die Meldung in klarer Sprache, nicht in Maschinenbegriffen. */
+/** Formuliert die Meldung in klarer Sprache, nicht in Maschinenbegriffen.
+ * @param {ReturnType<typeof bewerte>} befund */
 function baueMeldung(befund) {
   const z = befund.zahlen;
   if (befund.grund === "nah-an-der-zeitgrenze") {
@@ -147,10 +156,11 @@ function baueMeldung(befund) {
   );
 }
 
-/* Schreibt den Zustand der Wache. Gibt zurueck, ob es gelang, und schweigt bei
+/** Schreibt den Zustand der Wache. Gibt zurueck, ob es gelang, und schweigt bei
    einem Fehlschlag nicht (07.10.2026): Vorher standen hier drei stumme
    Fehlerzweige. Wirft nie — die Wache darf an ihrem eigenen Merkzettel nicht
-   scheitern. */
+   scheitern.
+   @param {object} daten */
 async function schreibeZustand(daten) {
   try {
     await datenbank().doc(ZUSTAND_DOKUMENT).set(daten, { merge: true });
@@ -162,7 +172,7 @@ async function schreibeZustand(daten) {
         step: "laufzeit-wache",
         grund: "zustand-nicht-schreibbar",
         dokument: ZUSTAND_DOKUMENT,
-        fehler: fehler?.message || String(fehler),
+        fehler: /** @type {Fehler} */ (fehler)?.message || String(fehler),
       })
     );
     return false;
@@ -174,6 +184,7 @@ async function schreibeZustand(daten) {
  *
  * `melder` bekommt den fertigen Text — dieselbe Trennung wie in
  * `handle-erinnerung.js`: Die Wache entscheidet WAS gemeldet wird, nicht WIE.
+ * @param {{ melder?: Melder|null, jetzt?: number }} [optionen]
  */
 async function pruefeLaufzeit({ melder, jetzt = Date.now() } = {}) {
   let tage;
@@ -187,7 +198,7 @@ async function pruefeLaufzeit({ melder, jetzt = Date.now() } = {}) {
         severity: "ERROR",
         step: "laufzeit-wache",
         grund: "historie-unlesbar",
-        fehler: fehler?.message || String(fehler),
+        fehler: /** @type {Fehler} */ (fehler)?.message || String(fehler),
         hinweis: "Ohne die Tageshistorie (stats/laufzeit-tage) sieht die Wache keine Verlangsamung.",
       })
     );
@@ -208,6 +219,7 @@ async function pruefeLaufzeit({ melder, jetzt = Date.now() } = {}) {
   const befund = bewerte(tage, wirksameZeitgrenzeMs(werte.singleLargeTimeoutMs, modell || MISTRAL_MODEL), abDatum);
   const heute = new Date(jetzt).toISOString().slice(0, 10);
 
+  /** @type {{ auffaelligSeit?: string|null, gemeldetAm?: string|null }} */
   let zustand = {};
   let zustandLesbar = true;
   try {
@@ -228,7 +240,7 @@ async function pruefeLaufzeit({ melder, jetzt = Date.now() } = {}) {
         step: "laufzeit-wache",
         grund: "zustand-unlesbar",
         dokument: ZUSTAND_DOKUMENT,
-        fehler: fehler?.message || String(fehler),
+        fehler: /** @type {Fehler} */ (fehler)?.message || String(fehler),
         hinweis:
           "Ohne Zustand weiss die Wache nicht, ob sie einen Einbruch schon gemeldet hat — " +
           "sie meldet ihn dann taeglich.",
@@ -245,7 +257,7 @@ async function pruefeLaufzeit({ melder, jetzt = Date.now() } = {}) {
     return { gemeldet: false, grund: befund.grund, zahlen: befund.zahlen };
   }
 
-  if (befund.langsameTage < ANHALTEND_TAGE) {
+  if (/** @type {number} */ (befund.langsameTage) < ANHALTEND_TAGE) {
     return {
       gemeldet: false,
       grund: "noch-nicht-anhaltend",
@@ -274,8 +286,10 @@ async function pruefeLaufzeit({ melder, jetzt = Date.now() } = {}) {
   return { gemeldet: true, grund: befund.grund, text, zahlen: befund.zahlen };
 }
 
-/* Nur ein ausdrueckliches `false` (sendeNtfy) oder ein Wurf heisst: nicht
-   hinausgegangen. */
+/** Nur ein ausdrueckliches `false` (sendeNtfy) oder ein Wurf heisst: nicht
+   hinausgegangen.
+   @param {Melder|null|undefined} melder
+   @param {string} text */
 async function zugestellt(melder, text) {
   if (typeof melder !== "function") return false;
   try {

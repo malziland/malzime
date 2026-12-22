@@ -27,14 +27,15 @@
    `processing_timeout` — alles andere wird "unbekannt". */
 const GRUND_MUSTER = /^(blocked\.[A-Za-z]{1,40}|[a-z_]{1,40})$/;
 
-/* Ein Profil ohne Text und ohne Karten zeigt im jeweiligen Modus "Die KI hat
+/** Ein Profil ohne Text und ohne Karten zeigt im jeweiligen Modus "Die KI hat
    ein leeres Profil zurueckgeliefert" (public/js/render.js, hasContent —
    dieselbe Regel). Das passiert, wenn nur ein Teil gerettet wurde und die
    Nachfrage nach den fehlenden Karten scheiterte. Tierprofile sind immer
-   gefuellt, blockierte Ergebnisse haben keine Profile. */
+   gefuellt, blockierte Ergebnisse haben keine Profile.
+   @param {Ergebnis|null|undefined} result */
 function leeresProfil(result) {
   if (!result || !result.profiles || !result.meta || result.meta.mode === "animal") return null;
-  const hatInhalt = (p) =>
+  const hatInhalt = (/** @type {Profil} */ p) =>
     Boolean(
       p &&
       ((typeof p.profileText === "string" && p.profileText.trim()) ||
@@ -45,8 +46,9 @@ function leeresProfil(result) {
   return null;
 }
 
-/* ABSAGE DER KI (13.11.2026): keine Stoerung, nur Warnung `analyse-abgelehnt`;
-   Alarm erst ab drei je Stunde (Metrik ki_ablehnung, docs/ERROR-ALERTING.md). */
+/** ABSAGE DER KI (13.11.2026): keine Stoerung, nur Warnung `analyse-abgelehnt`;
+   Alarm erst ab drei je Stunde (Metrik ki_ablehnung, docs/ERROR-ALERTING.md).
+   @param {unknown} grund */
 function meldeGescheiterteAnalyse(grund) {
   const sauber = typeof grund === "string" && GRUND_MUSTER.test(grund) ? grund : "unbekannt";
   const absage = sauber === "blocked.profileBlocked";
@@ -69,6 +71,7 @@ function meldeGescheiterteAnalyse(grund) {
  * Bei einem blockierten Ergebnis geht `errorReason` vor: Dort steht der wahre
  * Grund, wenn er ein anderer ist als der, den das Kind sieht
  * (`ergebnis_speichern`, jobs.js).
+ * @param {Pick<AuftragsDaten, "status"|"result"|"errorReason">|null|undefined} daten
  */
 function fehlerGrund(daten) {
   if (!daten) return null;

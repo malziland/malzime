@@ -33,6 +33,9 @@ const HOECHSTWERT_MS = 600000;
  *
  * Die Adresse dient nur der Sperre im Arbeitsspeicher; sie wird hier weder
  * gespeichert noch protokolliert (keine-ip-im-protokoll.test.js).
+ * @param {Anfrage} req
+ * @param {Antwort} res
+ * @returns {Promise<{ body: Meldung }|null>}
  */
 async function rumpfAnnehmen(req, res) {
   if (req.method !== "POST") {
@@ -70,13 +73,13 @@ const HOECHSTE_VERSUCHE = 3;
  * Uebernimmt einfache Felder aus dem Rumpf in `ziel` — nur die, die die
  * Annahmestelle nennt.
  *
- * @param {object} listen
- * @param {Object<string, number>} listen.texte  Feldname → groesste Laenge
- * @param {string[]} listen.zahlen               gerundet, begrenzt
- * @param {string[]} listen.wahrheitswerte
- * @param {number} listen.kleinsteZahl           untere Grenze der Zahlen
- *   (Fehlermeldungen lassen -1 zu, Erfolgsmeldungen beginnen bei 0 — so war
- *   es in beiden Kopien, und so bleibt es)
+ * `texte`: Feldname → groesste Laenge; `zahlen`: gerundet, begrenzt;
+ * `kleinsteZahl`: untere Grenze der Zahlen (Fehlermeldungen lassen -1 zu,
+ * Erfolgsmeldungen beginnen bei 0 — so war es in beiden Kopien, und so bleibt es).
+ *
+ * @param {Felder} body
+ * @param {Felder} ziel
+ * @param {{ texte: Record<string, number>, zahlen: string[], wahrheitswerte: string[], kleinsteZahl: number }} erlaubt
  */
 function einfacheFelder(body, ziel, { texte, zahlen, wahrheitswerte, kleinsteZahl }) {
   for (const [key, maxLen] of Object.entries(texte)) {
@@ -92,15 +95,19 @@ function einfacheFelder(body, ziel, { texte, zahlen, wahrheitswerte, kleinsteZah
   for (const key of wahrheitswerte) {
     if (typeof body[key] === "boolean") ziel[key] = body[key];
   }
-  if (!(ziel.versuche >= 1 && ziel.versuche <= HOECHSTE_VERSUCHE)) delete ziel.versuche; /* nur 1 bis 3 (Fund c) */
+  if (!(/** @type {number} */ (ziel.versuche) >= 1 && /** @type {number} */ (ziel.versuche) <= HOECHSTE_VERSUCHE))
+    delete ziel.versuche; /* nur 1 bis 3 (Fund c) */
 }
 
 /**
  * Die Messwerte einer Meldung (`timings`): nur die Schluessel aus `erlaubt`,
  * gerundet, zwischen 0 und der Wertgrenze. `null`, wenn keiner uebrig bleibt.
+ * @param {Felder|undefined} raw
+ * @param {string[]} erlaubt
  */
 function messwerte(raw, erlaubt) {
   if (!raw || typeof raw !== "object") return null;
+  /** @type {Record<string, number>} */
   const out = {};
   for (const key of erlaubt) {
     const v = raw[key];

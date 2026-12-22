@@ -106,6 +106,7 @@ const TELEFON_IN_GRUPPEN = [
   /* 555-123-4567 (nordamerikanisch, ohne Klammern) */
   /(?<![\d-])\d{3}-\d{3}-\d{4}(?![\d-])/g,
 ];
+/** @param {string} text */
 function hatTelefonInGruppen(text) {
   return TELEFON_IN_GRUPPEN.some((muster) =>
     (text.match(muster) || []).some((treffer) => {
@@ -134,7 +135,7 @@ function buildPrivacyRisks({ visibleText, fullDescription }) {
     if (
       ADRESS_WOERTER.some((wort) => text.includes(wort)) ||
       ADRESS_MUSTER.some((muster) => muster.test(text)) ||
-      SCHUL_KUERZEL.test(visibleText)
+      SCHUL_KUERZEL.test(/** @type {string} */ (visibleText))
     ) {
       risks.push("privacy.address");
     }

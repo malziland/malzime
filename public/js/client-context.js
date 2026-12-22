@@ -50,7 +50,9 @@ export function coarseUserAgent() {
   }
 }
 
+/** @returns {Geraeteangaben} */
 export function collectClientContext() {
+  /** @type {Geraeteangaben} */
   const ctx = {};
   try {
     if (typeof navigator !== "undefined") {

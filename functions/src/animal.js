@@ -72,8 +72,8 @@ const TYPE_PATTERNS = Object.freeze(
  * gilt das Bild als HUMAN (restriktivste Annahme — kein Easter-Egg, normale
  * Profil-Pipeline läuft). Der Text dient nur der Auswahl der Tierart.
  *
- * @param {string} subjectFeld — Wert des Feldes `subject` der KI-Antwort
- * @param {string} [description] — Profil- und Bildtext, nur für die Tierart
+ * @param {unknown} subjectFeld — Wert des Feldes `subject` der KI-Antwort
+ * @param {string} [description] Profil- und Bildtext, nur für die Tierart
  * @returns {{ subject: string, hasPerson: boolean, hasAnimal: boolean, animalType: string|null }}
  */
 function classifySubject(subjectFeld, description = "") {
@@ -125,7 +125,7 @@ function classifySubject(subjectFeld, description = "") {
  * einzeln erwähntes "Hund" gegen eine mehrfach genannte "Katze". Fallback
  * "generic", wenn keine konkrete Art erkannt wird.
  *
- * @param {string} description
+ * @param {string|null|undefined} description
  * @returns {string} — einer von "dog" | "cat" | "bird" | "fish" | "horse" | "rabbit" | "generic"
  */
 function detectAnimalType(description) {
@@ -134,7 +134,7 @@ function detectAnimalType(description) {
   for (const [type, patterns] of Object.entries(TYPE_PATTERNS)) {
     let count = 0;
     for (const re of patterns) {
-      const matches = description.match(re);
+      const matches = /** @type {string} */ (description).match(re);
       if (matches) count += matches.length;
     }
     if (count > bestCount) {
@@ -147,21 +147,31 @@ function detectAnimalType(description) {
 
 /* ── Profil-Generierung aus Locale-Daten (unverändert seit v1.5.x) ── */
 
+/** @param {Tiertext} data
+ * @param {string} type */
 function resolve(data, type) {
   if (typeof data === "string") return data;
   return data[type] || data._ || "";
 }
 
+/** @param {string} text
+ * @param {Record<string, string>} vars */
 function fillTemplate(text, vars) {
   return text.replace(/\{\{(\w+)\}\}/g, (_, key) => vars[key] || key);
 }
 
+/** @param {Tiermodus} modeData
+ * @param {Record<string, string>} labels
+ * @param {Tierangaben} typeInfo
+ * @param {string} type
+ * @returns {Profil} */
 function buildProfile(modeData, labels, typeInfo, type) {
+  /** @type {Karten} */
   const categories = {};
   for (const [key, catData] of Object.entries(modeData.categories)) {
     categories[key] = {
       label: labels[key] || key,
-      value: catData.values ? resolve(catData.values, type) : catData.value,
+      value: catData.values ? resolve(catData.values, type) : /** @type {string} */ (catData.value),
       confidence: catData.confidence,
     };
   }
@@ -179,9 +189,9 @@ function buildProfile(modeData, labels, typeInfo, type) {
 /**
  * Erzeugt das Normal- und Boost-Profil für eine erkannte Tierart.
  *
- * @param {string} animalType — aus classifySubject().animalType (oder "generic")
+ * @param {string|null} animalType — aus classifySubject().animalType (oder "generic")
  * @param {string} lang — Sprachcode
- * @returns {{ normalProfile: object, boostProfile: object }}
+ * @returns {{ normalProfile: Profil, boostProfile: Profil }}
  */
 function buildAnimalProfiles(animalType, lang) {
   const animalData = loadAnimals(lang || "de");

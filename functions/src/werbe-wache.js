@@ -97,9 +97,12 @@ const WARTEN_MS = 30 * 1000;
 
 let fehlerInFolge = 0;
 
+/** @param {unknown} wert */
 const zahlOderNull = (wert) => (typeof wert === "number" && Number.isFinite(wert) ? wert : null);
 
-/** Zustand aus dem Dokument, jedes Feld geprueft (reine Rechnung). */
+/** Zustand aus dem Dokument, jedes Feld geprueft (reine Rechnung).
+ * @param {Partial<Werbezustand>|null|undefined} daten
+ * @returns {Werbezustand} */
 function normalisiere(daten) {
   const d = daten && typeof daten === "object" ? daten : {};
   const fehlversuche = Number.isInteger(d.fehlversuche) && d.fehlversuche > 0 ? d.fehlversuche : 0;
@@ -119,10 +122,12 @@ function normalisiere(daten) {
  * Rechnung). `ereignisse`: [{ finishedAt, werbeAufruf }] in beliebiger
  * Reihenfolge. Bei gleicher Fertigzeit zaehlt ein gelungener Aufruf zuletzt:
  * Mistral hat in diesem Augenblick wieder geliefert.
+ * @param {Werbezustand} zustand
+ * @param {Werbeereignis[]} ereignisse
  */
 function fortschreiben(zustand, ereignisse) {
   const z = { ...normalisiere(zustand) };
-  const rang = (e) => (e.werbeAufruf === "ok" ? 1 : 0);
+  const rang = (/** @type {Werbeereignis} */ e) => (e.werbeAufruf === "ok" ? 1 : 0);
   const sortiert = (ereignisse || [])
     .filter((e) => e && zahlOderNull(e.finishedAt) !== null && typeof e.werbeAufruf === "string")
     .sort((a, b) => a.finishedAt - b.finishedAt || rang(a) - rang(b));
@@ -140,14 +145,16 @@ function fortschreiben(zustand, ereignisse) {
   return z;
 }
 
-/** Dauer des laufenden Ausfalls in ms (erster bis juengster Fehlversuch), oder 0. */
+/** Dauer des laufenden Ausfalls in ms (erster bis juengster Fehlversuch), oder 0.
+ * @param {Werbezustand} zustand */
 function ausfallDauer(zustand) {
   const z = normalisiere(zustand);
   return z.ausfallSeit === null || z.letzterFehlversuch === null ? 0 : z.letzterFehlversuch - z.ausfallSeit;
 }
 
 /** Ist der laufende Ausfall lang genug fuer eine Nachricht — ohne Blick auf
- *  Marke und Reservierung? 30:00 nein, 30:01 ja; 9 Fehlversuche nein, 10 ja. */
+ *  Marke und Reservierung? 30:00 nein, 30:01 ja; 9 Fehlversuche nein, 10 ja.
+ * @param {Werbezustand} zustand */
 function langerAusfall(zustand) {
   const z = normalisiere(zustand);
   return z.ausfallSeit !== null && z.fehlversuche >= MINDEST_FEHLVERSUCHE && ausfallDauer(z) > GRENZE_MS;
@@ -155,23 +162,27 @@ function langerAusfall(zustand) {
 
 /** Darf dieser Lauf die Nachricht fuer den laufenden Ausfall jetzt versuchen?
  *  Nein, wenn sie zugestellt ist (Marke) oder ein Lauf sie gerade versucht
- *  (Reservierung fuer diesen Ausfall, noch nicht abgelaufen). */
+ *  (Reservierung fuer diesen Ausfall, noch nicht abgelaufen).
+ * @param {Werbezustand} zustand
+ * @param {number} jetzt */
 function meldungFaellig(zustand, jetzt) {
   const z = normalisiere(zustand);
   if (!langerAusfall(z) || z.gemeldetFuer === z.ausfallSeit) return false;
   return !(z.reserviertFuer === z.ausfallSeit && z.reserviertBis !== null && jetzt < z.reserviertBis);
 }
 
-/** "31 min" oder "2 h 05 min" — fuer die Nachricht. */
+/** "31 min" oder "2 h 05 min" — fuer die Nachricht.
+ * @param {number} ms */
 function alsDauer(ms) {
   const min = Math.max(0, Math.floor(ms / 60000));
   return min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, "0")} min`;
 }
 
-/** Text der Nachricht, in klarer Sprache (reine Rechnung). */
+/** Text der Nachricht, in klarer Sprache (reine Rechnung).
+ * @param {Werbezustand} zustand */
 function baueMeldung(zustand) {
   const z = normalisiere(zustand);
-  const seit = wienerZeit(z.ausfallSeit);
+  const seit = wienerZeit(/** @type {number} */ (z.ausfallSeit));
   return (
     `malziME: Die Beast-Werbung klappt seit ${seit} (Wiener Zeit) nicht mehr — ` +
     `${z.fehlversuche} Versuche am Stueck, keiner gelungen (ueber ${alsDauer(ausfallDauer(z))}). ` +
@@ -180,8 +191,11 @@ function baueMeldung(zustand) {
   );
 }
 
-/* Die Ergebnisse des Werbe-Aufrufs der Auftraege, die in (seit, bis] fertig
-   wurden. Automatischer Einzelfeld-Index auf finishedAt; nur zwei Felder. */
+/** Die Ergebnisse des Werbe-Aufrufs der Auftraege, die in (seit, bis] fertig
+   wurden. Automatischer Einzelfeld-Index auf finishedAt; nur zwei Felder.
+   @param {number} seit
+   @param {number} bis
+   @returns {Promise<Werbeereignis[]>} */
 async function ergebnisseFertigZwischen(seit, bis) {
   const snap = await datenbank()
     .collection("jobs")
@@ -198,8 +212,10 @@ async function ergebnisseFertigZwischen(seit, bis) {
   });
 }
 
-/* Marke nach bestaetigtem Versand. Scheitert sie, kommt nach Ablauf der
-   Reservierung eine zweite Nachricht — lieber doppelt als keine. Wirft nicht. */
+/** Marke nach bestaetigtem Versand. Scheitert sie, kommt nach Ablauf der
+   Reservierung eine zweite Nachricht — lieber doppelt als keine. Wirft nicht.
+   @param {Verweis} ref
+   @param {number|null} ausfallSeit */
 async function markeSetzen(ref, ausfallSeit) {
   try {
     await ref.set({ gemeldetFuer: ausfallSeit }, { merge: true });
@@ -209,9 +225,12 @@ async function markeSetzen(ref, ausfallSeit) {
   }
 }
 
+/** @param {Werbezustand} z */
 const laufStatus = (z) => (z.ausfallSeit === null ? "im-rahmen" : "ausfall-laeuft");
 
-/* Ein Lauf ohne Messung: Warnung, ab dem FEHLER_BIS_ALARM-ten in Folge ERROR. */
+/** Ein Lauf ohne Messung: Warnung, ab dem FEHLER_BIS_ALARM-ten in Folge ERROR.
+ * @param {Fehler|null} err
+ * @param {string|null} [grund] */
 function nichtMessbar(err, grund = null) {
   fehlerInFolge += 1;
   const zeile = {
@@ -233,7 +252,7 @@ function nichtMessbar(err, grund = null) {
  * Der haengende Durchgang wird dabei nicht abgebrochen (das kann Promise.race
  * nicht), richtet aber nichts an: Er zaehlt nur in der Transaktion mit dem
  * Schutz gegen einen anderen Lauf, und eine Nachricht reserviert er vorher.
- * @param {{melder?: (text: string) => Promise<unknown>, jetzt?: number}} [opts]
+ * @param {{ melder?: Melder|null, jetzt?: number }} [opts]
  *   melder: schickt die Nachricht (index.js: sendeNtfy); ohne melder nur Protokoll
  * @returns {Promise<{status: string, fehlversuche?: number, dauerMs?: number}>}
  */
@@ -253,6 +272,7 @@ async function pruefeWerbung(opts = {}) {
   return ergebnis;
 }
 
+/** @param {{ melder?: Melder|null, jetzt?: number }} [optionen] */
 async function durchgang({ melder = null, jetzt = Date.now() } = {}) {
   try {
     const db = datenbank();
@@ -275,9 +295,11 @@ async function durchgang({ melder = null, jetzt = Date.now() } = {}) {
        zaehlt dieser nicht noch einmal. Den eigenen Stand nach einer verlorenen
        Bestaetigung der Datenbank erkennt er an `lauf` (Bauart von P2-K02). */
     const lauf = randomUUID();
+    /** @type {{ neu: Werbezustand, faellig: boolean }|null} */
     let geschrieben = null;
+    /** @type {{ andererLauf?: boolean, neu?: Werbezustand, faellig?: boolean }} */
     const schritt = await db.runTransaction(async (tx) => {
-      const snap = await tx.get(ref);
+      const snap = /** @type {Stand<Partial<Werbezustand> & { lauf?: string }>} */ (await tx.get(ref));
       if (geschrieben && snap.exists && snap.data().lauf === lauf) return geschrieben;
       const z = normalisiere(snap.exists ? snap.data() : {});
       if (z.geprueftBis !== z0.geprueftBis) return { andererLauf: true };
@@ -294,7 +316,7 @@ async function durchgang({ melder = null, jetzt = Date.now() } = {}) {
     });
     if (schritt.andererLauf) return { status: "anderer-lauf" };
 
-    const { neu, faellig } = schritt;
+    const { neu, faellig } = /** @type {{ neu: Werbezustand, faellig: boolean }} */ (schritt);
     const dauerMs = ausfallDauer(neu);
     const zahlen = { fehlversuche: neu.fehlversuche, dauerMs };
     if (!faellig) return { status: laufStatus(neu), ...zahlen };

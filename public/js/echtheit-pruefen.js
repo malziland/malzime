@@ -25,6 +25,7 @@ const GLEICHZEITIG = 6;
    zeigen (P1-K03). Je Datei, einschliesslich des Lesens. Bewusst hier statt
    aus netz-hilfen.js: Die Datenschutzseite laedt nur dieses eine Skript. */
 const FRIST_MS = 60000;
+/** @param {string} adresse */
 function hole(adresse) {
   const schalter = new AbortController();
   setTimeout(() => schalter.abort(), FRIST_MS);
@@ -35,6 +36,7 @@ function hole(adresse) {
    Uebersetzungs-Maschine (geprueft in e2e/sprachumschalter-unterseiten.test.js).
    Die Sprache kommt aus dem lang-Attribut der Seite selbst — die deutsche und
    die englische Fassung liegen als eigene Dateien vor. */
+/** @type {Record<string, Echtheitstexte>} */
 const TEXTE = {
   de: {
     unmoeglich: "In diesem Browser nicht möglich",
@@ -88,7 +90,8 @@ function texte() {
   return TEXTE[l] || TEXTE.de;
 }
 
-/** Wandelt einen Puffer in die Hex-Schreibweise, wie sie im Fingerabdruck steht. */
+/** Wandelt einen Puffer in die Hex-Schreibweise, wie sie im Fingerabdruck steht.
+ * @param {ArrayBuffer} puffer */
 async function summeVon(puffer) {
   const roh = await window.crypto.subtle.digest("SHA-256", puffer);
   return (
@@ -100,10 +103,10 @@ async function summeVon(puffer) {
 }
 
 export function initEchtheitspruefung() {
-  const knopf = document.getElementById("echtheitKnopf");
-  const konsole = document.getElementById("echtheitKonsole");
-  const zeilen = document.getElementById("echtheitZeilen");
-  const ergebnis = document.getElementById("echtheitErgebnis");
+  const knopf = /** @type {HTMLButtonElement} */ (document.getElementById("echtheitKnopf"));
+  const konsole = /** @type {HTMLElement} */ (document.getElementById("echtheitKonsole"));
+  const zeilen = /** @type {HTMLElement} */ (document.getElementById("echtheitZeilen"));
+  const ergebnis = /** @type {HTMLElement} */ (document.getElementById("echtheitErgebnis"));
   if (!knopf || !konsole || !zeilen || !ergebnis) return;
 
   const T = texte();
@@ -122,6 +125,7 @@ export function initEchtheitspruefung() {
   const ruhig = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   let laeuft = false;
 
+  /** @type {(text: string, art?: string) => void} */
   function schreibe(text, art) {
     const z = document.createElement("div");
     z.className = "echtheit-zeile" + (art ? " echtheit-zeile--" + art : "");
@@ -148,7 +152,7 @@ export function initEchtheitspruefung() {
       if (!antwort.ok) throw new Error("HTTP " + antwort.status);
       info = await antwort.json();
     } catch (err) {
-      schreibe(T.nichtErreichbar(err.message), "problem");
+      schreibe(T.nichtErreichbar(/** @type {Error} */ (err).message), "problem");
       abschluss("messproblem", T.gescheitert);
       return;
     }
@@ -176,7 +180,7 @@ export function initEchtheitspruefung() {
     let fehler = 0;
     let fertig = 0;
 
-    async function eine([pfad, soll]) {
+    async function eine(/** @type {[string, unknown]} */ [pfad, soll]) {
       try {
         const a = await hole("/" + pfad);
         if (!a.ok) throw new Error("HTTP " + a.status);
@@ -190,7 +194,7 @@ export function initEchtheitspruefung() {
         }
       } catch (err) {
         fehler++;
-        schreibe(T.nichtLadbar(pfad, err.message), "problem");
+        schreibe(T.nichtLadbar(pfad, /** @type {Error} */ (err).message), "problem");
       }
       fertig++;
       knopf.textContent = T.pruefe(fertig, dateien.length);
@@ -218,6 +222,7 @@ export function initEchtheitspruefung() {
     }
   }
 
+  /** @type {(art: string, satz: string) => void} */
   function abschluss(art, satz) {
     ergebnis.className = "echtheit-ergebnis echtheit-ergebnis--" + art;
     ergebnis.textContent = satz;

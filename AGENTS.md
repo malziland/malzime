@@ -82,6 +82,7 @@ functions/src/       Firebase Cloud Functions 2nd Gen (Node 24, europe-west1) �
                      Feld `modell` waehlt das Mistral-Modell (nur ERLAUBTE_MODELLE, jedes ausser Large 3 nur mit Feld `modellFreigabe`; Umschalten:
                      scripts/modell-umschalten.js)
   modell-einstellungen.js  Die erlaubten Mistral-Modelle und was am Aufruf je Modell anders ist; jedes ausser Large 3 nur mit bestaetigter Datenschutz-Zusage (modellHindernis); weitergereicht von config.js
+  betriebsprofil-lesen.js  Ein Lesevorgang des Einstellungsdokuments mit Zeitgrenze (der erste nach dem Start darf laenger dauern); meldet die Dauer einer zu spaeten Antwort (von betriebsprofil.js gerufen)
   betriebsprofil-kopplung.js  Welche Werte eines Satzes zusammenpassen muessen, auch zum gewaehlten Modell (reine Rechnung, von betriebsprofil.js aufgerufen)
   produktiv-satz.js  Die Werte fuer den echten Betrieb — Quelle fuer config/betriebsprofil und fuer die Spalte „heute“ der Doku
   test-satz.js       Der Einstellungssatz fuer die Tests, an einer Stelle
@@ -98,6 +99,7 @@ functions/src/       Firebase Cloud Functions 2nd Gen (Node 24, europe-west1) �
   privacy.js         Privacy-Risiko-Erkennung (buildPrivacyRisks): lesbare Adresse und Telefonnummer aus dem Feld visible_text der KI-Antwort, Kennzeichen aus dem ganzen Text
   minor-safety.js    Kinderschutz-Filter fuer Werbe-Eintraege: Stufe 1 fuer alle, Stufe 2 bis zur Untergrenze SCHUTZ_BIS; zieht danach aus dem Vorrat die gezeigten Eintraege (Anzahl und Vorrat: WERBE_ANZAHL, WERBE_ANFORDERUNG)
   profil-texte.js    Die eine Liste der frei geschriebenen Texte eines Profils (Fazit, Kartentext, Ueberschrift) fuer Kinderschutz-Filter und Live-Anzeige; feste Ueberschrift je Karte
+  minor-safety-fliesstext.js  Was mit einem Treffer in Fazit, Kartentext oder Ueberschrift geschieht (melden, Satz entfernen, feste Ueberschrift, Karte loeschen); die Wortpruefungen kommen aus minor-safety.js
   minor-safety-saetze.js  Ganze Saetze mit einem Wort der harten Liste entfernen (moeglicherweise Minderjaehrige) und die Live-Anzeige davon frei halten; die Wortpruefung kommt aus minor-safety.js
   minor-safety-woerter.js  Die Wortlisten dazu (reine Daten, deutsch und englisch); jedes Listenwort braucht ein Beispiel in der Pruefreihe
   alters-lesbarkeit.js  Lesbarkeit der Altersangabe im KI-Text: erster Satz einer Karte, Altersversuch, nicht lesbares Alter
@@ -118,6 +120,7 @@ functions/src/       Firebase Cloud Functions 2nd Gen (Node 24, europe-west1) �
   json-abgeschnitten.js  Die letzte Stufe davon: eine mitten im Text abgebrochene Antwort retten (letzte sichere Stelle suchen, kappen, offene Klammern schliessen)
   throttle.js        In-Memory-Semaphore gegen Mistral-Bursts (AKTIV: withMistralSlot umschliesst jeden Mistral-Call)
   verbindungsfehler.js  Verbindungsabriss zu einem fremden Dienst: erkennen, markieren, einmal neu versuchen, Teiltext retten, Grund protokollieren — nur Code und Kurztext, nie Adressen
+  protokoll-ohne-inhalt.js  Was vom Analyseweg ins Betriebsprotokoll darf: Fehlermeldungen ohne Text der KI (meldungOhneInhalt), Kartennamen nur aus unserer Liste (nurBekannteKarte)
   auth.js            HMAC-basierte Admin-Token + Nonces (createAdminToken, verifyAdminToken, createNonce, verifyNonce)
   domains.js         Zentrale CORS-/Origin-Whitelist (ALLOWED_ORIGINS)
   i18n.js            Backend-Locale-Loader (loadPrompts, loadAnimals, resolveLanguage)
@@ -175,7 +178,7 @@ Sammel-Befehle (Root, decken Frontend + Backend ab):
 
 - `npm run setup` — install everything (root + functions, via npm ci)
 - `npm test` — run all unit tests (backend Jest + frontend Vitest)
-- `npm run lint` — ESLint frontend + backend
+- `npm run lint` — ESLint and type check, frontend + backend
 - `npm run format:check` — Prettier check frontend + backend
 
 Einzelbefehle:
@@ -185,9 +188,10 @@ Einzelbefehle:
 - `cd functions && npm test` — run Jest backend unit tests (count: see `docs/VERIFICATION.md`)
 - `npm run test:frontend` — run Vitest frontend unit tests (count: see `docs/VERIFICATION.md`)
 - `npm run test:e2e` — run Playwright E2E tests (Smoke + axe-A11y-Gate ohne Ausnahmen + Tastatur-Durchlauf; A11y misst mit reducedMotion, sonst Schein-Funde durch Einblend-Animation)
-- `cd functions && npm run lint` — ESLint backend
+- `cd functions && npm run lint` — ESLint backend, then the type check of `functions/src`
 - `cd functions && npm run format:check` — Prettier backend
-- `npm run lint:frontend` — ESLint frontend
+- `npm run lint:frontend` — ESLint frontend, then the type check of `public/`
+- `node scripts/typpruefung.mjs browser` / `node scripts/typpruefung.mjs server` — type check alone (TypeScript only as a checker: no build, no `.ts` files, nothing shipped)
 - `npm run format:frontend:check` — Prettier frontend
 - `npm run emulator` — local dev (Functions, Firestore, Hosting, Pub/Sub; needs `functions/.env.local` and, after every start, the settings record — see `docs/QUEUE-EMULATOR.md`)
 - `./scripts/deploy.sh [hosting]` — deploy website and server (no argument) or the website only (`hosting`, refused if the server code changed since the last deploy); the server alone is refused, because the server fingerprint ships with the website (only with the owner's explicit release; the script runs the gates, the dry run and the live smoke — never `firebase deploy` directly, see docs/RUNBOOK.md)
@@ -273,7 +277,8 @@ Wenn Mistral nicht antwortet, gibt es keinen anderen KI-Provider als Fallback. D
 - Run `cd functions && npm run lint && npm run format:check` before committing backend changes
 - Run `npm run lint:frontend && npm run format:frontend:check` before committing frontend changes
 - The cache-buster `?v=YYYYMMDDNN` is bumped by `scripts/deploy.sh` on every deploy (every deploy includes the website) — never by hand
-- Whoever changes a file under `.github/workflows/`, `.github/dependabot.yml` or one of the tool configs pinned there (`vitest.config.js`, `playwright.config.js`, `eslint.config.mjs`, `functions/eslint.config.js`, `.prettierignore`, `.prettierrc`, `functions/.prettierrc`, `functions/jest.setup.js`) updates its checksum in `scripts/pruefe-deploy-riegel.py` in the same commit (`python3 scripts/pruefe-deploy-riegel.py --vertrag-summen` prints the new values); Dependabot's bumps of pinned actions are exempt. Whoever changes an npm script behind a required CI step, or the Jest settings in `functions/package.json`, updates the pinned wording there (`NPM_SKRIPTE`) in the same commit
+- Whoever changes a file under `.github/workflows/`, `.github/dependabot.yml` or one of the tool configs pinned there (`vitest.config.js`, `playwright.config.js`, `eslint.config.mjs`, `functions/eslint.config.js`, `.prettierignore`, `.prettierrc`, `functions/.prettierrc`, `functions/jest.setup.js`, the three `tsconfig.json` of the type check) updates its checksum in `scripts/pruefe-deploy-riegel.py` in the same commit (`python3 scripts/pruefe-deploy-riegel.py --vertrag-summen` prints the new values); Dependabot's bumps of pinned actions are exempt. Whoever changes an npm script behind a required CI step, or the Jest settings in `functions/package.json`, updates the pinned wording there (`NPM_SKRIPTE`) in the same commit
+- Every program file under `public/` and `functions/src` is type-checked, every new one automatically: types are JSDoc comments in the JS file; shapes used in several files live in one place (`scripts/typen/gemeinsam.d.ts` for browser and server, `scripts/typen/browser.d.ts`, `functions/scripts/typen/server.d.ts`). Files not yet checked are listed in `scripts/typen/ungeprueft.json`; the list may only shrink. `any`, `@ts-ignore` and `@ts-nocheck` are refused, `@ts-expect-error` needs a reason on the same line. Never change running code only to silence the checker: use a cast (`/** @type {X} */ (value)`); a real error gets its own commit with a test
 - No new function with more than 15 paths (cyclomatic complexity). The ones above it are listed in `scripts/funktionen-ausnahmen.json`; the list may only shrink, and whoever makes one of them smaller lowers its number in the same commit (`public/__tests__/funktionen-hoechstens-15-wege.test.js`)
 - Whoever adds or deletes a test file under `functions/src/__tests__`, `public/__tests__` or `e2e` updates `scripts/testdateien-bestand.txt` in the same commit (`python3 scripts/pruefe-kopplung.py --bestand` prints the list)
 - Whoever changes a step in one of the six required CI jobs, in the job `datumspruefungen` (the checks that depend on the date — audit gate, deadline of the ZDR promise, time-bomb probe; not a required check, the required check `pruefungen` collects its result, and only this job may run them), or in the helper job `test-e2e-teil` (the browser tests, split across several machines with `--shard`; the required check `test-e2e` only collects their results), also updates `SCHRITTFOLGE_CI` in `scripts/pruefe-deploy-riegel.py` (`python3 scripts/pruefe-deploy-riegel.py --vertrag-schritte` prints it)

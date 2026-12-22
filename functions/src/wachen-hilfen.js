@@ -13,9 +13,15 @@
 const WARTEN_MS = 5000;
 
 /** Wartet hoechstens `ms` auf das Versprechen, sonst Fehler mit code "zeitgrenze".
- *  Der haengende Zugriff selbst wird dabei nicht abgebrochen. */
+ *  Der haengende Zugriff selbst wird dabei nicht abgebrochen.
+ * @template T
+ * @param {Promise<T>} versprechen
+ * @param {number} [ms]
+ * @returns {Promise<T>} */
 function mitZeitgrenze(versprechen, ms = WARTEN_MS) {
+  /** @type {NodeJS.Timeout|undefined} */
   let uhr;
+  /** @type {Promise<never>} */
   const grenze = new Promise((_, ablehnen) => {
     uhr = setTimeout(() => ablehnen(Object.assign(new Error("Zeitgrenze"), { code: "zeitgrenze" })), ms);
   });
@@ -31,7 +37,8 @@ const WIENER_ZEIT = new Intl.DateTimeFormat("de-AT", {
   hourCycle: "h23",
 });
 
-/** "21.10. 10:25" — Zeitpunkt in Wiener Zeit, fuer die Nachrichten. */
+/** "21.10. 10:25" — Zeitpunkt in Wiener Zeit, fuer die Nachrichten.
+ * @param {number} ms */
 const wienerZeit = (ms) => WIENER_ZEIT.format(new Date(ms)).replace(",", "");
 
 module.exports = { mitZeitgrenze, wienerZeit };

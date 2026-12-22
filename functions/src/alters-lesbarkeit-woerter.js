@@ -9,6 +9,7 @@
  * 04.10.2026: Die Listen wachsen, die Regeln nicht.
  */
 
+/** @type {Record<string, number>} */
 const ZAHLWOERTER = {
   fünf: 5,
   sechs: 6,
@@ -63,9 +64,13 @@ const ZAHLWOERTER = {
 };
 
 /* Zusammengesetzte Zahlen: "fuenfundzwanzig", "twenty-five". */
+/** @type {Record<string, number>} */
 const EINER = { ein: 1, zwei: 2, drei: 3, vier: 4, fünf: 5, sechs: 6, sieben: 7, acht: 8, neun: 9 };
+/** @type {Record<string, number>} */
 const ONES = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9 };
+/** @type {Record<string, number>} */
 const ZEHNER_DE = { zwanzig: 20, dreißig: 30, vierzig: 40, fünfzig: 50, sechzig: 60, siebzig: 70, achtzig: 80 };
+/** @type {Record<string, number>} */
 const ZEHNER_EN = { twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80 };
 
 /* Kategorien ("Teenager", "jugendlich", "Schulkind") — zaehlen NUR, wenn
@@ -82,6 +87,7 @@ const ZEHNER_EN = { twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, sev
    Orte der Betreuung ("Kita", "Kinderkrippe", "Vorschule") zaehlen wie
    "Kindergarten" nur als ganzes Wort — "Kitaleiterin" und "preschool
    teacher" nicht. */
+/** @type {Array<[RegExp, number]>} */
 const KATEGORIEN = [
   [
     /(?<!\p{L})(?:teen\p{L}*|jugendlich\p{L}*|jugendalter\p{L}*|adolescent\p{L}*|heranwachsend\p{L}*|halbw(?:ü|ue)chsig\p{L}*|halbstark\p{L}*|konfirmand(?:en|in|innen)?|youngsters?|juveniles?|youths|bursch(?:e|en|i|is|erl|erln)?)(?!\p{L})|(?<!\p{L})a\s+youth(?!\p{L})/iu,

@@ -401,13 +401,14 @@ SCHRITTFOLGE_CI = {
 NPM_SKRIPTE = {
     "functions/package.json": {
         "test": "jest --forceExit",
-        "lint": "eslint --max-warnings=0 src/",
+        "lint": "eslint --max-warnings=0 src/ && node ../scripts/typpruefung.mjs server",
         "format:check": "prettier --check src/",
     },
     "package.json": {
         "test:frontend": "vitest run",
         "test:e2e": "playwright test",
-        "lint:frontend": "eslint --max-warnings=0 eslint.config.mjs public/js/ public/*.js public/__tests__/",
+        "lint:frontend": "eslint --max-warnings=0 eslint.config.mjs public/js/ public/*.js public/__tests__/"
+        " && node scripts/typpruefung.mjs browser",
         "format:frontend:check": "prettier --check public/js/ public/*.js public/__tests__/",
         "test": "npm run test:backend && npm run test:frontend",
         "test:backend": "npm test --prefix functions",
@@ -421,7 +422,11 @@ NPM_SKRIPTE = {
 # waere mit dessen naechstem Umbau verschwunden — der Waechter haette dann
 # "nicht messbar" gemeldet, ohne dass hier jemand etwas geaendert haette.
 SKRIPT_PAKETE = {
-    "package.json": {"minimatch": "scripts/pruefe-auslieferbare-reste.mjs"},
+    "package.json": {
+        "minimatch": "scripts/pruefe-auslieferbare-reste.mjs",
+        "typescript": "scripts/typpruefung.mjs",
+    },
+    "functions/package.json": {"typescript": "scripts/typpruefung.mjs"},
 }
 # Dasselbe eine Ebene tiefer: Auch bei wortgleichem Skript entscheidet die
 # Einstellung des Werkzeugs, WELCHE Dateien es ansieht. Gemessen am 04.10.2026:
@@ -444,14 +449,19 @@ JEST_EINSTELLUNG = {
 EINSTELLUNG_SUMMEN = {
     "vitest.config.js": "1851f0fc6e40147a",
     "playwright.config.js": "c16cec286c14a22d",
-    "eslint.config.mjs": "b039c1d18e6c7a0e",
-    "functions/eslint.config.js": "6c33070cc59ed910",
+    "eslint.config.mjs": "0157308a05872fd5",
+    "functions/eslint.config.js": "a9bb3c62bbde22e9",
     ".prettierignore": "ee7c566a5bcc22f7",
     # P6-K03 (21.12.2026): `"requirePragma": true` darin, und Prettier prueft
     # nichts mehr und meldet trotzdem "All matched files use Prettier code style!".
     ".prettierrc": "60c6d92e0206d2b9",
     "functions/.prettierrc": "60c6d92e0206d2b9",
     "functions/jest.setup.js": "b938133bac01c11a",
+    # Typpruefung (22.12.2026): `"strict": false` oder ein `"exclude"` hier, und
+    # sie meldet weiter 0 Funde.
+    "scripts/typen/tsconfig.json": "5de056d276598afe",
+    "scripts/typen/hilfsdatei/tsconfig.json": "140a652e2775e4e3",
+    "functions/scripts/typen/tsconfig.json": "c67015e9db0d6a02",
 }
 # Dateien, die es NICHT gibt und nicht geben darf, ohne dass sie hier stehen:
 # Ein Werkzeug liest sie vor oder neben der festgeschriebenen Einstellung

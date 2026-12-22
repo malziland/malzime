@@ -7,6 +7,8 @@ import { festerOrtsbereichHtml, ORTSZEIGER_SVG } from "./geocoding.js";
 
 /* ── Locale-aware Zahlenformatierung ── */
 
+/** @param {number} val
+ * @param {number} [decimals] */
 function fmtNum(val, decimals = 2) {
   return new Intl.NumberFormat(getLanguage(), {
     minimumFractionDigits: decimals,
@@ -14,20 +16,22 @@ function fmtNum(val, decimals = 2) {
   }).format(val);
 }
 
-/* Setzt Balken-Breiten per CSSOM (element.style.width) statt per inline
+/** Setzt Balken-Breiten per CSSOM (element.style.width) statt per inline
    style="…"-Attribut. Inline-style-Attribute verstoßen gegen die strikte
    CSP (style-src 'self') und werden vom Browser blockiert; das Setzen über
    das style-Property in JS ist davon nicht betroffen. Aufrufen, nachdem ein
-   Container mit [data-bar-width]-Elementen befüllt wurde. */
+   Container mit [data-bar-width]-Elementen befüllt wurde.
+   @param {Element} container */
 function applyBarWidths(container) {
-  container.querySelectorAll("[data-bar-width]").forEach((el) => {
+  /** @type {NodeListOf<HTMLElement>} */ (container.querySelectorAll("[data-bar-width]")).forEach((el) => {
     el.style.width = el.dataset.barWidth + "%";
   });
 }
 
-/* Markiert am <html>, ob gerade ein vollstaendiges Ergebnis sichtbar ist.
+/** Markiert am <html>, ob gerade ein vollstaendiges Ergebnis sichtbar ist.
    Daran erkennt der Beast-Lockruf, dass es ein Profil gibt, auf das er zeigen
-   kann (js/beast-lockruf.js). Der Umschalter selbst klebt seit v3.9.0 immer. */
+   kann (js/beast-lockruf.js). Der Umschalter selbst klebt seit v3.9.0 immer.
+   @param {boolean} on */
 function setHasResult(on) {
   const root = document.documentElement;
   if (on) root.setAttribute("data-has-result", "1");
@@ -36,6 +40,7 @@ function setHasResult(on) {
 
 /* ── Aktuellen Modus rendern (aus gecachten Daten) ── */
 
+/** @param {Anzeigeergebnis} data */
 export function renderCurrentMode(data) {
   const mode = getBiasMode();
   const profiles = data.profiles;
@@ -135,12 +140,14 @@ const HIGHLIGHT_EURO_RE = new RegExp(
   "g"
 );
 
+/** @param {string} escapedText */
 function highlightKeyTerms(escapedText) {
   let out = escapedText.replace(HIGHLIGHT_EURO_RE, "<strong>$1</strong>");
   out = out.replace(HIGHLIGHT_PERSONAL_RE, (m, p1, p2, p3) => `${p1}<strong>${p2}</strong>${p3}`);
   return out;
 }
 
+/** @param {{ categories?: Partial<Record<string, Kartentext>> }} profile */
 function renderCategories(profile) {
   /* Ein Neuaufbau der Karten macht jede noch ausstehende Einblendung des
      vorigen Stands gegenstandslos (siehe scharfstellZeitgeber). */
@@ -211,6 +218,7 @@ function renderCategories(profile) {
 export function zeigeVersteckteDatenUndKarte() {
   const vorbereitet = state.lastPrepared;
   if (!vorbereitet) return false;
+  /** @type {Anzeigedaten} */
   const exif = { ...(vorbereitet.exif || {}) };
   if (vorbereitet.gps) {
     exif.gpsLatitude = vorbereitet.gps.latitude;
@@ -268,6 +276,7 @@ function scharfstellZeitgeberAbraeumen() {
   scharfstellZeitgeber.clear();
 }
 
+/** @param {LiveKarte[]} liveKarten */
 export function zeigeLiveKarten(liveKarten) {
   if (!elements.facts || !Array.isArray(liveKarten)) return;
 
@@ -287,6 +296,7 @@ export function zeigeLiveKarten(liveKarten) {
      gesamte Ergebnis kurz aufblitzen und sah aus wie ein Neuladen der Seite
      (vom Nutzer am 29.08. mehrfach gemeldet). */
   if (!geruestSteht) {
+    /** @type {Record<string, Kartentext>} */
     const categories = {};
     for (const key of ALLE_KARTEN) {
       categories[key] = { label: platzhalterLabel(), value: platzhalterText() };
@@ -375,6 +385,7 @@ export function liveKartenModusWechsel() {
 
 /* ── Rendering: Werbung + Manipulation ── */
 
+/** @param {Partial<Profil>} profile */
 function renderAdTargeting(profile) {
   const ads = profile.ad_targeting || [];
   const triggers = profile.manipulation_triggers || [];
@@ -414,6 +425,7 @@ function renderAdTargeting(profile) {
 
 /* ── Rendering: Privacy-Risiken + EXIF ── */
 
+/** @returns {Record<string, string>} */
 function getExifLabels() {
   return {
     make: t("exif.make"),
@@ -422,6 +434,8 @@ function getExifLabels() {
   };
 }
 
+/** @param {string} key
+ * @param {string|number} value */
 function formatExifValue(key, value) {
   if (key === "dateTimeOriginal" && value) {
     try {
@@ -440,6 +454,7 @@ function formatExifValue(key, value) {
   return String(value);
 }
 
+/** @param {Pick<Anzeigeergebnis,"exif"|"privacyRisks">} data */
 function renderPrivacyRisks(data) {
   const risks = data.privacyRisks || [];
   const exif = data.exif || {};
@@ -500,6 +515,7 @@ export function kartenAufbauVerwerfen() {
   elements.gpsMap.innerHTML = "";
 }
 
+/** @param {Pick<Anzeigeergebnis,"exif">} data */
 async function renderGpsMap(data) {
   const exif = data.exif || {};
   const meinAufbau = ++kartenAufbau;
@@ -516,8 +532,8 @@ async function renderGpsMap(data) {
      undefined mit ab. */
   if (!Number.isFinite(exif.gpsLatitude) || !Number.isFinite(exif.gpsLongitude)) return;
 
-  const lat = exif.gpsLatitude;
-  const lng = exif.gpsLongitude;
+  const lat = /** @type {number} */ (exif.gpsLatitude);
+  const lng = /** @type {number} */ (exif.gpsLongitude);
 
   /* Beispielbild: fester Kartenausschnitt statt beweglicher Karte — keine
      Kachel, keine Ortsaufloesung (js/geocoding.js). Entschieden wird an der
@@ -551,7 +567,7 @@ async function renderGpsMap(data) {
     if (address) {
       state.geocodeCache = { lat, lng, address };
     } else if (passtZuCache) {
-      address = state.geocodeCache.address;
+      address = /** @type {{ address: string }} */ (state.geocodeCache).address;
     }
 
     /* Der Ort steht als Zeile UEBER der Karte, nicht in einer Sprechblase.
@@ -634,6 +650,7 @@ async function renderGpsMap(data) {
 
 /* ── Rendering: Profil-Verdict ── */
 
+/** @param {string} text */
 function renderSimulation(text) {
   if (!text) {
     elements.simulation.innerHTML = "";
@@ -654,6 +671,7 @@ function renderSimulation(text) {
 /* ── Rendering: Datenwert-Rechner ── */
 
 /* Keys muessen zum JSON-Schema in prompts.js passen (categories-Objekt) */
+/** @type {Record<string, number>} */
 const DATA_VALUE_MAP = {
   alter_geschlecht: 0.06,
   herkunft: 0.06,
@@ -672,9 +690,10 @@ const DATA_VALUE_MAP = {
 const DATA_VALUE_DEFAULT = 0.06;
 const USERS_GLOBAL = 2_000_000_000;
 
+/** @param {Partial<Profil>} profile */
 function computeDataValue(profile) {
   const categories = profile.categories || {};
-  const entries = Object.entries(categories);
+  const entries = /** @type {Array<[string, Karte]>} */ (Object.entries(categories));
   if (entries.length === 0) return null;
 
   let total = 0;
@@ -699,6 +718,7 @@ function computeDataValue(profile) {
   return { perUser: total, global: total * USERS_GLOBAL, breakdown };
 }
 
+/** @param {number} val */
 function formatEuro(val) {
   if (val >= 1_000_000_000_000) return t("dv.trillions", { value: fmtNum(val / 1_000_000_000_000, 1) });
   if (val >= 1_000_000_000) return t("dv.billions", { value: fmtNum(val / 1_000_000_000, 1) });
@@ -706,6 +726,7 @@ function formatEuro(val) {
   return t("dv.euro", { value: fmtNum(val) });
 }
 
+/** @param {Partial<Profil>} profile */
 function renderDataValue(profile) {
   const result = computeDataValue(profile);
   if (!result) {

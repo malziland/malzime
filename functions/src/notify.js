@@ -23,26 +23,32 @@ const { lokalSchalterAn } = require("./lokale-schalter");
      · NTFY_STUMM=1                          -> ausdruecklich abgeschaltet
                                                 (nur ausserhalb der Produktion)
    ══════════════════════════════════════════════════════════════════════ */
-/* Eine ausdruecklich hinterlegte Attrappe. Solange sie fehlt, sperrt der
-   Test-Riegel unten. */
+/** Eine ausdruecklich hinterlegte Attrappe. Solange sie fehlt, sperrt der
+   Test-Riegel unten.
+   @type {typeof fetch|null} */
 let fetchFuerTest = null;
 
-/** Nur fuer Tests: hinterlegt die fetch-Attrappe, die den Versand annimmt. */
+/** Nur fuer Tests: hinterlegt die fetch-Attrappe, die den Versand annimmt.
+ * @param {typeof fetch|null} impl */
 function setFetchForTest(impl) {
   fetchFuerTest = impl || null;
 }
 
 /** Sind Benachrichtigungen eingerichtet? Leere Zugangsdaten (docs/SETUP.md) und
- *  ein Platzhalter wie "none" (docs/SELF-HOSTING.md) heissen: abgeschaltet. */
+ *  ein Platzhalter wie "none" (docs/SELF-HOSTING.md) heissen: abgeschaltet.
+ * @param {string|undefined} ntfyUrl
+ * @param {string|undefined} ntfyTopic */
 function ntfyEingerichtet(ntfyUrl, ntfyTopic) {
   return Boolean(ntfyTopic) && /^https?:\/\//i.test(String(ntfyUrl || ""));
 }
 
-/** Der Versandweg — Attrappe, falls hinterlegt, sonst das echte fetch. */
+/** Der Versandweg — Attrappe, falls hinterlegt, sonst das echte fetch.
+ * @param {Parameters<typeof fetch>} args */
 function versand(...args) {
   return (fetchFuerTest || fetch)(...args);
 }
 
+/** @param {typeof fetch|null} [eigenerAbruf] */
 function versandUnterdrueckt(eigenerAbruf = null) {
   /* In der Produktion wirkt NTFY_STUMM nie (lokale-schalter.js): Eine
      stummgeschaltete Benachrichtigung waere dort ein Ausfall ohne Signal. */
@@ -102,8 +108,9 @@ const ERINNERN_NACH_MS = 24 * 60 * 60 * 1000;
    Lebt in der Instanz, wie die Zaehler der Wachen. */
 const gescheitert = new Map();
 
-/* `abVersuch`: Der Absender versucht es selbst wieder — Fehlerzeile erst ab dem
-   so vielten Fehlschlag in Folge, dann einmal am Tag. Ohne: jedes Mal. */
+/** `abVersuch`: Der Absender versucht es selbst wieder — Fehlerzeile erst ab dem
+   so vielten Fehlschlag in Folge, dann einmal am Tag. Ohne: jedes Mal.
+   @param {{ titel: string, text?: string, grund: string, abVersuch?: number|null }} angaben */
 function meldeGescheitert({ titel, text, grund, abVersuch = null }) {
   if (abVersuch !== null) {
     const stand = gescheitert.get(titel) || { versuche: 0, gemeldetUm: null };
@@ -126,14 +133,17 @@ function meldeGescheitert({ titel, text, grund, abVersuch = null }) {
   );
 }
 
-/* Schickt den Rumpf an ntfy, hoechstens fuenf Sekunden lang (BUG-003: ein
+/** Schickt den Rumpf an ntfy, hoechstens fuenf Sekunden lang (BUG-003: ein
    haengender Server darf keine Function blockieren). Wirft nie; Rueckgabe: null,
-   wenn der Server die Nachricht angenommen hat, sonst der Grund. */
+   wenn der Server die Nachricht angenommen hat, sonst der Grund.
+   @param {string|undefined} ntfyUrl
+   @param {object} rumpf
+   @param {typeof fetch|null} [abruf] */
 async function zustellen(ntfyUrl, rumpf, abruf = null) {
   const controller = new AbortController();
   const fetchTimeout = setTimeout(() => controller.abort(), 5000);
   try {
-    const res = await (abruf || versand)(ntfyUrl, {
+    const res = await (abruf || versand)(/** @type {string} */ (ntfyUrl), {
       signal: controller.signal,
       method: "POST",
       headers: { "Content-Type": "application/json; charset=utf-8" },
@@ -144,13 +154,14 @@ async function zustellen(ntfyUrl, rumpf, abruf = null) {
     console.log(JSON.stringify({ warning: "ntfy-failed", status: res.status, body }));
     return `Status ${res.status}`;
   } catch (err) {
-    console.log(JSON.stringify({ warning: "ntfy-error", error: err.message }));
-    return err.message;
+    console.log(JSON.stringify({ warning: "ntfy-error", error: /** @type {Fehler} */ (err).message }));
+    return /** @type {Fehler} */ (err).message;
   } finally {
     clearTimeout(fetchTimeout);
   }
 }
 
+/** @param {{ ntfyUrl: string, ntfyTopic: string, adminSecret: string, count: number, limit: number|null }} angaben */
 async function notifyLimitReached({ ntfyUrl, ntfyTopic, adminSecret, count, limit }) {
   if (!ntfyEingerichtet(ntfyUrl, ntfyTopic)) return false;
   const stumm = versandUnterdrueckt();
@@ -205,8 +216,8 @@ async function notifyLimitReached({ ntfyUrl, ntfyTopic, adminSecret, count, limi
     meldeGescheitert({ titel, grund, abVersuch: 1 });
     return false;
   } catch (err) {
-    console.log(JSON.stringify({ warning: "ntfy-error", error: err.message }));
-    meldeGescheitert({ titel, grund: err.message, abVersuch: 1 });
+    console.log(JSON.stringify({ warning: "ntfy-error", error: /** @type {Fehler} */ (err).message }));
+    meldeGescheitert({ titel, grund: /** @type {Fehler} */ (err).message, abVersuch: 1 });
     return false;
   }
 }
@@ -221,6 +232,8 @@ async function notifyLimitReached({ ntfyUrl, ntfyTopic, adminSecret, count, limi
  * (VERSUCHE_BIS_ALARM); "absender" heißt, der Absender meldet es selbst.
  * `abruf` ersetzt den Netzaufruf (Tests). Abgeschaltete
  * Benachrichtigungen (ntfyEingerichtet) sind kein Fehlschlag.
+ * @param {{ ntfyUrl: string|undefined, ntfyTopic: string|undefined, text: string, titel?: string, prioritaet?: number, tags?: string[], actions?: object[], abruf?: typeof fetch|null, beiFehlschlag?: "sofort"|"wiederholt"|"absender" }} angaben
+ * @returns {Promise<boolean>}
  */
 async function sendeNtfy({
   ntfyUrl,

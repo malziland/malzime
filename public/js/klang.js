@@ -23,6 +23,7 @@
  */
 
 /* Gemeinsamer Zustand: Context, Rausch-Puffer, Master- und Echo-Bus. */
+/** @type {{ ctx: AudioContext|null, rauschPuffer: AudioBuffer|null, master: GainNode|null, echo: DelayNode|null }} */
 const audio = { ctx: null, rauschPuffer: null, master: null, echo: null };
 
 /**
@@ -82,16 +83,20 @@ function kontext() {
   }
 }
 
-/* Hüllkurve mit weichen Rampen — DIE Zutat gegen das Billig-Klicken.
-   Hängt am Master UND am Echo-Bus, damit jeder Ton denselben Raum bekommt. */
+/** Hüllkurve mit weichen Rampen — DIE Zutat gegen das Billig-Klicken.
+   Hängt am Master UND am Echo-Bus, damit jeder Ton denselben Raum bekommt.
+   @param {AudioContext} ctx
+   @param {number} pegel
+   @param {number} anMs
+   @param {number} ausMs */
 function huelle(ctx, pegel, anMs, ausMs) {
   const g = ctx.createGain();
   const t = ctx.currentTime;
   g.gain.setValueAtTime(0.0001, t);
   g.gain.linearRampToValueAtTime(pegel, t + anMs / 1000);
   g.gain.exponentialRampToValueAtTime(0.0001, t + (anMs + ausMs) / 1000);
-  g.connect(audio.master);
-  g.connect(audio.echo);
+  g.connect(/** @type {GainNode} */ (audio.master));
+  g.connect(/** @type {DelayNode} */ (audio.echo));
   return g;
 }
 

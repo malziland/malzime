@@ -36,28 +36,11 @@
  * Google) steht dort ebenfalls — hier nur einmal, nicht zweimal.
  */
 
-const { datenbank } = require("./db");
+const { leseEinstellungsdokument, naechsterLesevorgangIstDerErste } = require("./betriebsprofil-lesen");
 const { MISTRAL_MODEL, modellHindernis } = require("./config");
 /* Welche Werte zusammenpassen muessen, und die festen Groessen dazu. */
 const kopplung = require("./betriebsprofil-kopplung");
 
-const DOKUMENT = "config/betriebsprofil";
-/* Zeitlimit fuer das Lesen. OHNE DAS waere die Rueckfallebene wertlos: Diese
-   Funktion sitzt im Analyse-Pfad, und ein haengender Firestore-Aufruf haette
-   den Start JEDER Analyse blockiert — statt still auf die Code-Werte
-   zurueckzufallen, waere die Anwendung stehengeblieben. Zwei Sekunden sind
-   grosszuegig fuer das Lesen EINES kleinen Dokuments und kurz genug, dass
-   niemand es merkt. */
-const LESE_ZEITLIMIT_MS = 2000;
-/* BLEIBT IM CODE — Schutzgrenze wie oben, keine Einstellung.
-   Der ERSTE Lesevorgang einer frisch gestarteten Instanz bekommt mehr Zeit:
-   Solange die Datenbankverbindung aufgebaut wird, sind 2000 ms zu knapp
-   (belegt 01.09.2026, ein Fehlschlag in sieben Tagen, ohne Folge fuer eine
-   Analyse — Hergang im CHANGELOG). Im laufenden Betrieb bleibt es bei
-   2000 ms; ein zweiter Leseversuch haette stattdessen die Wartezeit im
-   Fehlerfall verdoppelt. */
-const ERSTES_LESE_ZEITLIMIT_MS = 5000;
-let schonGelesen = false;
 /* Wie die Feature-Flags: kurz genug, dass eine Umstellung in Sekunden wirkt,
    lang genug, dass nicht jeder Aufruf Firestore liest. */
 const CACHE_MS = 30 * 1000;
@@ -150,7 +133,7 @@ const FELDER = {
   ticketGueltigkeitMs: { min: 60 * 1000, max: 24 * 60 * 60 * 1000 },
 };
 
-const PFLICHTFELDER = Object.keys(FELDER);
+const PFLICHTFELDER = /** @type {Array<keyof typeof FELDER>} */ (Object.keys(FELDER));
 
 /* DIE ZWEI LOESCHFRISTEN DER ZUSAGE (PRIV-2026-10-03-26). Keine zweiten Zahlen,
    sondern die Obergrenzen von oben unter eigenem Namen. Der Aufraeumdienst
@@ -162,15 +145,17 @@ const ZUSAGE_LOESCHFRISTEN = Object.freeze({
   zustellfensterMs: FELDER.zustellfensterMs.max,
 });
 
+/** @type {GeltenderSatz} */
 let cache = { zeit: 0, werte: null, quelle: "code" };
-/* DER ZULETZT GUELTIG GELESENE SATZ (BUG-2026-10-03-32). Kann der Satz gerade
+/** DER ZULETZT GUELTIG GELESENE SATZ (BUG-2026-10-03-32). Kann der Satz gerade
    nicht GELESEN werden (Zeitlimit, Verbindung), gilt dieser Stand weiter — er
    stammt aus der Datenbank, nicht aus dem Code, ist also kein Rueckfallwert im
    Sinn der Regel oben. Ein fehlendes oder abgelehntes Dokument verwirft ihn
    sofort: Dann ist der Satz wirklich ungueltig.
    Vorher bekamen bei einem einzelnen traegen Zugriff alle, die im selben
    Augenblick hochluden, "Einstellung stimmt nicht, in ein paar Minuten
-   nochmal" — obwohl der naechste Versuch sofort gelang. */
+   nochmal" — obwohl der naechste Versuch sofort gelang.
+   @type {Lesestand|null} */
 let letzterGueltiger = null;
 /* Scheiterte der juengste Leseversuch? Fuer den Aufraeumdienst, der Laeufe ohne
    frisch gelesene Betriebswerte zaehlt (handle-reap.js). */
@@ -181,15 +166,17 @@ let leseversuchGescheitert = false;
    dass eine Anfrage, die den Satz an mehreren Stellen braucht (der Einlass an
    drei), nicht an jeder wieder bis zum Zeitlimit wartet. */
 const NEUVERSUCH_NACH_LESEFEHLER_MS = 5000;
-/* Laeuft gerade ein Lesevorgang? Dann warten alle weiteren darauf, statt
+/** Laeuft gerade ein Lesevorgang? Dann warten alle weiteren darauf, statt
    selbst zu lesen.
 
    BEFUND aus dem Lasttest (30.08.2026): Ohne das erzeugten 50 gleichzeitige
    Analysen 50 Datenbankzugriffe statt einem. Der Zwischenspeicher greift erst,
    wenn der erste Lesevorgang FERTIG ist — bei einer Klasse, die zeitgleich
-   hochlaedt, ist er das noch nicht. Sichtbar nur unter Last. */
+   hochlaedt, ist er das noch nicht. Sichtbar nur unter Last.
+   @type {Promise<GeltenderSatz>|null} */
 let laufenderLesevorgang = null;
-/* Zuletzt protokollierter Zustand — verhindert tausende gleiche Eintraege. */
+/** Zuletzt protokollierter Zustand — verhindert tausende gleiche Eintraege.
+ * @type {string | null} */
 let letzterZustand = null;
 
 /**
@@ -197,6 +184,8 @@ let letzterZustand = null;
  * Reine Rechnung, ohne Firestore — damit ohne Netzwerk pruefbar.
  *
  * Gibt `null` zurueck, wenn alles stimmt, sonst den Grund im Klartext.
+ * @param {Partial<Record<string, unknown>>} werte
+ * @param {string} [modell]
  */
 function pruefe(werte, modell = MISTRAL_MODEL) {
   /* Vollstaendigkeit zuerst: Ohne diese Werte kann keine Analyse laufen. */
@@ -211,12 +200,12 @@ function pruefe(werte, modell = MISTRAL_MODEL) {
   /* Plausibilitaetsgrenzen — fangen Tippfehler und Unfug ab. */
   for (const [name, g] of Object.entries(FELDER)) {
     if (werte[name] === undefined) continue;
-    if (werte[name] < g.min || werte[name] > g.max) {
+    if (/** @type {number} */ (werte[name]) < g.min || /** @type {number} */ (werte[name]) > g.max) {
       return `${name} (${werte[name]}) liegt ausserhalb des plausiblen Bereichs ${g.min}–${g.max}`;
     }
   }
   /* Was zusammenpassen muss: betriebsprofil-kopplung.js. */
-  return kopplung.pruefeKopplungen(werte, modell);
+  return kopplung.pruefeKopplungen(/** @type {Betriebswerte} */ (werte), modell);
 }
 
 /**
@@ -226,8 +215,11 @@ function pruefe(werte, modell = MISTRAL_MODEL) {
  * Fehlende PFLICHTFELDER werden NICHT ersetzt: Seit die Werte ausschliesslich
  * aus Firestore kommen (30.08.2026), gibt es nichts, womit man sie ersetzen
  * koennte. Ein unvollstaendiger Satz wird abgelehnt.
+ * @param {Felder|null|undefined} satz
+ * @returns {Partial<Betriebswerte>}
  */
 function felderLesen(satz) {
+  /** @type {Partial<Betriebswerte>} */
   const werte = {};
   if (!satz || typeof satz !== "object") return werte;
   for (const name of PFLICHTFELDER) {
@@ -244,19 +236,22 @@ function felderLesen(satz) {
  * Ist Firestore nur GERADE nicht lesbar, gilt der zuletzt gueltig gelesene Satz
  * weiter (`letzterStand: true` in der Antwort, siehe letzterGueltiger).
  */
-/* Eine Kopie herausgeben, nie den zwischengespeicherten Satz selbst.
+/** Eine Kopie herausgeben, nie den zwischengespeicherten Satz selbst.
 
    BEFUND (Grenzfall-Pruefung 30.08.2026): Ohne das konnte ein Aufrufer die
    Werte veraendern — und traf damit ALLE, die denselben Satz halten. In einem
    Workshop haette ein einziger Fehlgriff die Werte aller laufenden Analysen
-   verbogen, ohne Spur im Protokoll. */
+   verbogen, ohne Spur im Protokoll.
+   @param {GeltenderSatz} stand
+   @returns {GeltenderSatz} */
 function alsKopie(stand) {
   return { ...stand, werte: stand.werte ? { ...stand.werte } : null };
 }
 
+/** @returns {Promise<GeltenderSatz>} */
 async function geltendeWerte() {
   const jetzt = Date.now();
-  if (cache.werte && jetzt - cache.zeit < CACHE_MS) return alsKopie(cache);
+  if (cache.werte && jetzt - /** @type {number} */ (cache.zeit) < CACHE_MS) return alsKopie(cache);
   /* Ein zweiter Aufrufer waehrend des Lesens haengt sich an, statt selbst zu
      lesen (siehe laufenderLesevorgang). */
   if (laufenderLesevorgang) return laufenderLesevorgang.then(alsKopie);
@@ -266,152 +261,111 @@ async function geltendeWerte() {
   return laufenderLesevorgang;
 }
 
-async function leseFrisch(jetzt) {
-  let ergebnis = { werte: null, quelle: "fehlt", grund: null, profil: null, modell: null };
-  /* Der Zeitlimit-Timer wird nach dem Wettlauf AUFGERAEUMT.
-     BEFUND (Pruefstand 30.08.2026): Ohne das lief nach jedem erfolgreichen
-     Lesevorgang noch zwei Sekunden ein Timer weiter und feuerte anschliessend
-     ins Leere. In der Function ist das ein kleines, aber stetiges Leck — bei
-     einem Workshop mit tausend Analysen entsprechend viele offene Timer, die
-     die Instanz am Herunterfahren hindern. Im Test brach es die Suite ab,
-     weil die Ablehnung nach dem Testende ankam. */
-  let zeitgeber = null;
-  /* Das Limit wird VOR dem Versuch festgelegt und der Warmlauf sofort
-     vermerkt: Ein zweiter Aufrufer, der waehrend dieses Lesevorgangs
-     hereinkommt, soll nicht ebenfalls das grosse Limit bekommen. */
-  const limit = schonGelesen ? LESE_ZEITLIMIT_MS : ERSTES_LESE_ZEITLIMIT_MS;
-  schonGelesen = true;
-  /* Workshop 01.10.2026: Bei einer Zeitueberschreitung stand bisher nur
-     "laenger als 2000 ms" im Protokoll — wie lange der Zugriff WIRKLICH
-     brauchte, blieb offen (SECURITY-MODEL, "Ein Ausrutscher der Datenbank
-     ist kein Alarm": gemessen am 10.09. auf Googles Seite <= 0,15 s, die Zeit
-     ging dazwischen verloren). Kommt die Antwort nach dem Zeitlimit doch
-     noch, wird ihre Dauer einmal protokolliert. Nur eine Zahl, nichts sonst
-     (Datenschutzerklaerung: "wie lange er dauerte"). */
-  const leseStart = Date.now();
-  let zuSpaet = false;
-  /* In einer Promise-Kette: Wirft schon `datenbank()` sofort (Befund R-07),
-     landet das im catch unten wie jeder andere Lesefehler — nicht ungeprotokolliert
-     beim Aufrufer. */
-  const lesen = Promise.resolve().then(() => datenbank().doc(DOKUMENT).get());
-  lesen.then(
-    () => {
-      if (zuSpaet)
-        console.log(
-          JSON.stringify({ step: "betriebsprofil", status: "spaete-antwort", dauerMs: Date.now() - leseStart })
-        );
-    },
-    () => {}
-  );
-  try {
-    const snap = await Promise.race([
-      lesen,
-      new Promise((_, ab) => {
-        zeitgeber = setTimeout(() => ab(new Error(`Zeitlimit ${limit} ms`)), limit);
-        /* unref: Ein wartender Timer darf den Prozess nicht am Ende hindern. */
-        if (typeof zeitgeber.unref === "function") zeitgeber.unref();
-      }),
-    ]);
-    if (snap.exists) {
-      const daten = snap.data() || {};
-      const aktiv = typeof daten.aktiv === "string" ? daten.aktiv : null;
-      const profile = daten.profile && typeof daten.profile === "object" ? daten.profile : {};
-      const modell = daten.modell === undefined ? MISTRAL_MODEL : daten.modell;
-      const hindernis = modellHindernis(modell, daten.modellFreigabe);
-      if (hindernis) {
-        ergebnis.grund = hindernis;
-      } else if (!aktiv) {
-        ergebnis.grund = "kein aktives Profil benannt";
-      } else if (!profile[aktiv]) {
-        ergebnis.grund = `Profil "${aktiv}" ist nicht hinterlegt`;
-      } else {
-        const werte = felderLesen(profile[aktiv]);
-        const fehler = pruefe(werte, modell);
-        if (fehler) {
-          ergebnis.grund = `Profil "${aktiv}" abgelehnt: ${fehler}`;
-        } else {
-          ergebnis = { werte, quelle: "firestore", grund: null, profil: aktiv, modell };
-        }
-      }
-    } else {
-      ergebnis.grund = "kein Dokument";
-    }
-  } catch (fehler) {
-    ergebnis.grund = `nicht lesbar: ${String(fehler.message)}`;
-    if (/^Zeitlimit /.test(String(fehler.message))) zuSpaet = true;
-  } finally {
-    if (zeitgeber) clearTimeout(zeitgeber);
-  }
+const OHNE_WERTE = Object.freeze({ werte: null, quelle: "fehlt", grund: null, profil: null, modell: null });
+/** @param {string} grund
+ * @returns {GeltenderSatz} */
+const abgelehnt = (grund) => ({ ...OHNE_WERTE, grund });
 
-  /* PROTOKOLL — nur bei ZUSTANDSWECHSEL.
-     Ohne diese Zeilen waere ein abgelehnter Satz unsichtbar: Es liefe einfach
-     keine Analyse mehr, und niemand koennte sagen warum. Bei jedem Aufruf zu
-     protokollieren waere aber genauso wertlos — bei einem Workshop entstuenden
-     tausende gleiche Eintraege, in denen der eine wichtige untergeht.
+/** Was im Dokument steht: der gueltige aktive Satz — oder der Grund, warum es keinen gibt.
+ * @param {import("firebase-admin/firestore").DocumentSnapshot} snap
+ * @returns {GeltenderSatz} */
+function satzAusDokument(snap) {
+  if (!snap.exists) return abgelehnt("kein Dokument");
+  const daten = snap.data() || {};
+  const aktiv = typeof daten.aktiv === "string" ? daten.aktiv : null;
+  const profile = daten.profile && typeof daten.profile === "object" ? daten.profile : {};
+  const modell = daten.modell === undefined ? MISTRAL_MODEL : daten.modell;
+  const hindernis = modellHindernis(modell, daten.modellFreigabe);
+  if (hindernis) return abgelehnt(hindernis);
+  if (!aktiv) return abgelehnt("kein aktives Profil benannt");
+  if (!profile[aktiv]) return abgelehnt(`Profil "${aktiv}" ist nicht hinterlegt`);
+  const werte = felderLesen(profile[aktiv]);
+  const fehler = pruefe(werte, modell);
+  if (fehler) return abgelehnt(`Profil "${aktiv}" abgelehnt: ${fehler}`);
+  return /** @type {GeltenderSatz} */ ({ werte, quelle: "firestore", grund: null, profil: aktiv, modell });
+}
 
-     DATENSCHUTZ: Hier stehen ausschliesslich der Name des Einstellungssatzes,
-     die Herkunft und der Ablehnungsgrund. Keine Nutzerdaten, keine Adressen,
-     keine Bildinhalte — der Satz enthaelt nur Zahlen und einen selbstgewaehlten
-     Namen. */
-  /* Nur GERADE nicht lesbar: Der letzte gueltige Stand gilt weiter, falls es
-     einen gibt. Alles andere ohne Werte (kein Dokument, kein aktives Profil,
-     abgelehnt) macht ihn ungueltig. */
-  const nichtLesbar = !ergebnis.werte && String(ergebnis.grund).startsWith("nicht lesbar");
+/** Merkt den gueltigen Stand. Nur GERADE nicht lesbar: Der letzte gueltige gilt
+   weiter, falls es einen gibt. Alles andere ohne Werte (kein Dokument, kein
+   aktives Profil, abgelehnt) macht ihn ungueltig.
+   @param {GeltenderSatz} ergebnis
+   @param {boolean} nichtLesbar
+   @param {number} jetzt */
+function merkeStand(ergebnis, nichtLesbar, jetzt) {
   leseversuchGescheitert = nichtLesbar;
   if (ergebnis.werte)
     letzterGueltiger = { werte: ergebnis.werte, profil: ergebnis.profil, modell: ergebnis.modell, gelesen: jetzt };
   else if (!nichtLesbar) letzterGueltiger = null;
-  const weiterMitLetztem = nichtLesbar && letzterGueltiger !== null;
+}
 
-  const zustand = `${ergebnis.quelle}|${ergebnis.profil}|${ergebnis.modell}|${ergebnis.grund}`;
-  if (letzterZustand !== zustand) {
-    letzterZustand = zustand;
-    const zeile = {
-      step: "betriebsprofil",
-      quelle: ergebnis.quelle,
-      profil: ergebnis.profil || null,
-      modell: ergebnis.modell || null,
-      grund: ergebnis.grund || null,
-    };
-    if (ergebnis.werte) {
-      /* Die geltenden Zahlen mitschreiben — bei einem Vorfall ist die erste
-         Frage, mit welchen Werten gearbeitet wurde. */
-      zeile.zeitgrenzeMs = ergebnis.werte.singleLargeTimeoutMs;
-      zeile.maxTokens = ergebnis.werte.singleLargeMaxTokens;
-      console.log(JSON.stringify(zeile));
-    } else {
-      /* Kein gueltiger Satz = keine Analyse. Nur GERADE nicht lesbar heilt sich beim
-         naechsten Aufruf und ist eine Warnung; alles andere alarmiert (SECURITY-MODEL, 07.09.2026).
-         Die Warnung sagt, ob der letzte gueltige Stand weiter gilt und wie alt er
-         ist — eine Zahl, sonst nichts. */
-      if (nichtLesbar)
-        console.warn(
-          JSON.stringify({
-            ...zeile,
-            severity: "WARNING",
-            letzterStand: weiterMitLetztem,
-            ...(weiterMitLetztem ? { standAlterMs: Date.now() - letzterGueltiger.gelesen } : {}),
-          })
-        );
-      else console.error(JSON.stringify(zeile));
-    }
+/** PROTOKOLL — nur bei ZUSTANDSWECHSEL.
+   Ohne diese Zeilen waere ein abgelehnter Satz unsichtbar: Es liefe einfach
+   keine Analyse mehr, und niemand koennte sagen warum. Bei jedem Aufruf zu
+   protokollieren waere aber genauso wertlos — bei einem Workshop entstuenden
+   tausende gleiche Eintraege, in denen der eine wichtige untergeht.
+
+   DATENSCHUTZ: Hier stehen ausschliesslich der Name des Einstellungssatzes,
+   die Herkunft und der Ablehnungsgrund. Keine Nutzerdaten, keine Adressen,
+   keine Bildinhalte — der Satz enthaelt nur Zahlen und einen selbstgewaehlten
+   Namen.
+   @param {GeltenderSatz} ergebnis
+   @param {boolean} nichtLesbar */
+function protokolliereWechsel(ergebnis, nichtLesbar) {
+  const { werte, quelle, profil, modell, grund } = ergebnis;
+  const zustand = `${quelle}|${profil}|${modell}|${grund}`;
+  if (letzterZustand === zustand) return;
+  letzterZustand = zustand;
+  const zeile = {
+    step: "betriebsprofil",
+    quelle,
+    profil: profil || null,
+    modell: modell || null,
+    grund: grund || null,
+  };
+  if (werte) {
+    /* Die geltenden Zahlen mitschreiben — bei einem Vorfall ist die erste
+       Frage, mit welchen Werten gearbeitet wurde. */
+    const zahlen = { zeitgrenzeMs: werte.singleLargeTimeoutMs, maxTokens: werte.singleLargeMaxTokens };
+    console.log(JSON.stringify({ ...zeile, ...zahlen }));
+  } else if (nichtLesbar) {
+    warneNichtLesbar(zeile);
+  } else {
+    console.error(JSON.stringify(zeile));
   }
+}
 
-  if (weiterMitLetztem) {
-    /* Kurz festhalten, dann neu lesen (NEUVERSUCH_NACH_LESEFEHLER_MS). */
-    cache = {
-      zeit: Date.now() - CACHE_MS + NEUVERSUCH_NACH_LESEFEHLER_MS,
-      werte: letzterGueltiger.werte,
-      quelle: "firestore",
-      grund: null,
-      profil: letzterGueltiger.profil,
-      modell: letzterGueltiger.modell,
-      letzterStand: true,
-    };
-    return alsKopie(cache);
+/** Kein gueltiger Satz = keine Analyse. Nur GERADE nicht lesbar heilt sich beim
+   naechsten Aufruf und ist eine Warnung; alles andere alarmiert (SECURITY-MODEL, 07.09.2026).
+   Die Warnung sagt, ob der letzte gueltige Stand weiter gilt und wie alt er
+   ist — eine Zahl, sonst nichts.
+   @param {object} zeile */
+function warneNichtLesbar(zeile) {
+  const letzterStand = letzterGueltiger !== null;
+  const alter = letzterStand ? { standAlterMs: Date.now() - /** @type {Lesestand} */ (letzterGueltiger).gelesen } : {};
+  console.warn(JSON.stringify({ ...zeile, severity: "WARNING", letzterStand, ...alter }));
+}
+
+/* Der letzte gueltige Stand als Zwischenspeicher: kurz festhalten, dann neu
+   lesen (NEUVERSUCH_NACH_LESEFEHLER_MS). */
+function weiterMitLetztem() {
+  const { werte, profil, modell } = /** @type {Lesestand} */ (letzterGueltiger);
+  const zeit = Date.now() - CACHE_MS + NEUVERSUCH_NACH_LESEFEHLER_MS;
+  return { zeit, werte, quelle: "firestore", grund: null, profil, modell, letzterStand: true };
+}
+
+/** @param {number} jetzt */
+async function leseFrisch(jetzt) {
+  let ergebnis;
+  try {
+    ergebnis = satzAusDokument(await leseEinstellungsdokument());
+  } catch (fehler) {
+    ergebnis = abgelehnt(`nicht lesbar: ${String(/** @type {Fehler} */ (fehler).message)}`);
   }
+  const nichtLesbar = !ergebnis.werte && String(ergebnis.grund).startsWith("nicht lesbar");
+  merkeStand(ergebnis, nichtLesbar, jetzt);
+  protokolliereWechsel(ergebnis, nichtLesbar);
 
-  cache = { zeit: jetzt, ...ergebnis };
+  cache = nichtLesbar && letzterGueltiger !== null ? weiterMitLetztem() : { zeit: jetzt, ...ergebnis };
   return alsKopie(cache);
 }
 
@@ -436,7 +390,7 @@ function _cacheLeeren({ warmBleiben = false } = {}) {
   /* warmBleiben=true simuliert eine Instanz, die schon einmal gelesen hat:
      Der Cache ist abgelaufen, die Verbindung steht aber. Nur so laesst sich
      pruefen, dass im LAUFENDEN Betrieb weiterhin 2000 ms gelten. */
-  if (!warmBleiben) schonGelesen = false;
+  if (!warmBleiben) naechsterLesevorgangIstDerErste();
 }
 
 module.exports = {

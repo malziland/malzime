@@ -36,6 +36,7 @@ const { QUEUE_BUCKET, QUEUE_UPLOAD_PREFIX, isLocalQueueMode } = require("./confi
 const { ursacheVon } = require("./verbindungsfehler");
 const fotoLaden = require("./foto-laden");
 
+/** @type {Record<string, string>} */
 const EXT_BY_MIME = {
   "image/jpeg": "jpg",
   "image/png": "png",
@@ -43,6 +44,7 @@ const EXT_BY_MIME = {
   "image/gif": "gif",
 };
 
+/** @type {Record<string, string>} */
 const MIME_BY_EXT = {
   jpg: "image/jpeg",
   png: "image/png",
@@ -50,6 +52,7 @@ const MIME_BY_EXT = {
   gif: "image/gif",
 };
 
+/** @type {Bildablage|null} */
 let bucketOverride = null;
 
 function bucket() {
@@ -107,7 +110,8 @@ function localDir() {
   return path.join(os.tmpdir(), "malzime-queue-uploads");
 }
 
-/* Mappt einen Storage-Pfad (`queue-uploads/<name>`) auf die lokale Datei. */
+/** Mappt einen Storage-Pfad (`queue-uploads/<name>`) auf die lokale Datei.
+ * @param {string} objectPath */
 function localPathFor(objectPath) {
   return path.join(localDir(), path.basename(objectPath));
 }
@@ -117,6 +121,7 @@ function localPathFor(objectPath) {
  * (`queue-uploads/<uuid>.<ext>`). Der Einlass schreibt ihn zuerst in den
  * Auftrag und speichert dann: So kennt immer ein Auftrag den Pfad eines
  * liegenden Fotos, und der Aufraeumdienst findet es (PRIV-2026-10-03-28).
+ * @param {string} mimeType
  */
 function neuerBildPfad(mimeType) {
   const ext = EXT_BY_MIME[mimeType] || "jpg";
@@ -126,6 +131,9 @@ function neuerBildPfad(mimeType) {
 /**
  * Legt ein Bild unter `queue-uploads/<uuid>.<ext>` ab — unter `objectPath`,
  * wenn der Aufrufer den Pfad vorab mit `neuerBildPfad` bestimmt hat.
+ * @param {Buffer} buffer
+ * @param {string} mimeType
+ * @param {string} [objectPath]
  * @returns {Promise<string>} der Storage-Pfad (in das Job-Dokument zu schreiben)
  */
 async function storeImage(buffer, mimeType, objectPath = neuerBildPfad(mimeType)) {
@@ -152,6 +160,7 @@ async function storeImage(buffer, mimeType, objectPath = neuerBildPfad(mimeType)
 
 /**
  * Lädt ein zuvor abgelegtes Bild.
+ * @param {string} objectPath
  * @returns {Promise<{buffer: Buffer, mimeType: string}>}
  */
 async function loadImage(objectPath) {
@@ -178,8 +187,8 @@ async function loadImage(objectPath) {
           severity: "WARNING",
           step: "bild-laden",
           status: "error",
-          fehler: fotoLaden.fehlerArt(err),
-          ursache: ursacheVon(err),
+          fehler: fotoLaden.fehlerArt(/** @type {Fehler} */ (err)),
+          ursache: ursacheVon(/** @type {Fehler} */ (err)),
         })
       );
       throw err;
@@ -213,22 +222,25 @@ async function loadImage(objectPath) {
    BLEIBT IM CODE — Wiederholungstakt einer Bibliotheks-Stoerung, kein Betriebswert. */
 const LOESCH_WIEDERHOLUNG_MS = 1000;
 
+/** @param {Fehler} err */
 function istKurzerSpeicherAussetzer(err) {
   const code = err && err.code;
   if (code === 429 || (typeof code === "number" && code >= 500 && code < 600)) return true;
-  return ["ECONNRESET", "ETIMEDOUT", "EAI_AGAIN", "ECONNREFUSED", "EPIPE"].includes(code);
+  return ["ECONNRESET", "ETIMEDOUT", "EAI_AGAIN", "ECONNREFUSED", "EPIPE"].includes(/** @type {string} */ (code));
 }
 
+/** @param {string} objectPath */
 async function loeschenMitZweitemVersuch(objectPath) {
   try {
     await bucket().file(objectPath).delete();
   } catch (err) {
-    if (!istKurzerSpeicherAussetzer(err)) throw err;
+    if (!istKurzerSpeicherAussetzer(/** @type {Fehler} */ (err))) throw err;
     await new Promise((r) => setTimeout(r, LOESCH_WIEDERHOLUNG_MS));
     await bucket().file(objectPath).delete();
   }
 }
 
+/** @param {string|null|undefined} objectPath */
 async function deleteImage(objectPath) {
   if (!objectPath) return true;
   try {
@@ -239,8 +251,10 @@ async function deleteImage(objectPath) {
     await loeschenMitZweitemVersuch(objectPath);
     return true;
   } catch (err) {
-    /* 404 = schon weg. Kein Fehler, keine Meldung. */
-    if (err && (err.code === 404 || err.code === "ENOENT")) return true;
+    /* 404 = schon weg. Kein Fehler, keine Meldung. (Prettier zoege die Typangabe
+       vor die ganze Klammer, deshalb ist die Zeile ausgenommen.) */
+    // prettier-ignore
+    if (err && (/** @type {Fehler} */ (err).code === 404 || /** @type {Fehler} */ (err).code === "ENOENT")) return true;
     /* Ohne Pfad und ohne Fehlertext (27.09.2026): Die Zeile kann im
        Analyse-Aufruf neben der Kinderschutz-Zeile stehen (gemeinsames Label
        execution_id). Der Pfad ist je Auftrag eindeutig, und ein
@@ -250,8 +264,8 @@ async function deleteImage(objectPath) {
       JSON.stringify({
         severity: "ERROR",
         error: "queue-image-delete-failed",
-        code: (err && err.code) || null,
-        art: (err && err.name) || null,
+        code: (err && /** @type {Fehler} */ (err).code) || null,
+        art: (err && /** @type {Fehler} */ (err).name) || null,
         hinweis:
           "Bild konnte nicht aktiv geloescht werden. Es faellt jetzt auf die " +
           "Lifecycle-Regel (1 Tag) zurueck — die Zusage 'unmittelbar geloescht' " +
@@ -262,7 +276,8 @@ async function deleteImage(objectPath) {
   }
 }
 
-/* Nur für Tests — ersetzt den Storage-Bucket durch eine Attrappe. */
+/** Nur für Tests — ersetzt den Storage-Bucket durch eine Attrappe.
+ * @param {Bildablage|null} impl */
 function setBucketForTest(impl) {
   bucketOverride = impl;
 }

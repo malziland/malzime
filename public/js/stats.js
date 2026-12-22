@@ -11,14 +11,16 @@ const STATS_FRIST_MS = 20000;
 /* Projekt-Start: 5. Februar 2026 */
 const PROJECT_START = new Date("2026-02-05");
 
-/* Die zuletzt geholte Antwort. Ein Sprachwechsel zeichnet daraus neu, statt
+/** Die zuletzt geholte Antwort. Ein Sprachwechsel zeichnet daraus neu, statt
    /api/stats noch einmal zu fragen: Die Zahlen sollen dabei dieselben bleiben,
-   und ein Wechsel darf nicht an einer wackligen Leitung scheitern. */
+   und ein Wechsel darf nicht an einer wackligen Leitung scheitern.
+   @type {Statistikantwort|null} */
 let letzteDaten = null;
 
-/* Kennung des laufenden Countdowns. Seit die Seite mehrfach gezeichnet wird
+/** Kennung des laufenden Countdowns. Seit die Seite mehrfach gezeichnet wird
    (Sprachwechsel), muss der alte Takt weg, bevor ein neuer beginnt — sonst
-   zaehlen zwei Intervalle gleichzeitig herunter und die Anzeige springt. */
+   zaehlen zwei Intervalle gleichzeitig herunter und die Anzeige springt.
+   @type {ReturnType<typeof setInterval>|null} */
 let countdownTakt = null;
 /* UX-2026-10-03-49: Wann das Limit endet — gemerkt beim ersten Zeichnen der
    geholten Antwort. Ein Sprachwechsel zeichnet aus derselben Antwort neu; ohne
@@ -26,13 +28,18 @@ let countdownTakt = null;
    („9:48" wurde zu „10:00"), und wer oefter umschaltete, kam nie bei null an. */
 let limitEndetUm = 0;
 
+/** @param {number} n */
 function fmt(n) {
   return new Intl.NumberFormat(getLanguage()).format(n);
 }
 
+/** @param {number} allTime */
 function calcAverages(allTime) {
   const now = new Date();
-  const days = Math.max(1, Math.floor((now - PROJECT_START) / 86400000));
+  /* Zwei Datumsangaben voneinander abgezogen ergeben Millisekunden; der Pruefer
+     verlangt dafuer ausdruecklich Zahlen. */
+  // prettier-ignore
+  const days = Math.max(1, Math.floor((/** @type {number} */ (/** @type {unknown} */ (now)) - /** @type {number} */ (/** @type {unknown} */ (PROJECT_START))) / 86400000));
   const weeks = Math.max(1, Math.ceil(days / 7));
   const months = Math.max(
     1,
@@ -45,8 +52,9 @@ function calcAverages(allTime) {
   };
 }
 
+/** @returns {Record<string, HTMLElement>} */
 function elemente() {
-  return {
+  return /** @type {Record<string, HTMLElement>} */ ({
     liveCount: document.getElementById("liveCount"),
     totalValue: document.getElementById("totalValue"),
     todayValue: document.getElementById("todayValue"),
@@ -61,13 +69,14 @@ function elemente() {
     limitBadge: document.getElementById("limitBadge"),
     limitCountdown: document.getElementById("limitCountdownStats"),
     statsError: document.getElementById("statsError"),
-  };
+  });
 }
 
 /**
  * Setzt eine vorliegende Antwort in die Seite. Getrennt vom Holen, damit ein
  * Sprachwechsel dieselben Zahlen in der neuen Sprache zeigen kann, ohne die
  * Schnittstelle erneut zu fragen.
+ * @param {Statistikantwort} data
  */
 function zeichne(data) {
   const el = elemente();
@@ -123,8 +132,8 @@ function zeichne(data) {
 async function loadStats() {
   try {
     const res = await fetchWithTimeout(apiUrl("/api/stats"), {}, STATS_FRIST_MS);
-    if (!res.ok) throw new Error(res.status);
-    const data = await res.jsonMitTimeout();
+    if (!res.ok) throw new Error(/** @type {string} */ (/** @type {unknown} */ (res.status)));
+    const data = /** @type {Statistikantwort} */ (await res.jsonMitTimeout());
     letzteDaten = data;
     /* Neue Antwort, neuer Endzeitpunkt (siehe limitEndetUm). */
     limitEndetUm = 0;
@@ -134,6 +143,8 @@ async function loadStats() {
   }
 }
 
+/** @param {number} seconds
+ * @param {HTMLElement} el */
 function startCountdown(seconds, el) {
   if (!el) return;
   /* Ein Sprachwechsel zeichnet die Seite neu und landet wieder hier. Ohne das

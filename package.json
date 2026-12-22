@@ -10,7 +10,7 @@
     "test:frontend": "vitest run",
     "test:frontend:watch": "vitest",
     "test:frontend:coverage": "vitest run --coverage",
-    "lint:frontend": "eslint --max-warnings=0 eslint.config.mjs public/js/ public/*.js public/__tests__/",
+    "lint:frontend": "eslint --max-warnings=0 eslint.config.mjs public/js/ public/*.js public/__tests__/ && node scripts/typpruefung.mjs browser",
     "lint:frontend:fix": "eslint --max-warnings=0 eslint.config.mjs public/js/ public/*.js public/__tests__/ --fix",
     "format:frontend": "prettier --write public/js/ public/*.js public/__tests__/",
     "format:frontend:check": "prettier --check public/js/ public/*.js public/__tests__/",
@@ -21,12 +21,14 @@
     "@axe-core/playwright": "^4.14.1",
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.66.1",
+    "@types/leaflet": "^1.9.23",
     "@vitest/coverage-v8": "^5.1.2",
     "eslint": "^10.17.0",
     "eslint-config-prettier": "^10.2.0",
     "jsdom": "^31.3.0",
     "minimatch": "^11.0.19",
     "prettier": "^3.10.3",
+    "typescript": "^7.1.2",
     "vitest": "^5.0.3",
     "yaml": "^2.9.1"
   }

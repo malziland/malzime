@@ -40,11 +40,13 @@ function mockDelayMs() {
   return Number.isFinite(raw) && raw >= 0 ? raw : 1500;
 }
 
+/** @param {number} ms */
 function sleep(ms) {
   return ms > 0 ? new Promise((resolve) => setTimeout(resolve, ms)) : Promise.resolve();
 }
 
 function rateLimitError() {
+  /** @type {Fehler} */
   const e = new Error("Mistral rate limit exceeded (mock)");
   e.code = "rate_limit";
   return e;
@@ -61,6 +63,8 @@ const { istUeberlast: isRateLimitError } = require("./ueberlast");
    und profileText. Der "[MOCK-PROFIL]"-Marker macht im Emulator-Durchklick
    sofort sichtbar, dass keine echte KI-Analyse dahintersteckt. */
 
+/** @param {boolean} isBoost
+ * @returns {Profil} */
 function profileDe(isBoost) {
   return {
     categories: {
@@ -181,6 +185,8 @@ function profileDe(isBoost) {
   };
 }
 
+/** @param {boolean} isBoost
+ * @returns {Profil} */
 function profileEn(isBoost) {
   return {
     categories: {
@@ -293,14 +299,17 @@ function profileEn(isBoost) {
   };
 }
 
-/* Dieselben Zusatzfelder wie runSingleLargeCall in mistral.js (seit
+/** Dieselben Zusatzfelder wie runSingleLargeCall in mistral.js (seit
    17.09.2026): der Altersanker fuer den Kinderschutz-Filter und das Urteil
-   "Alter nicht lesbar". Die Attrappe liefert immer ein lesbares Alter. */
+   "Alter nicht lesbar". Die Attrappe liefert immer ein lesbares Alter.
+   @param {Profil} normal */
 function altersFelder(normal) {
   const wert = normal && normal.categories && normal.categories.alter_geschlecht;
   return { alterAnker: (wert && wert.value) || null, alterUnlesbar: false };
 }
 
+/** @param {"normal"|"boost"} mode
+ * @param {string} lang */
 function mockProfile(mode, lang) {
   const isBoost = mode === "boost";
   return lang === "en" ? profileEn(isBoost) : profileDe(isBoost);
@@ -324,14 +333,21 @@ const FEHLERARTEN = ["api_error", "leer", "rate_limit"];
  * dann die Karten einzeln. Genau diese Reihenfolge erzeugt im Betrieb die
  * Wartezeit, in der der Bildschirm bisher stillstand.
  */
-/* Feste Textmenge der Attrappe fuer die dauerhaften Zaehler (statistik.js):
+/** Feste Textmenge der Attrappe fuer die dauerhaften Zaehler (statistik.js):
    wie die echte runSingleLargeCall fuellt sie `opts.messung`, damit der
-   Emulator-Durchlauf die Tageszaehler pruefen kann. Erfundene Werte. */
+   Emulator-Durchlauf die Tageszaehler pruefen kann. Erfundene Werte.
+   @param {AnalyseOptionen} opts */
 function messungFuellen(opts) {
   if (!opts || !opts.messung || typeof opts.messung !== "object") return;
   Object.assign(opts.messung, { tokenEingabe: 1000, tokenZwischenspeicher: 600, tokenAusgabe: 400, zusatzversuche: 0 });
 }
 
+/** @param {Buffer} _buffer
+ * @param {string} _mimeType
+ * @param {Restbudget|undefined} _remainingBudget
+ * @param {string} lang
+ * @param {AnalyseOptionen} [opts]
+ * @returns {Promise<KiErgebnis>} */
 async function runSingleLargeCall(_buffer, _mimeType, _remainingBudget, lang, opts = {}) {
   const fail = process.env.MISTRAL_MOCK_FAIL;
   if (fail) {
@@ -341,6 +357,7 @@ async function runSingleLargeCall(_buffer, _mimeType, _remainingBudget, lang, op
     await sleep(mockDelayMs());
     if (fail === "rate_limit") throw rateLimitError();
     if (fail === "api_error") {
+      /** @type {Fehler} */
       const e = new Error("Mistral call failed: mock api error");
       e.code = "api_error";
       throw e;
@@ -375,21 +392,22 @@ async function runSingleLargeCall(_buffer, _mimeType, _remainingBudget, lang, op
   const textSchritt = ohneWarten ? 0 : Math.max(80, Math.round(gesamt / 30));
   const kartenAnzahl = Math.max(1, Object.keys(normal.categories || {}).length);
   const kartenSchritt = ohneWarten ? 0 : Math.max(150, Math.round((gesamt * 0.9) / kartenAnzahl));
-  const karten = (profil) =>
-    Object.entries(profil.categories || {}).map(([schluessel, k]) => ({
+  const karten = (/** @type {Profil} */ profil) =>
+    Object.entries(/** @type {Record<string, Karte>} */ (profil.categories || {})).map(([schluessel, k]) => ({
       schluessel,
       bezeichnung: k.label,
       wert: k.value,
     }));
   const alleStandard = karten(normal);
   const alleBeast = karten(boost);
+  /** @type {LiveStand} */
   const stand = { standard: "", beast: "", kartenStandard: [], kartenBeast: [] };
 
   /* 1. Profiltext waechst zeichenweise (wie der echte Strom). */
-  for (const [feld, text] of [
+  for (const [feld, text] of /** @type {const} */ ([
     ["standard", normal.profileText || ""],
     ["beast", boost.profileText || ""],
-  ]) {
+  ])) {
     for (let i = 1; i <= 3; i += 1) {
       stand[feld] = text.slice(0, Math.ceil((text.length * i) / 3));
       await sleep(textSchritt);

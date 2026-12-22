@@ -34,6 +34,7 @@ export const DIREKT_AKTIV = true;
 export const BETRIEBS_HOSTS = ["malzi.me", "www.malzi.me", "malzime.web.app", "malzime.firebaseapp.com"];
 
 /* Pfad → Cloud-Run-Adresse des Dienstes (Region europe-west1, Kürzel „ew"). */
+/** @type {Readonly<Record<string, string>>} */
 export const DIREKT = Object.freeze({
   "/api/enqueue": "https://enqueue-5ymhpdpqcq-ew.a.run.app",
   "/api/job-status": "https://jobstatus-5ymhpdpqcq-ew.a.run.app",
@@ -42,6 +43,7 @@ export const DIREKT = Object.freeze({
   "/api/telemetry": "https://telemetry-5ymhpdpqcq-ew.a.run.app",
 });
 
+/** @param {string} [hostname] */
 export function direktErlaubt(hostname) {
   const h = hostname !== undefined ? hostname : typeof location !== "undefined" ? location.hostname : "";
   return DIREKT_AKTIV && BETRIEBS_HOSTS.includes(h);
@@ -51,6 +53,8 @@ export function direktErlaubt(hostname) {
  * Liefert die Adresse für einen Schnittstellen-Pfad. Unbekannte Pfade sind
  * ein Programmierfehler und werfen — sonst ginge ein Aufruf still über das
  * Auslieferungsnetz, und niemand merkte es.
+ * @param {string} pfad
+ * @param {string} [hostname]
  */
 export function apiUrl(pfad, hostname) {
   if (!(pfad in DIREKT)) throw new Error(`api-basis: unbekannter Pfad ${pfad}`);

@@ -81,6 +81,8 @@ const PLATZHALTER_NACKT =
 const ALTERSWORT =
   /(?<!\p{L})(?:jahre|jahren|years?|yrs|spanne|range|under-?age)(?!\p{L})|(?<!\p{L})minors?(?=\s*(?:[.,;:!?)]|$))|(?<!\p{L})(?:geboren|jahrgang|born)(?!\p{L})[^.!?\d]{0,12}(?:19|20)\d\d(?!\d)|(?<!\p{L})(?:geb|jg|jhg|jahrg)\.\s*(?:19|20)\d\d(?!\d)|j\u00e4hrig/iu;
 
+/** @param {unknown} text
+ * @returns {string} */
 function pruefText(text) {
   const roh = String(text || "");
   /* Beim Kuerzen kein angeschnittenes Wort am Ende lassen ("achtzehn" darf
@@ -89,20 +91,23 @@ function pruefText(text) {
   return mitZiffern(kurz).replace(ZIFFERN_IN_KLAMMERN, "$1");
 }
 
+/** @param {unknown} text */
 function hatAltersPlatzhalter(text) {
   const s = pruefText(text);
   return PLATZHALTER_IN_KLAMMERN.test(s) || PLATZHALTER_NACKT.test(s);
 }
 
-/* Ein Altersversuch ohne lesbare Zahl: Platzhalter, oder Alterswort, aus dem
-   die Altersauslese keine Zahl gewinnt. */
+/** Ein Altersversuch ohne lesbare Zahl: Platzhalter, oder Alterswort, aus dem
+   die Altersauslese keine Zahl gewinnt.
+   @param {unknown} text */
 function istAlterUnlesbar(text) {
   const s = pruefText(text);
   return hatAltersPlatzhalter(s) || (ALTERSWORT.test(s) && untereAltersgrenze(s) === null);
 }
 
-/* Hat der Text ein lesbares Alter? Dieselbe Auslese wie der Filter — "lesbar"
-   heisst: Der Filter findet eine Zahl, und kein Platzhalter steht da. */
+/** Hat der Text ein lesbares Alter? Dieselbe Auslese wie der Filter — "lesbar"
+   heisst: Der Filter findet eine Zahl, und kein Platzhalter steht da.
+   @param {unknown} text */
 function hatLesbaresAlter(text) {
   const s = pruefText(text);
   return !hatAltersPlatzhalter(s) && untereAltersgrenze(s) !== null;
@@ -125,6 +130,7 @@ function hatLesbaresAlter(text) {
 const VERSUCH_BIS = 25;
 const KLEINE_ZAHL =
   /(?<!\d)(?<!\d[.,:])(\d{1,2})(?!\d|[.,:]\d|\s*(?:%|prozent|percent|(?:uhr|o'?clock|a\.m\.|p\.m\.|pm)(?!\p{L})))/giu;
+/** @param {string} s */
 function hatKleineZahl(s) {
   for (const m of s.matchAll(KLEINE_ZAHL)) {
     const n = Number(m[1]);
@@ -133,7 +139,7 @@ function hatKleineZahl(s) {
   return false;
 }
 
-/* Steht irgendwo im Text ein Altersversuch? Platzhalter, Alterswort oder
+/** Steht irgendwo im Text ein Altersversuch? Platzhalter, Alterswort oder
    -kuerzel ("Jahre", "13 J.", "Alter:"), Kindwort oder Kategorie ("ein
    Maedchen", "Schuelerin"), jede kleine Zahl, "jung", "noch im Wachstum",
    "Milchzaehne".
@@ -142,7 +148,8 @@ function hatKleineZahl(s) {
    erster Satz); steht dort kein Alter, gilt es als nicht lesbar, und Stufe 2
    greift (SEC-2026-10-03-02). Getragene Richtung: Das trifft auch Erwachsene
    ohne lesbares Alter, in deren Karte ein Kind oder eine kleine Zahl
-   vorkommt ("Trikot mit der 7"). */
+   vorkommt ("Trikot mit der 7").
+   @param {unknown} text */
 function hatAltersversuch(text) {
   const s = pruefText(text);
   if (hatAltersPlatzhalter(s) || ALTERSWORT.test(s) || ALTERSWORT_KURZ.test(s) || kategorieAlter(s) !== null)
@@ -150,7 +157,7 @@ function hatAltersversuch(text) {
   return hatKleineZahl(s) || VERSUCHSWOERTER.some((re) => re.test(s));
 }
 
-/* ── Erster Satz einer Karte (SEC-2026-10-03-02) ──────────────────────────
+/** ── Erster Satz einer Karte (SEC-2026-10-03-02) ──────────────────────────
    Als Altersangabe einer Karte zaehlt nur ihr erster Satz. Er endet am
    ersten Satzzeichen — aber nicht am Punkt hinter einer Naeherungs-Abkuerzung
    ("ca. 13 Jahre", "approx. 14") und nicht an einem Punkt zwischen Ziffern
@@ -162,8 +169,10 @@ function hatAltersversuch(text) {
    Satzende. "J." fuer Jahre zaehlt wie eine Naeherungs-Abkuerzung, aber nur
    direkt hinter einer Zahl ("13 J. alt") — als Anfangsbuchstabe eines Namens
    beendet es den Satz. Bewusst ohne i-Schalter: Mit ihm traefe die
-   Grossbuchstaben-Klasse auch Kleinbuchstaben. */
+   Grossbuchstaben-Klasse auch Kleinbuchstaben.
+   @param {string} a */
 const GROSS_UND_KLEIN = (a) => [a, a[0].toUpperCase() + a.slice(1)];
+/** @param {string} a */
 const MIT_PUNKTEN = (a) => a.split(" ").join("\\.\\s?");
 const UND_ANDERE = ABKUERZUNG_UND_ANDERE.split(" ");
 const KEIN_SATZENDE = new RegExp(
@@ -182,7 +191,9 @@ const VOR_ALTERSWORT = new RegExp(
   `(?<!\\p{L})(?:${ABKUERZUNGEN.flatMap(GROSS_UND_KLEIN).join("|")})\\.(?=\\s*((?:(?:Anfang|Mitte|Ende)\\s+)?[\\p{L}\\d]+))`,
   "gu"
 );
+/** @param {string} t */
 const OHNE_PUNKT = (t) => t.replace(/\./g, "_");
+/** @param {string} wort */
 const JUNG = (wort) => (untereAltersgrenze(wort) ?? VERSUCH_BIS + 1) <= VERSUCH_BIS;
 
 /* Ein Geschlechtskuerzel ("w.", "m.", "f.") beendet den Satz nicht, wenn
@@ -196,8 +207,9 @@ const KUERZEL_VOR_ALTER = new RegExp(
   "gu"
 );
 
-/* [erster Satz, Rest dahinter]. Die Punkte, die kein Satzende sind, werden
-   nur fuer die Suche ausgeblendet — gleich lang, damit die Stelle stimmt. */
+/** [erster Satz, Rest dahinter]. Die Punkte, die kein Satzende sind, werden
+   nur fuer die Suche ausgeblendet — gleich lang, damit die Stelle stimmt.
+   @param {string} text */
 function satzUndRest(text) {
   const s = String(text || "");
   const such = s
@@ -208,15 +220,20 @@ function satzUndRest(text) {
   const ende = m ? m.index + 1 : s.length;
   return [s.slice(0, ende).trim(), s.slice(ende).trim()];
 }
+/** @param {string} text */
 const ersterSatz = (text) => satzUndRest(text)[0];
+/** @param {string} text */
 const nachErstemSatz = (text) => satzUndRest(text)[1];
 
-/* Was in der Anzeige hinter dem Alterssatz einer Karte steht, wenn der Anker
+/** Was in der Anzeige hinter dem Alterssatz einer Karte steht, wenn der Anker
    ihn ersetzt. Der Alterssatz ist der erste Satz. Endet er an einer
    Abkuerzung, die die Liste nicht kennt ("etw. 13"), steht das Alter erst im
    naechsten Stueck. Was der Anker am Ende schon sagt, wird deshalb nicht
-   wiederholt. Nur fuer die Anzeige: Gelesen wird weiter der erste Satz. */
+   wiederholt. Nur fuer die Anzeige: Gelesen wird weiter der erste Satz.
+   @param {string} t */
 const KERN = (t) => t.replace(/[.!?\s]+$/u, "").toLowerCase();
+/** @param {string} text
+ * @param {string} [anker] */
 function nachAlterssatz(text, anker = "") {
   const rest = nachErstemSatz(text);
   const [stueck, danach] = satzUndRest(rest);
@@ -224,17 +241,23 @@ function nachAlterssatz(text, anker = "") {
   return kern && KERN(String(anker)).endsWith(kern) ? danach : rest;
 }
 
-/* Der Altersanker als Text: Liefert das Modell statt eines Textes eine Zahl,
-   eine Liste oder ein Objekt, wird der Inhalt gelesen statt verworfen. */
+/** Der Altersanker als Text: Liefert das Modell statt eines Textes eine Zahl,
+   eine Liste oder ein Objekt, wird der Inhalt gelesen statt verworfen.
+   @param {unknown} wert
+   @param {number} [tiefe]
+   @returns {string} */
 function ankerAlsText(wert, tiefe = 0) {
   if (typeof wert === "string") return wert;
   if (typeof wert === "number") return Number.isFinite(wert) ? String(wert) : "";
   if (!wert || typeof wert !== "object" || tiefe > 2) return "";
-  const name = (k) => (Array.isArray(wert) ? "" : k);
+  const name = (/** @type {string} */ k) => (Array.isArray(wert) ? "" : k);
   const teile = Object.entries(wert).map(([k, w]) => `${name(k)} ${ankerAlsText(w, tiefe + 1)}`.trim());
   return teile.filter(Boolean).join(", ").slice(0, 200);
 }
-/* Mitgelesen wird er nur, wenn er die Altersauslese der Karten nicht anhebt. */
+/** Mitgelesen wird er nur, wenn er die Altersauslese der Karten nicht anhebt.
+ * @param {unknown} wert
+ * @param {string} saetze
+ * @param {string} [z] */
 const ankerZusatz = (wert, saetze, z = ankerAlsText(wert)) =>
   (untereAltersgrenze(z) ?? 0) > (untereAltersgrenze(saetze) ?? 999) ? "" : z;
 
@@ -242,13 +265,15 @@ const GESCHLECHT =
   /^(?:du bist |you are )?(?:geschlecht|gender)?[:\s]*(männlich|weiblich|divers|nicht eindeutig erkennbar|male|female|not clearly identifiable)(?!\p{L})/iu;
 const GESCHLECHT_UNKLAR = /nicht eindeutig|not clearly/i;
 
-/* Fester Satz fuer die Alterskarte, wenn das Alter nicht lesbar ist. Die
+/** Fester Satz fuer die Alterskarte, wenn das Alter nicht lesbar ist. Die
    Saetze stehen in der Sprachdatei (prompts.js: alterNichtLesbar,
    geschlechtSatz, geschlechtUnklarSatz). Das Geschlecht wird aus der ersten
-   Quelle uebernommen, die es am Anfang klar nennt (Anker, sonst Karte). */
+   Quelle uebernommen, die es am Anfang klar nennt (Anker, sonst Karte).
+   @param {unknown} quellen
+   @param {Auftragstexte} texte */
 function alterNichtLesbarText(quellen, texte) {
   let g = "";
-  for (const q of [].concat(quellen)) {
+  for (const q of /** @type {unknown[]} */ ([]).concat(quellen)) {
     const m = GESCHLECHT.exec(String(q || "").trim());
     if (m) {
       g = m[1].toLowerCase();

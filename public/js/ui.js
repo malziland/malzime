@@ -7,13 +7,16 @@ import { apiUrl } from "./api-basis.js";
  * Ruft der Sprachumschalter nach jedem Wechsel auf.
  */
 export function statusNeuSchreiben() {
-  const schluessel = elements.status.dataset.i18nKey;
+  /* Den Umschalter gibt es auch auf der Statistikseite, die Statuszeile dort nicht. */
+  const zeile = /** @type {HTMLElement|null} */ (elements.status);
+  const schluessel = zeile?.dataset.i18nKey;
   if (!schluessel) return;
-  setStatus(t(schluessel), elements.status.dataset.traceId || undefined, schluessel);
+  setStatus(t(schluessel), zeile.dataset.traceId || undefined, schluessel);
 }
 
 /* ── Scan-Animation ── */
 
+/** @type {ReturnType<typeof setInterval>|null} */
 let scanInterval = null;
 
 /**
@@ -132,9 +135,10 @@ export function stopScanAnim(leise = false) {
 
 /* ── Limit-Banner ── */
 
+/** @type {ReturnType<typeof setInterval>|null} */
 let countdownInterval = null;
 
-/* UX-2026-08-21-07: Der abgeschaltete Bereich war nur fuer Sehende und
+/** UX-2026-08-21-07: Der abgeschaltete Bereich war nur fuer Sehende und
    Maus-Nutzer abgeschaltet.
 
    Gemessen am 21.08. bei aktivem Limit: `pointer-events: none` griff, der
@@ -149,16 +153,18 @@ let countdownInterval = null;
    die sieben Kontrastmeldungen von axe entfallen als Nebenwirkung — abgeschaltete
    Bereiche sind von WCAG 1.4.3 ausgenommen, aber nur, wenn sie es wirklich sind.
 
-   `inert` ist in diesem Projekt erprobt (Fokus-Kaefig der Sprachwahl-Rueckfrage). */
+   `inert` ist in diesem Projekt erprobt (Fokus-Kaefig der Sprachwahl-Rueckfrage).
+   @param {boolean} abgeschaltet */
 function bereicheSchalten(abgeschaltet) {
   for (const wahl of [".upload-section", ".demo-section"]) {
     const bereich = document.querySelector(wahl);
     if (!bereich) continue;
     bereich.classList.toggle("upload-section--limited", abgeschaltet);
-    bereich.inert = abgeschaltet;
+    /** @type {HTMLElement} */ (bereich).inert = abgeschaltet;
   }
 }
 
+/** @param {number} retryAfterSeconds */
 export function showLimitBanner(retryAfterSeconds) {
   if (!elements.limitBanner) return;
   elements.limitBanner.classList.add("active");
@@ -205,6 +211,7 @@ function hideLimitBanner() {
   bereicheSchalten(false);
 }
 
+/** @param {number} totalSeconds */
 function startLimitCountdown(totalSeconds) {
   if (countdownInterval) clearInterval(countdownInterval);
   let remaining = totalSeconds;
@@ -240,6 +247,7 @@ function startLimitCountdown(totalSeconds) {
   }, 1000);
 }
 
+/** @param {number} seconds */
 function updateCountdownText(seconds) {
   if (!elements.limitCountdown) return;
   const m = Math.floor(seconds / 60);
@@ -257,6 +265,7 @@ function updateCountdownText(seconds) {
 
 /* ── Maintenance-Modal ── */
 
+/** @param {string} [message] */
 export function showMaintenanceModal(message) {
   const msg = message || t("maintenance.text");
   elements.maintenanceMessage.textContent = msg;
@@ -267,6 +276,7 @@ export function showMaintenanceModal(message) {
   document.addEventListener("keydown", maintenanceKeyHandler);
 }
 
+/** @param {KeyboardEvent} e */
 function maintenanceKeyHandler(e) {
   if (e.key === "Tab") {
     e.preventDefault();
@@ -279,22 +289,18 @@ function maintenanceKeyHandler(e) {
    synchrone Pfad. In der Warteschlange steht die Position im scan-Text,
    bei der Verarbeitung laufen die gewohnten rotierenden Meldungen. */
 
+/** @param {number|null|undefined} seconds */
 function formatEta(seconds) {
   if (!seconds || seconds <= 0) return "";
   if (seconds < 60) return t("queue.etaUnderMin");
   return t("queue.etaMinutes", { min: Math.round(seconds / 60) });
 }
 
-/* Aktuelle Warte-Phase — damit die Animation nur beim Phasenwechsel
-   umgeschaltet wird, nicht bei jedem Poll. */
+/** Aktuelle Warte-Phase — damit die Animation nur beim Phasenwechsel
+   umgeschaltet wird, nicht bei jedem Poll.
+   @type {"queued"|"processing"|null} */
 let queuePhase = null;
 
-/**
- * Aktualisiert den Warte-Bildschirm im Queue-Modus.
- * @param {"queued"|"processing"} status
- * @param {number} [position]    Jobs vor diesem (0 = als Nächstes dran)
- * @param {number} [etaSeconds]  geschätzte Restwartezeit
- */
 /**
  * Schreibt Text NUR, wenn er sich wirklich geaendert hat (v3.4).
  *
@@ -309,6 +315,8 @@ let queuePhase = null;
  * automatische Pruefung sah, DASS angesagt wird, nicht WIE OFT. Ein
  * Wartezustand, der sich alle zwei Sekunden selbst wiederholt, macht die Seite
  * fuer blinde Nutzer unbenutzbar, waehrend jede Messung gruen bleibt.
+ * @param {Element|null} el
+ * @param {string} text
  */
 export function textSetzen(el, text) {
   if (!el) return;
@@ -316,6 +324,12 @@ export function textSetzen(el, text) {
   el.textContent = text;
 }
 
+/**
+ * Aktualisiert den Warte-Bildschirm im Queue-Modus.
+ * @param {"queued"|"processing"} status
+ * @param {number} [position]    Jobs vor diesem (0 = als Nächstes dran)
+ * @param {number|null} [etaSeconds]  geschätzte Restwartezeit
+ */
 export function showQueueWaiting(status, position, etaSeconds) {
   if (status === "processing") {
     /* Verarbeitung läuft → die gewohnten rotierenden Analyse-Meldungen,
@@ -331,7 +345,10 @@ export function showQueueWaiting(status, position, etaSeconds) {
     startScanAnim(false);
     queuePhase = "queued";
   }
-  const posText = position > 0 ? t("queue.position", { n: position }) : t("queue.next");
+  const posText =
+    /** @type {number} */ (position) > 0
+      ? t("queue.position", { n: /** @type {number} */ (position) })
+      : t("queue.next");
   const etaText = formatEta(etaSeconds);
   textSetzen(elements.scanText, etaText ? `${posText} · ${etaText}` : posText);
 }
@@ -347,9 +364,9 @@ export function insertPrintNotes() {
   removePrintNotes();
 
   /* Alle sichtbaren Karten sammeln */
-  const blocks = [...document.querySelectorAll(".cat-card, .meta-card, .target-card")].filter(
-    (el) => el.offsetHeight > 0
-  );
+  const blocks = [
+    .../** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll(".cat-card, .meta-card, .target-card")),
+  ].filter((el) => el.offsetHeight > 0);
 
   if (blocks.length === 0) return;
 
@@ -366,7 +383,7 @@ export function insertPrintNotes() {
       const note = document.createElement("div");
       note.className = "print-note";
       note.textContent = t("print.note");
-      block.parentNode.insertBefore(note, block);
+      /** @type {ParentNode} */ (block.parentNode).insertBefore(note, block);
       accumulated = NOTE_HEIGHT + h;
     }
   }

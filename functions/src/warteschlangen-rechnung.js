@@ -26,10 +26,10 @@ const { getFeatureFlags } = require("./feature-flags");
    zu viel ab. */
 const RUNDUNGSLUFT = 1e-9;
 
-/**
- * Wie viele Wartende in einer halben Stunde zu schaffen sind — mit 20 %
+/** Wie viele Wartende in einer halben Stunde zu schaffen sind — mit 20 %
  * Abschlag, mindestens 1. Die halbe Stunde ist die Geduld des Browsers.
- */
+ * @param {Betriebswerte} werte
+ * @param {number} sekundenJeAnalyse */
 function einlassgrenzeAus(werte, sekundenJeAnalyse) {
   const halbeStunde = 30 * 60;
   const ueberParallelitaet = (halbeStunde / sekundenJeAnalyse) * werte.parallelitaet * 0.8;
@@ -41,6 +41,9 @@ function einlassgrenzeAus(werte, sekundenJeAnalyse) {
  * Wartezeit in Sekunden fuer eine Position in der Warteschlange: die LAENGERE
  * von zwei Rechnungen, also die mit der engeren Bremse. Ueber die
  * Parallelitaet in ganzen Runden (wie bisher), ueber die Rate geradeaus.
+ * @param {Betriebswerte} werte
+ * @param {number} position
+ * @param {number} sekundenJeAnalyse
  */
 function wartezeitSekunden(werte, position, sekundenJeAnalyse) {
   const ueberParallelitaet = Math.ceil(position / werte.parallelitaet) * sekundenJeAnalyse;
@@ -48,7 +51,7 @@ function wartezeitSekunden(werte, position, sekundenJeAnalyse) {
   return Math.max(ueberParallelitaet, ueberRate);
 }
 
-/* Die Einlassgrenze, die JETZT gilt.
+/** Die Einlassgrenze, die JETZT gilt.
 
    Die Rechnung braucht die gemessene Dauer einer Analyse (`stats/durchsatz`,
    laufend aus echten Laeufen fortgeschrieben) und die beiden Bremsen aus dem
@@ -63,7 +66,8 @@ function wartezeitSekunden(werte, position, sekundenJeAnalyse) {
    Faellt die Messung aus oder ist sie veraltet, gilt `warteschlangeTiefe` aus
    dem Einstellungssatz; ohne Satz ist die Einlassgrenze null. Eine Konstante
    im Code gibt es seit 30.08.2026 nicht mehr: Die Einlassgrenze darf nie
-   fehlen, aber auch nie aus einer zweiten Quelle kommen. */
+   fehlen, aber auch nie aus einer zweiten Quelle kommen.
+   @param {Betriebswerte|null} werte */
 async function einlassgrenzeFuer(werte) {
   /* Ohne Einstellungssatz laeuft ohnehin keine Analyse — dann ist die
      ehrliche Einlassgrenze null, nicht eine Ersatzzahl aus dem Code. */

@@ -16,13 +16,14 @@ const manifestRaw = JSON.parse(fs.readFileSync(path.join(localesDir, "manifest.j
 if (!Array.isArray(manifestRaw.languages) || typeof manifestRaw.default !== "string") {
   throw new Error("Invalid locale manifest: missing languages array or default string");
 }
+/** @type {{ languages: string[], default: string }} */
 const manifest = manifestRaw;
 
 /**
  * Löst einen angefragten Sprachcode gegen das Manifest auf.
  * Gibt die Sprache zurück wenn verfügbar, sonst den Default.
  *
- * @param {string|undefined} requestedLang — Sprachcode aus dem Request (z.B. "en")
+ * @param {unknown} requestedLang — Sprachcode aus dem Request (z.B. "en")
  * @returns {string} — Aufgelöster Sprachcode (z.B. "de")
  */
 function resolveLanguage(requestedLang) {
@@ -37,7 +38,7 @@ function resolveLanguage(requestedLang) {
  * Fallback auf Default wenn das Modul nicht existiert.
  *
  * @param {string} lang — Aufgelöster Sprachcode
- * @returns {object} — Content-Modul (names, grammar, normal, boost)
+ * @returns {Tiertexte} — Content-Modul (names, grammar, normal, boost)
  */
 function loadAnimals(lang) {
   const modulePath = path.join(localesDir, lang, "animals.js");
@@ -52,7 +53,7 @@ function loadAnimals(lang) {
  * Fallback auf Default wenn das Modul nicht existiert.
  *
  * @param {string} lang — Aufgelöster Sprachcode
- * @returns {object} — Content-Modul (singleLargePrompt, beastAdsSystem, beastAdsUser, brandBlocklistBlock, injectionWarning)
+ * @returns {Auftragstexte} — Content-Modul (singleLargePrompt, beastAdsSystem, beastAdsUser, brandBlocklistBlock, injectionWarning)
  */
 function loadPrompts(lang) {
   const modulePath = path.join(localesDir, lang, "prompts.js");
@@ -62,13 +63,19 @@ function loadPrompts(lang) {
   return require(path.join(localesDir, manifest.default, "prompts.js"));
 }
 
-/* Sprachdateien des Kurzauftrags (kurzauftrag.js): Unterschiede zum normalen
-   Auftrag und die Formvorlagen. Fallback wie oben. */
+/** Sprachdateien des Kurzauftrags (kurzauftrag.js): Unterschiede zum normalen
+   Auftrag und die Formvorlagen. Fallback wie oben.
+   @param {string} lang
+   @param {string} datei */
 function loadDatei(lang, datei) {
   const modulePath = path.join(localesDir, lang, datei);
   return require(fs.existsSync(modulePath) ? modulePath : path.join(localesDir, manifest.default, datei));
 }
+/** @param {string} lang
+ * @returns {Kurzauftragstexte} */
 const loadKurzauftrag = (lang) => loadDatei(lang, "kurzauftrag.js");
+/** @param {string} lang
+ * @returns {Formvorlage[]} */
 const loadMuster = (lang) => loadDatei(lang, "muster.js");
 
 module.exports = { resolveLanguage, loadAnimals, loadPrompts, loadKurzauftrag, loadMuster, manifest };

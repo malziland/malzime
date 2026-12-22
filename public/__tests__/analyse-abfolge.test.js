@@ -26,7 +26,11 @@ const h = vi.hoisted(() => {
     if (w && w.profiles) return "ergebnis";
     return typeof w === "string" ? w : JSON.stringify(w);
   };
-  const merke = (name, ...werte) => spur.push([name, ...werte.map(kurz)].join(" | "));
+  /* Weggelassene und als `undefined` mitgegebene letzte Angaben sind dasselbe. */
+  const merke = (name, ...werte) => {
+    while (werte.length && werte.at(-1) === undefined) werte.pop();
+    spur.push([name, ...werte.map(kurz)].join(" | "));
+  };
   /* Je Schritt, auf den der Ablauf wartet, bestimmt der Test die Antwort. */
   const plan = {};
   const leise = (...namen) => Object.fromEntries(namen.map((n) => [n, (...a) => merke(n, ...a)]));
@@ -854,7 +858,7 @@ describe("Wiederaufnahme", () => {
             `setStatus | T(${schluessel}) | spur-1 | ${schluessel}`,
             `logClientError | Fehler:${schluessel} | {"phase":"${phase}","wakeLock":"wach","requestId":"1","traceId":"spur-1"}`,
           ]
-        : ["setStatus |  | - | -"]),
+        : ["setStatus | "]),
       "state.isAnalyzing | false",
       "state.uploadLaeuft | false",
       "releaseWakeLock",

@@ -428,7 +428,7 @@ export function zuruecksetzen() {
 }
 
 /**
- * Nimmt ein frisch gerendertes Analyse-Ergebnis entgegen (api.js, nach
+ * Nimmt ein frisch gerendertes Analyse-Ergebnis entgegen (ergebnis-zeigen.js, nach
  * renderCurrentMode): setzt alles zurück und zeigt die Karte NUR bei einem
  * echten Menschen-Profil — mit Zitaten aus dem Profil des aktiven Modus.
  */

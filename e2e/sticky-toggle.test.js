@@ -99,7 +99,7 @@ async function runAnalysis(page) {
   /* Erst messen, wenn die gestaffelte Enthuellung durch ist. */
   await expect(page.locator("#exportPdf")).not.toHaveClass(/export-btn--hidden/, { timeout: 30000 });
 
-  /* Die App scrollt nach der Analyse selbst nach oben (js/api.js, weiches
+  /* Die App scrollt nach der Analyse selbst nach oben (js/ergebnis-zeigen.js, weiches
      Scrollen). Erst abwarten, bis das durch ist — sonst kollidiert es mit dem
      Scrollen im Test. */
   await page.waitForFunction(

@@ -33,7 +33,11 @@ import { meldeAuftragAb, meldeOffenenAuftragAb, alsAuftragDesTabs, holeAbmeldung
    drei weiter hier. Seit 07.10.2026 ebenso herausgelöst: die Statusabfrage
    (js/auftrag-abfrage.js), die Netz-Hilfen (js/netz-hilfen.js) und die zwei
    Handgriffe an der Foto-Vorschau (js/foto-vorschau.js) — unverändert, nur an
-   eigenem Ort; hier bleibt der Ablauf: einreihen, abholen, wiederaufnehmen. */
+   eigenem Ort. Seit 22.12.2026 auch, was am Rand des Ablaufs steht: die Anzeige
+   einer Ablehnung (js/einreih-ablehnung.js), das Zeigen des Ergebnisses
+   (js/ergebnis-zeigen.js) und die Handgriffe jedes Fehlerwegs
+   (js/sichtbare-fehler.js). Hier bleibt der Ablauf: einreihen, abholen,
+   wiederaufnehmen. */
 export { acquireWakeLock, clearStoredJobId, getStoredJobId };
 
 const PAGE_LOADED_AT = Date.now();
@@ -735,10 +739,6 @@ export async function resumeQueueJob({ force = false } = {}) {
   acquireWakeLock(); /* auch beim Abholen nach einem Neuladen wach bleiben (P1-K10) */
   /* Stand bis eben die Zusage „erscheint automatisch" auf dem Bildschirm? */
   const nachAbriss = state.wartetAufVerbindung;
-  /* Mitten im Lauf (Zusage stand da, oder die Seite kommt aus dem Hintergrund
-     zurueck) oder stiller Seitenstart? Nur `force` und die Zusage kommen von
-     einem Kind, das eben noch gewartet hat. */
-  const mittenImLauf = nachAbriss || force;
   /* v3.3.1: Ein neuer Anlauf loescht den Verbindungs-Anker. Scheitert er
      erneut an der Verbindung, setzt ihn der Fehlerpfad wieder — so bleibt
      der Anker immer die Lage von JETZT und nicht die von vorhin. */
@@ -747,125 +747,17 @@ export async function resumeQueueJob({ force = false } = {}) {
   verbindungsPruefungStoppen();
   const myId = ++state.requestId;
   const traceId = generateTraceId();
-  const startTime = Date.now();
-
-  /* state.lastPrepared ist nach einem Reload leer — GPS kann nicht mehr
-     injiziert werden (verlässt den Browser ohnehin nie). Das Profil selbst
-     liegt vollständig serverseitig. */
-  /* v3.3.1: ZWEI Wiederaufnahmen, die sich grundlegend unterscheiden.
-
-     (a) Ein pausierter Live-Lauf steht noch im Fenster — der Verbindungs-
-         abbruch hat ihn angehalten, nicht zerstoert. Puffer und Tipp-Stand
-         sind unberuehrt. Hier wird NICHTS zurueckgesetzt: Der Text bleibt
-         genau stehen, wie der Nutzer ihn zuletzt gesehen hat, und die Schleife
-         tippt an derselben Stelle weiter. Genau das ist die Zusage hinter
-         „erscheint automatisch, sobald du wieder online bist" — sie war bis
-         v3.3.0 nicht gedeckt, weil hier zurueckgesetzt und ohne Live-Text
-         weitergefragt wurde.
-
-     (b) Nach einem Neuladen ist der Lauf weg (der Speicher ist leer). Dann
-         bleibt es beim bisherigen Verhalten: Scan-Animation bis zum fertigen
-         Ergebnis. Halben Text aus dem Nichts nachzubauen waere Theater. */
-  const setztLiveTextFort = liveAnzeige.istPausiert();
-
-  if (setztLiveTextFort) {
-    liveAnzeige.fortsetzen();
-    setStatus("");
-    /* UX-2026-10-03-49: Riss die Verbindung ab, bevor das erste Zeichen
-       getippt war (der Anlauf dauert, oder fuer die gewaehlte Profil-Art
-       liegt noch kein Text vor), steht nach dem Fortsetzen nichts auf dem
-       Bildschirm: keine Live-Karte, keine Wartefigur, keine Meldung — obwohl
-       die Analyse laeuft. Dann zeigt die Wartefigur, dass etwas geschieht;
-       das erste getippte Zeichen blendet sie wie gewohnt aus. Leise: Das ist
-       kein neuer Analyse-Start. */
-    if (!elements.liveKarte || !elements.liveKarte.classList.contains("active")) {
-      startScanAnim(false, true);
-      textSetzen(elements.scanText, t("scan.resume"));
-    }
-  } else {
-    liveAnzeige.zuruecksetzen();
-    /* BUG-2026-10-03-45: Ohne pausierten Lauf fragt die Wiederaufnahme ohne
-       Live-Text weiter — die Merkmal-Karten fuellen sich bis zum Ergebnis
-       nicht mehr. Halb gefuellte Karten neben der Wartefigur saehen aus wie
-       ein haengender Lauf; das fertige Ergebnis baut sie vollstaendig neu. */
-    if (elements.facts) elements.facts.innerHTML = "";
-    /* BUG-2026-10-03-46: Auch hier die Statuszeile leeren — sonst steht
-       „Verbindung unterbrochen" neben der Wartefigur, die gerade abholt. */
-    setStatus("");
-    resetQueueWaiting();
-    startScanAnim(false);
-    /* FIX 1 (v3.0.1): Auch die Wiederaufnahme startet nie mit leerem Text. */
-    textSetzen(elements.scanText, t("scan.resume"));
-  }
+  const lauf = { myId, traceId, beginn: Date.now(), timings: {} };
+  const setztLiveTextFort = anzeigeWiederAufnehmen();
 
   try {
     /* pollImmediately=true: das fertige Ergebnis sofort holen, ohne 2s-Vorlauf.
-       liveErlaubt nur im Fall (a): Nur dort gibt es einen Puffer, an den die
-       naechste Welle anschliessen kann. */
+       liveErlaubt nur, wenn ein angehaltener Text weiterlaeuft: Nur dort gibt
+       es einen Puffer, an den die naechste Welle anschliessen kann. */
     const abfrage = () => pollJob(jobId, myId, resultToken, true, setztLiveTextFort);
     const outcome = await alsAuftragDesTabs(jobId, resultToken, abfrage);
     if (state.requestId !== myId) return;
-
-    wartefigurBeenden(outcome);
-
-    /* BUG-2026-08-17-03: Ein ABGERISSENER Versuch darf die Job-Nummer nicht
-       wegwerfen. Sie ist der einzige Weg zurueck zu einem Ergebnis, das
-       serverseitig rund zwei Stunden bereitliegt. Bis v3.3.0 raeumte die
-       Wiederaufnahme bei JEDEM Fehler auf — solange sie nur beim Seitenstart
-       lief, blieb das folgenlos. Seit sie auch bei „wieder online" mitten im
-       Lauf greift, wuerde ein zweiter Abbruch das fertige Profil endgueltig
-       unerreichbar machen. Also: erneut pausieren, Nummer behalten. */
-    if (outcome && outcome.error && outcome.transient) {
-      if (!liveAnzeige.pausieren()) startScanAnim(false);
-      state.wartetAufVerbindung = true;
-      verbindungsPruefungStarten();
-      setStatus(t(outcome.error), traceId, outcome.error);
-      meldeSichtbarenFehler("error.connectionLost", "resume-verbindung", { requestId: String(myId), traceId });
-      return;
-    }
-
-    /* Resume ist eine stille Hintergrund-Wiederherstellung beim Seitenstart.
-       Ist der Job weg oder fehlgeschlagen (abgelaufen / abgebrochen / nach 2 h
-       serverseitig gelöscht → 404), den User NICHT mit einer Fehlermeldung
-       erschrecken: still aufräumen und die normale Startseite zeigen. */
-    if (!outcome || outcome.abandoned || outcome.error) {
-      liveAbbrechenWegenFehler();
-      clearStoredJobId();
-      /* ANDERS mitten im Lauf — nach einem Verbindungsabriss stand eben noch
-         „deine Analyse laeuft weiter — sie erscheint automatisch", nach der
-         Rueckkehr aus dem Hintergrund lief die Wartefigur. Ist der Auftrag
-         inzwischen gescheitert oder verworfen, bekommt das Kind eine Antwort
-         statt einer leeren Zeile, und die Fehlererfassung auch. */
-      const schluessel =
-        outcome && outcome.abandoned ? "error.queueAbandoned" : (outcome && outcome.error) || "error.queueFailed";
-      /* Auch der stille Seitenstart meldet sich, wenn die SEITE den Auftrag
-         aufgibt (`aufgegeben`, auftrag-abmelden.js): Dann hat das Kind vor der
-         Wartefigur gesessen, und sie verschwaende sonst wortlos. */
-      const melden = mittenImLauf || Boolean(outcome && outcome.aufgegeben);
-      setStatus(melden ? t(schluessel) : "", melden ? traceId : undefined, melden ? schluessel : undefined);
-      if (melden) {
-        const phase = nachAbriss ? "resume-nach-abriss" : force ? "resume-aus-hintergrund" : "resume-aufgegeben";
-        meldeSichtbarenFehler(schluessel, phase, { requestId: String(myId), traceId });
-      }
-      return;
-    }
-    /* Erfolg: Ticket behalten, damit auch ein weiterer Reload das Ergebnis
-       wieder zeigt (bis zum nächsten Upload oder bis der Job serverseitig
-       abläuft). */
-    /* Foto ist nach einem Reload weg (Datenschutz, s. showPhotoDeletedNotice) →
-       an seine Stelle den positiven Datenschutz-Hinweis setzen.
-
-       ABER NUR DANN. Bei der Wiederaufnahme aus dem Hintergrund lief die Seite
-       durchgehend, das Foto steht also noch im Fenster — es hier zu entfernen
-       wäre ein unnötiger Verlust: Der Nutzer hat sein Bild gerade eben selbst
-       ausgewählt und will es neben dem Ergebnis sehen. Datenschutzrechtlich
-       ändert das nichts, denn gespeichert wird nach wie vor nirgends etwas;
-       es wird nur nicht weggeworfen, was ohnehin schon angezeigt wird. */
-    if (!elements.imagePreview?.querySelector("img")) showPhotoDeletedNotice();
-    /* Die Wiederaufnahme hat keine eigene Aufbereitung. Lief die Seite durch,
-       steht die des Fotos noch im Zustand; nach einem Neuladen ist er leer. */
-    const timings = { totalMs: Date.now() - startTime };
-    await renderQueueResult(outcome.result, { myId, traceId, timings }, state.lastPrepared);
+    await behandleAusgangDerWiederaufnahme(outcome, lauf, { nachAbriss, force });
   } catch (err) {
     if (state.requestId !== myId) return;
     clearStoredJobId();
@@ -878,4 +770,146 @@ export async function resumeQueueJob({ force = false } = {}) {
        juengste Durchgang ist (beendeAnalyse). */
     beendeAnalyse(myId);
   }
+}
+
+/* state.lastPrepared ist nach einem Reload leer — GPS kann nicht mehr
+   injiziert werden (verlässt den Browser ohnehin nie). Das Profil selbst
+   liegt vollständig serverseitig. */
+/* v3.3.1: ZWEI Wiederaufnahmen, die sich grundlegend unterscheiden.
+
+   (a) Ein pausierter Live-Lauf steht noch im Fenster — der Verbindungs-
+       abbruch hat ihn angehalten, nicht zerstoert. Puffer und Tipp-Stand
+       sind unberuehrt. Hier wird NICHTS zurueckgesetzt: Der Text bleibt
+       genau stehen, wie der Nutzer ihn zuletzt gesehen hat, und die Schleife
+       tippt an derselben Stelle weiter. Genau das ist die Zusage hinter
+       „erscheint automatisch, sobald du wieder online bist" — sie war bis
+       v3.3.0 nicht gedeckt, weil hier zurueckgesetzt und ohne Live-Text
+       weitergefragt wurde.
+
+   (b) Nach einem Neuladen ist der Lauf weg (der Speicher ist leer). Dann
+       bleibt es beim bisherigen Verhalten: Scan-Animation bis zum fertigen
+       Ergebnis. Halben Text aus dem Nichts nachzubauen waere Theater.
+
+   Antwort: ob ein angehaltener Live-Text weiterlaeuft, also Fall (a). */
+function anzeigeWiederAufnehmen() {
+  if (liveAnzeige.istPausiert()) {
+    liveTextFortsetzen();
+    return true;
+  }
+  wartefigurFuersAbholen();
+  return false;
+}
+
+function liveTextFortsetzen() {
+  liveAnzeige.fortsetzen();
+  setStatus("");
+  /* UX-2026-10-03-49: Riss die Verbindung ab, bevor das erste Zeichen
+     getippt war (der Anlauf dauert, oder fuer die gewaehlte Profil-Art
+     liegt noch kein Text vor), steht nach dem Fortsetzen nichts auf dem
+     Bildschirm: keine Live-Karte, keine Wartefigur, keine Meldung — obwohl
+     die Analyse laeuft. Dann zeigt die Wartefigur, dass etwas geschieht;
+     das erste getippte Zeichen blendet sie wie gewohnt aus. Leise: Das ist
+     kein neuer Analyse-Start. */
+  if (!elements.liveKarte || !elements.liveKarte.classList.contains("active")) {
+    startScanAnim(false, true);
+    textSetzen(elements.scanText, t("scan.resume"));
+  }
+}
+
+function wartefigurFuersAbholen() {
+  liveAnzeige.zuruecksetzen();
+  /* BUG-2026-10-03-45: Ohne pausierten Lauf fragt die Wiederaufnahme ohne
+     Live-Text weiter — die Merkmal-Karten fuellen sich bis zum Ergebnis
+     nicht mehr. Halb gefuellte Karten neben der Wartefigur saehen aus wie
+     ein haengender Lauf; das fertige Ergebnis baut sie vollstaendig neu. */
+  if (elements.facts) elements.facts.innerHTML = "";
+  /* BUG-2026-10-03-46: Auch hier die Statuszeile leeren — sonst steht
+     „Verbindung unterbrochen" neben der Wartefigur, die gerade abholt. */
+  setStatus("");
+  resetQueueWaiting();
+  startScanAnim(false);
+  /* FIX 1 (v3.0.1): Auch die Wiederaufnahme startet nie mit leerem Text. */
+  textSetzen(elements.scanText, t("scan.resume"));
+}
+
+/* Womit die Abfrage einer Wiederaufnahme endete. Anders als beim frischen
+   Upload (behandleAusgang) endet sie beim Seitenstart im Zweifel still.
+   `anlass`: woher sie kam — { nachAbriss, force }. */
+async function behandleAusgangDerWiederaufnahme(outcome, lauf, anlass) {
+  wartefigurBeenden(outcome);
+  if (outcome && outcome.error && outcome.transient) {
+    wartetWeiterAufVerbindung(outcome, lauf);
+    return;
+  }
+  if (!outcome || outcome.abandoned || outcome.error) {
+    beendeOhneErgebnis(outcome, lauf, anlass);
+    return;
+  }
+  /* Erfolg: Ticket behalten, damit auch ein weiterer Reload das Ergebnis
+     wieder zeigt (bis zum nächsten Upload oder bis der Job serverseitig
+     abläuft). */
+  /* Foto ist nach einem Reload weg (Datenschutz, s. showPhotoDeletedNotice) →
+     an seine Stelle den positiven Datenschutz-Hinweis setzen.
+
+     ABER NUR DANN. Bei der Wiederaufnahme aus dem Hintergrund lief die Seite
+     durchgehend, das Foto steht also noch im Fenster — es hier zu entfernen
+     wäre ein unnötiger Verlust: Der Nutzer hat sein Bild gerade eben selbst
+     ausgewählt und will es neben dem Ergebnis sehen. Datenschutzrechtlich
+     ändert das nichts, denn gespeichert wird nach wie vor nirgends etwas;
+     es wird nur nicht weggeworfen, was ohnehin schon angezeigt wird. */
+  if (!elements.imagePreview?.querySelector("img")) showPhotoDeletedNotice();
+  lauf.timings.totalMs = Date.now() - lauf.beginn;
+  /* Die Wiederaufnahme hat keine eigene Aufbereitung. Lief die Seite durch,
+     steht die des Fotos noch im Zustand; nach einem Neuladen ist er leer. */
+  await renderQueueResult(outcome.result, lauf, state.lastPrepared);
+}
+
+/* BUG-2026-08-17-03: Ein ABGERISSENER Versuch darf die Job-Nummer nicht
+   wegwerfen. Sie ist der einzige Weg zurueck zu einem Ergebnis, das
+   serverseitig rund zwei Stunden bereitliegt. Bis v3.3.0 raeumte die
+   Wiederaufnahme bei JEDEM Fehler auf — solange sie nur beim Seitenstart
+   lief, blieb das folgenlos. Seit sie auch bei „wieder online" mitten im
+   Lauf greift, wuerde ein zweiter Abbruch das fertige Profil endgueltig
+   unerreichbar machen. Also: erneut pausieren, Nummer behalten. */
+function wartetWeiterAufVerbindung(outcome, { myId, traceId }) {
+  if (!liveAnzeige.pausieren()) startScanAnim(false);
+  state.wartetAufVerbindung = true;
+  verbindungsPruefungStarten();
+  setStatus(t(outcome.error), traceId, outcome.error);
+  meldeSichtbarenFehler("error.connectionLost", "resume-verbindung", { requestId: String(myId), traceId });
+}
+
+/* Resume ist eine stille Hintergrund-Wiederherstellung beim Seitenstart.
+   Ist der Job weg oder fehlgeschlagen (abgelaufen / abgebrochen / nach 2 h
+   serverseitig gelöscht → 404), den User NICHT mit einer Fehlermeldung
+   erschrecken: still aufräumen und die normale Startseite zeigen. */
+function beendeOhneErgebnis(outcome, { myId, traceId }, anlass) {
+  liveAbbrechenWegenFehler();
+  clearStoredJobId();
+  const phase = meldePhase(outcome, anlass);
+  if (!phase) {
+    setStatus("");
+    return;
+  }
+  const schluessel =
+    outcome && outcome.abandoned ? "error.queueAbandoned" : (outcome && outcome.error) || "error.queueFailed";
+  setStatus(t(schluessel), traceId, schluessel);
+  meldeSichtbarenFehler(schluessel, phase, { requestId: String(myId), traceId });
+}
+
+/* Bekommt das Kind eine Antwort, und unter welcher Phase wird sie gemeldet?
+   null: still bleiben.
+   ANDERS mitten im Lauf — nach einem Verbindungsabriss stand eben noch
+   „deine Analyse laeuft weiter — sie erscheint automatisch", nach der
+   Rueckkehr aus dem Hintergrund lief die Wartefigur. Ist der Auftrag
+   inzwischen gescheitert oder verworfen, bekommt das Kind eine Antwort
+   statt einer leeren Zeile, und die Fehlererfassung auch. Nur `force` und die
+   Zusage kommen von einem Kind, das eben noch gewartet hat. */
+function meldePhase(outcome, { nachAbriss, force }) {
+  if (nachAbriss) return "resume-nach-abriss";
+  if (force) return "resume-aus-hintergrund";
+  /* Auch der stille Seitenstart meldet sich, wenn die SEITE den Auftrag
+     aufgibt (`aufgegeben`, auftrag-abmelden.js): Dann hat das Kind vor der
+     Wartefigur gesessen, und sie verschwaende sonst wortlos. */
+  return outcome && outcome.aufgegeben ? "resume-aufgegeben" : null;
 }

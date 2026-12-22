@@ -27,7 +27,6 @@
   "functions/src/statistik.js#beitragEinesAuftrags": 19,
   "functions/src/wartezeit-wache.js#pruefeWartezeit": 17,
   "functions/src/werbe-wache.js#durchgang": 16,
-  "public/js/api.js#resumeQueueJob": 36,
   "public/js/auftrag-abfrage.js#pollJob": 29,
   "public/js/client-context.js#coarseUserAgent": 17,
   "public/js/client-context.js#collectClientContext": 17,

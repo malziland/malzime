@@ -32,6 +32,8 @@ let strings = {};
 let lang = "de";
 let texteDa = false; /* eine Sprachdatei ist geladen */
 let wahlNr = 0; /* zaehlt jede Sprachwahl, siehe setLanguage */
+/** Beendet das Warten einer ueberholten Wahl sofort. */
+let wahlBeenden = () => {};
 
 /**
  * Initialisiert das i18n-System.
@@ -81,15 +83,29 @@ export async function initI18n() {
 /** @param {Promise<Record<string, string|string[]>>} laden der noch offene oder gescheiterte erste Abruf
  * @param {string} fuer */
 async function reicheTexteNach(laden, fuer) {
-  let geladen = await laden.catch(() => null);
-  for (const pause of WEITERE_VERSUCHE_NACH_MS) {
-    if (geladen || texteDa || lang !== fuer) break;
-    await waitForNextPoll(pause);
-    geladen = await holeJson(`/locales/${fuer}.json`).catch(() => null);
+  /* Haengt der erste Abruf nur, laufen die weiteren trotzdem; kommt er doch
+     noch, gilt er sofort. Scheitert er, entscheidet er nichts. */
+  const erster = laden.catch(() => new Promise(() => {}));
+  const url = `/locales/${fuer}.json`;
+  let geladen = null;
+  for (let nr = 0; nr < WEITERE_VERSUCHE_NACH_MS.length && !geladen && !texteDa && lang === fuer;) {
+    const pause = WEITERE_VERSUCHE_NACH_MS[nr];
+    const beginn = Date.now();
+    geladen = await Promise.race([erster, waitForNextPoll(pause).then(() => null)]);
+    /* Vorzeitig geweckt (App-Wechsel, wieder online): zaehlt nicht als Versuch. */
+    if (Date.now() - beginn >= pause - 50) nr++;
+    geladen = geladen || (await Promise.race([erster, holeJson(url).catch(() => null)]));
   }
   if (texteDa || lang !== fuer) return; /* inzwischen umgeschaltet, auch hin und zurueck */
   if (!geladen) {
-    lang = "de"; /* kommt nicht mehr: Die Seite steht auf Deutsch */
+    lang = "de"; /* kommt vorerst nicht: Die Seite steht auf Deutsch */
+    const wahl = wahlNr;
+    const nochEinmal = () => {
+      if (texteDa || wahl !== wahlNr) return;
+      lang = fuer;
+      reicheTexteNach(hole(url), fuer);
+    };
+    window.addEventListener("online", nochEinmal, { once: true });
     return;
   }
   strings = geladen;
@@ -116,16 +132,19 @@ export async function setLanguage(neu) {
   /* Es gilt die zuletzt GEKLICKTE Sprache, nicht die zuletzt geladene. Auch die
      Wahl der stehenden Sprache zaehlt: Sie beendet einen offenen Wechsel. */
   const meineWahl = ++wahlNr;
+  wahlBeenden();
   if (!neu || neu === lang) return false;
   let geladen;
   try {
-    geladen = await holeJson(`/locales/${neu}.json`);
+    /** @type {Promise<null>} */
+    const ueberholt = new Promise((fertig) => (wahlBeenden = () => fertig(null)));
+    geladen = await Promise.race([holeJson(`/locales/${neu}.json`), ueberholt]);
   } catch (_err) {
     if (meineWahl !== wahlNr) return null;
     console.warn("[i18n] Sprachdatei nicht ladbar, bleibe bei", lang);
     return false;
   }
-  if (meineWahl !== wahlNr) return null;
+  if (meineWahl !== wahlNr || !geladen) return null;
   strings = geladen;
   texteDa = true;
   lang = neu;

@@ -78,7 +78,7 @@ elements.fileInput.addEventListener("change", () => {
   uebersetzungBereit.then(() => handleNewFile(file));
 });
 /** @type {HTMLElement} */ (document.querySelector(".file-drop")).addEventListener("drop", (e) => {
-  const file = fotoAusAblage(/** @type {DragEvent} */ (e).dataTransfer);
+  const file = fotoAusAblage(/** @type {DragEvent} */ (e).dataTransfer, uebersetzungBereit);
   if (file) uebersetzungBereit.then(() => handleNewFile(file));
 });
 

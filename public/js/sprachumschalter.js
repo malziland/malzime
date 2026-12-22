@@ -469,9 +469,13 @@ function texteNachgereicht() {
   beschriften();
   if (typeof neuZeichnen === "function") neuZeichnen();
   statusNeuSchreiben();
-  for (const id of ["scanText", "srAnnounce"]) {
-    const feld = document.getElementById(id);
-    if (feld) feld.textContent = t(/** @type {string} */ (feld.textContent));
+  /* Alles Uebrige, auch die Live-Karte und halb gefuellte Merkmal-Karten:
+     jeder Text, der nur aus einem Schluessel besteht. */
+  const gang = document.createTreeWalker(document.body, window.NodeFilter.SHOW_TEXT);
+  while (gang.nextNode()) {
+    const knoten = /** @type {Text} */ (gang.currentNode);
+    const text = knoten.data.includes(".") ? t(knoten.data.trim()) : null;
+    if (typeof text === "string" && text !== knoten.data.trim()) knoten.data = text;
   }
 }
 

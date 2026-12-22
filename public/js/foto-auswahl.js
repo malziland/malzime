@@ -8,22 +8,29 @@ import { leseFoto, zeitsprungArt } from "./exif.js";
 import { setStatus } from "./ui.js";
 import { meldeSichtbarenFehler } from "./sichtbare-fehler.js";
 
+const FOTO_ENDUNG = /\.(jpe?g|png|webp|gif|avif|hei[cf]|hif)$/i;
+const beschaeftigt = () => state.isAnalyzing || state.uploadLaeuft || state.wartetAufVerbindung;
+
 /** Die auf die Seite gezogene Datei, wenn sie ein Foto sein kann; sonst `null`.
-   Ein leerer Typ zaehlt als moeglich (HEIC): Darueber entscheidet die Pruefung
-   am Inhalt. Ordner und eindeutig Fremdes (PDF, Video) werden gar nicht erst
+   Ohne genauen Typ (HEIC) entscheidet die Pruefung am Inhalt; laeuft schon eine
+   Analyse, muss dafuer die Endung passen, sonst braeche eine fremde Datei sie ab. Ordner und eindeutig Fremdes (PDF, Video) werden gar nicht erst
    gelesen; die Meldung dazu stoert keine laufende Analyse (S1-K03).
    @param {DataTransfer|null|undefined} ablage
+   @param {Promise<unknown>} [texteBereit] die Meldung wartet auf die Sprachdatei
    @returns {File|null} */
-export function fotoAusAblage(ablage) {
+export function fotoAusAblage(ablage, texteBereit = Promise.resolve()) {
   const datei = ablage?.files?.[0];
   if (!datei) return null;
   const ordner = ablage.items?.[0]?.webkitGetAsEntry?.()?.isDirectory === true;
-  const kannFotoSein = !datei.type || datei.type.startsWith("image/") || datei.type === "application/octet-stream";
+  const ohneTyp = !datei.type || datei.type === "application/octet-stream";
+  const kannFotoSein =
+    datei.type.startsWith("image/") || (ohneTyp && (!beschaeftigt() || FOTO_ENDUNG.test(datei.name)));
   if (!ordner && kannFotoSein) return datei;
-  if (!state.isAnalyzing && !state.uploadLaeuft && !state.wartetAufVerbindung) {
+  texteBereit.then(() => {
+    if (beschaeftigt()) return;
     setStatus(t("error.invalidFormat"), undefined, "error.invalidFormat");
     meldeSichtbarenFehler("error.invalidFormat", "ablage-kein-foto");
-  }
+  });
   return null;
 }
 

@@ -321,3 +321,176 @@ describe("Stilles Nachpruefen der Verbindung (S1-K06)", () => {
     expect(seite.state.requestId).toBe(durchgang);
   });
 });
+
+/* Nachpruefung der 5.10.1 (22.12.2026) */
+describe("Nachpruefung: Sprachdatei", () => {
+  const starte = async (sprachdatei) => {
+    uhrStellen();
+    const laden = ladeSeite((u) => (u.includes("/locales/en") ? sprachdatei() : undefined));
+    let da = false;
+    laden.then(() => (da = true));
+    while (!da) await vor(200);
+    seite = await laden;
+  };
+
+  it("der erste Abruf haengt fuer immer: ein weiterer bringt die Texte", async () => {
+    let nr = 0;
+    await starte(() => (++nr === 1 ? new Promise(() => {}) : undefined));
+    await vor(70000);
+    expect(document.documentElement.lang).toBe("en");
+  });
+
+  it("der erste Abruf kommt verspaetet doch noch: Er gilt sofort", async () => {
+    let nr = 0;
+    let liefere;
+    await starte(() => (++nr === 1 ? new Promise((r) => (liefere = r)) : antwort({}, 404)));
+    liefere(antwort(TEXTE.en));
+    await vor(20);
+    expect(document.documentElement.lang).toBe("en");
+  });
+
+  it("viele App-Wechsel ohne Netz verbrauchen die Versuche nicht", async () => {
+    let netz = false;
+    await starte(() => (netz ? undefined : antwort({}, 404)));
+    for (let i = 0; i < 12; i++) {
+      sichtbar("visible");
+      await vor(100);
+    }
+    netz = true;
+    await vor(70000);
+    expect(document.documentElement.lang).toBe("en");
+  });
+
+  it("alle Versuche verbraucht: „wieder online“ holt die Texte trotzdem", async () => {
+    let netz = false;
+    let abrufe = 0;
+    await starte(() => (abrufe++, netz ? undefined : antwort({}, 404)));
+    await vor(600000);
+    const vorher = abrufe;
+    await vor(600000);
+    expect(abrufe).toBe(vorher); /* endet von selbst */
+    netz = true;
+    window.dispatchEvent(new Event("online"));
+    await vor(70000);
+    expect(document.documentElement.lang).toBe("en");
+  });
+
+  it("Texte kommen waehrend des Live-Texts: kein Kuerzel bleibt stehen", async () => {
+    await starte(() => antwort({}, 404));
+    seite.$("liveWarten").textContent = "live.nochNichtFertig";
+    seite.$("facts").innerHTML = "<h3>groups.identity</h3><p>facts.pendingText</p><p>Du bist z.B. gern draussen.</p>";
+    window.dispatchEvent(new Event("online"));
+    globalThis.fetch = vi.fn(async () => antwort(TEXTE.en));
+    await vor(70000);
+    expect(seite.$("liveWarten").textContent).toBe(TEXTE.en["live.nochNichtFertig"]);
+    expect(seite.$("facts").textContent).toBe(
+      TEXTE.en["groups.identity"] + TEXTE.en["facts.pendingText"] + "Du bist z.B. gern draussen."
+    );
+  });
+});
+
+describe("Nachpruefung: Ablegen", () => {
+  const lege = (name, typ) => {
+    const ereignis = new Event("drop", { bubbles: true, cancelable: true });
+    ereignis.dataTransfer = { files: [new File(["x"], name, { type: typ })] };
+    document.querySelector(".file-drop").dispatchEvent(ereignis);
+  };
+  const warte = () => new Promise((r) => setTimeout(r, 80));
+
+  test.each([
+    ["notiz.pages", ""],
+    ["daten.bin", "application/octet-stream"],
+  ])("%s waehrend einer Analyse: Sie laeuft ungestoert weiter", async (name, typ) => {
+    seite = await ladeSeite();
+    seite.waehle(foto("x"));
+    await vi.waitFor(() => expect(seite.uploads()).toHaveLength(1), FRIST);
+    const durchgang = seite.state.requestId;
+    lege(name, typ);
+    await warte();
+    expect([seite.state.requestId, seite.$("status").textContent]).toEqual([durchgang, ""]);
+  });
+
+  test.each([
+    ["IMG_2.HEIC", ""],
+    ["IMG_2.jpg", "application/octet-stream"],
+  ])("%s ohne genauen Typ loest die laufende Analyse ab", async (name, typ) => {
+    seite = await ladeSeite();
+    seite.waehle(foto("x"));
+    await vi.waitFor(() => expect(seite.uploads()).toHaveLength(1), FRIST);
+    lege(name, typ);
+    await vi.waitFor(() => expect(seite.uploads()).toHaveLength(2), FRIST);
+  });
+
+  test.each(["uploadLaeuft", "wartetAufVerbindung"])("PDF bei %s: Die Meldung ueberschreibt nichts", async (lage) => {
+    seite = await ladeSeite();
+    seite.state[lage] = true;
+    seite.$("status").textContent = "erscheint automatisch";
+    lege("a.pdf", "application/pdf");
+    await warte();
+    expect(seite.$("status").textContent).toBe("erscheint automatisch");
+  });
+
+  it("PDF vor der Sprachdatei: Die Meldung kommt mit Text, nie als Kuerzel", async () => {
+    seite = await ladeSeite();
+    const mod = await import("../js/foto-auswahl.js");
+    let bereit;
+    const datei = new File(["x"], "a.pdf", { type: "application/pdf" });
+    mod.fotoAusAblage({ files: [datei] }, new Promise((r) => (bereit = r)));
+    await warte();
+    expect(seite.$("status").textContent).toBe("");
+    bereit();
+    await warte();
+    expect(seite.$("status").textContent).toContain(TEXTE.en["error.invalidFormat"]);
+  });
+});
+
+describe("Nachpruefung: Sprachwechsel und wartendes Foto", () => {
+  const knopf = (s) => document.querySelector(`.sprach-knopf[data-lang="${s}"]`);
+
+  it("Wechsel nach der Fotowahl abgebrochen: Das Foto geht gleich hinaus", async () => {
+    seite = await ladeSeite((u) => (u.includes("/locales/de") ? new Promise(() => {}) : undefined));
+    knopf("de").click();
+    seite.waehle(foto("x"));
+    await new Promise((r) => setTimeout(r, 200));
+    expect(seite.uploads()).toHaveLength(0);
+    knopf("en").click();
+    await vi.waitFor(() => expect(seite.uploads()).toHaveLength(1), { timeout: 3000 });
+    expect(JSON.parse(seite.uploads()[0].optionen.body).lang).toBe("en");
+  });
+
+  it("ein zweiter Wechsel waehrend des Wartens: Das Foto wartet auch auf ihn", async () => {
+    seite = await ladeSeite();
+    let ersterFertig, zweiterFertig;
+    seite.state.sprachwechsel = new Promise((r) => (ersterFertig = r));
+    seite.waehle(foto("x"));
+    await new Promise((r) => setTimeout(r, 200));
+    seite.state.sprachwechsel = new Promise((r) => (zweiterFertig = r));
+    ersterFertig();
+    await new Promise((r) => setTimeout(r, 300));
+    expect(seite.uploads()).toHaveLength(0);
+    zweiterFertig();
+    await vi.waitFor(() => expect(seite.uploads()).toHaveLength(1), FRIST);
+  });
+});
+
+it("Nachpruefung: fertig waehrend des App-Wechsels, der Live-Text tippt zu Ende", async () => {
+  const anfang = "Hallo du, das ist der lange Text der KI. ";
+  let fertig = false;
+  seite = await ladeSeite((u) => {
+    if (!u.includes("/api/job-status")) return undefined;
+    if (fertig) return antwort({ status: "done", result: ergebnis(anfang + "Und das ist der Schluss.") });
+    return antwort({ status: "processing", liveText: anfang, tippAnlaufMs: 0 });
+  });
+  const live = () => document.getElementById("liveTextFest").textContent;
+  seite.waehle(foto("x"));
+  await vi.waitFor(() => expect(live().length).toBeGreaterThan(10), FRIST);
+  const gesehen = [];
+  const beobachter = new MutationObserver(() => gesehen.push(live()));
+  beobachter.observe(document.body, { subtree: true, childList: true, characterData: true });
+  sichtbar("hidden");
+  seite.state.lastPollOk = Date.now() - 20000;
+  fertig = true;
+  sichtbar("visible");
+  await vi.waitFor(() => expect(gesehen.some((s) => s.includes("der Schluss"))).toBe(true), FRIST);
+  beobachter.disconnect();
+});

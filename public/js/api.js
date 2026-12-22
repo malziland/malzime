@@ -112,7 +112,12 @@ export async function analyzeImage() {
   if (state.statsReady) await state.statsReady;
   /* Laedt gerade die andere Sprache, erst sie abwarten: Sonst kaeme das Profil
      in der alten Sprache auf eine Seite in der neuen (S1-K04). */
-  if (state.sprachwechsel) await state.sprachwechsel;
+  /* Beginnt waehrend des Wartens ein weiterer Wechsel, auch auf den. */
+  let erwartet = null;
+  while (state.sprachwechsel && state.sprachwechsel !== erwartet) {
+    erwartet = state.sprachwechsel;
+    await erwartet;
+  }
   if (state.isAnalyzing || meinStart !== analyseStart) return;
   return analyzeImageQueued();
 }
@@ -797,7 +802,7 @@ export async function resumeQueueJob({ force = false } = {}) {
     const abfrage = () => pollJob(jobId, myId, resultToken, true, setztLiveTextFort);
     const outcome = await alsAuftragDesTabs(jobId, resultToken, abfrage);
     if (state.requestId !== myId) return;
-    await behandleAusgangDerWiederaufnahme(outcome, lauf, { nachAbriss, force });
+    await behandleAusgangDerWiederaufnahme(outcome, lauf, { nachAbriss, force, setztLiveTextFort });
   } catch (err) {
     if (state.requestId !== myId) return;
     clearStoredJobId();
@@ -878,10 +883,11 @@ function wartefigurFuersAbholen() {
 
 /** Womit die Abfrage einer Wiederaufnahme endete. Anders als beim frischen
    Upload (behandleAusgang) endet sie beim Seitenstart im Zweifel still.
-   `anlass`: woher sie kam — { nachAbriss, force }.
+   `anlass`: woher sie kam — { nachAbriss, force } — und ob ein angehaltener
+   Live-Text weiterlief: Dann tippt er wie sonst zu Ende.
    @param {Ausgang|null} outcome
    @param {Durchgang} lauf
-   @param {{ nachAbriss: boolean, force: boolean }} anlass */
+   @param {{ nachAbriss: boolean, force: boolean, setztLiveTextFort: boolean }} anlass */
 async function behandleAusgangDerWiederaufnahme(outcome, lauf, anlass) {
   wartefigurBeenden(outcome);
   if (outcome && outcome.error && outcome.transient) {
@@ -908,7 +914,7 @@ async function behandleAusgangDerWiederaufnahme(outcome, lauf, anlass) {
   lauf.timings.totalMs = Date.now() - lauf.beginn;
   /* Die Wiederaufnahme hat keine eigene Aufbereitung. Lief die Seite durch,
      steht die des Fotos noch im Zustand; nach einem Neuladen ist er leer. */
-  await renderQueueResult(outcome.result, lauf, state.lastPrepared);
+  await renderQueueResult(outcome.result, lauf, state.lastPrepared, anlass.setztLiveTextFort);
 }
 
 /** BUG-2026-08-17-03: Ein ABGERISSENER Versuch darf die Job-Nummer nicht

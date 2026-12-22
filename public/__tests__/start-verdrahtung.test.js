@@ -48,6 +48,39 @@ describe("Seitenstart", () => {
   });
 });
 
+describe("die Antwort beim Seitenstart", () => {
+  const mitStats = (stats) => ladeSeite((u) => (u.includes("/api/stats") ? antwort(stats) : undefined));
+
+  it("Wartung an: Das Fenster zeigt die Nachricht", async () => {
+    seite = await mitStats({ maintenance: { enabled: true, message: "Kurze Pause bis 10 Uhr" } });
+    await vi.waitFor(() => expect(seite.$("maintenanceModal").classList.contains("active")).toBe(true));
+    expect(seite.$("maintenanceMessage").textContent).toBe("Kurze Pause bis 10 Uhr");
+    expect(seite.$("limitBanner").classList.contains("active")).toBe(false);
+  });
+
+  it("Stundenlimit erreicht: Der Hinweis zaehlt, und die Zahlen bleiben fuer den Vergleich da", async () => {
+    const stats = { current: { limitActive: true, retryAfterSeconds: 90 } };
+    seite = await mitStats(stats);
+    await vi.waitFor(() => expect(seite.$("limitBanner").classList.contains("active")).toBe(true));
+    expect(seite.$("limitCountdown").textContent).toContain("1:");
+    expect(seite.state.statsDaten).toEqual(stats);
+  });
+});
+
+it("eine Fehlermeldung ohne Netz geht raus, sobald es wieder da ist", async () => {
+  let netz = false;
+  seite = await ladeSeite((u) =>
+    u.includes("/api/errors") && !netz ? Promise.reject(new TypeError("Failed to fetch")) : undefined
+  );
+  const { logClientError } = await import("../js/error-logger.js");
+  await logClientError(new Error("x"), { phase: "sprachdatei" });
+  await new Promise((fertig) => setTimeout(fertig, 50));
+  const vorher = seite.meldungen().length;
+  netz = true;
+  window.dispatchEvent(new Event("online"));
+  await vi.waitFor(() => expect(seite.meldungen().length).toBeGreaterThan(vorher));
+});
+
 it("nach einem Neuladen holt die Seite das offene Ergebnis von selbst ab", async () => {
   seite = await ladeSeite((u) => {
     /* Der gemerkte Auftrag liegt schon da, bevor die Seite ihn sucht. */

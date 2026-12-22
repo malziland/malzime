@@ -342,40 +342,27 @@ function messungFuellen(opts) {
   Object.assign(opts.messung, { tokenEingabe: 1000, tokenZwischenspeicher: 600, tokenAusgabe: 400, zusatzversuche: 0 });
 }
 
-/** @param {Buffer} _buffer
- * @param {string} _mimeType
- * @param {Restbudget|undefined} _remainingBudget
- * @param {string} lang
- * @param {AnalyseOptionen} [opts]
+/** Der erzwungene Ausgang (MISTRAL_MOCK_FAIL): wirft oder liefert die Absage.
+ * @param {string} fail
  * @returns {Promise<KiErgebnis>} */
-async function runSingleLargeCall(_buffer, _mimeType, _remainingBudget, lang, opts = {}) {
-  const fail = process.env.MISTRAL_MOCK_FAIL;
-  if (fail) {
-    if (!FEHLERARTEN.includes(fail)) {
-      throw new Error(`MISTRAL_MOCK_FAIL="${fail}" ist unbekannt — erlaubt: ${FEHLERARTEN.join(", ")}`);
-    }
-    await sleep(mockDelayMs());
-    if (fail === "rate_limit") throw rateLimitError();
-    if (fail === "api_error") {
-      /** @type {Fehler} */
-      const e = new Error("Mistral call failed: mock api error");
-      e.code = "api_error";
-      throw e;
-    }
-    return { normal: null, boost: null, absage: true, subject: "", visibleText: "" };
+async function erzwungenerAusgang(fail) {
+  if (!FEHLERARTEN.includes(fail)) {
+    throw new Error(`MISTRAL_MOCK_FAIL="${fail}" ist unbekannt — erlaubt: ${FEHLERARTEN.join(", ")}`);
   }
-  messungFuellen(opts);
-  const resolved = lang === "en" ? "en" : "de";
-  const normal = mockProfile("normal", resolved);
-  const boost = mockProfile("boost", resolved);
-  const onLiveText = typeof opts.onLiveText === "function" ? opts.onLiveText : null;
-
-  /* Ohne Callback verhaelt sich die Attrappe wie der Nicht-Stream-Pfad. */
-  if (!onLiveText) {
-    await sleep(mockDelayMs());
-    return { normal, boost, subject: "HUMAN", visibleText: "", ...altersFelder(normal) };
+  await sleep(mockDelayMs());
+  if (fail === "rate_limit") throw rateLimitError();
+  if (fail === "api_error") {
+    /** @type {Fehler} */
+    const e = new Error("Mistral call failed: mock api error");
+    e.code = "api_error";
+    throw e;
   }
+  return { normal: null, boost: null, absage: true, subject: "", visibleText: "" };
+}
 
+/** Wartezeiten je Schritt des nachgestellten Datenstroms.
+ * @param {number} kartenAnzahl */
+function stromTakt(kartenAnzahl) {
   /* Zeitverhaeltnis wie im Betrieb: Der Profiltext ist FRUEH fertig, die Karten
      brauchen danach das Vielfache. Am 28.08. gemessen: Text nach 34,6 s
      komplett, Karten bis ~85 s. Eine Attrappe, die den Text ueber die ganze
@@ -388,40 +375,68 @@ async function runSingleLargeCall(_buffer, _mimeType, _remainingBudget, lang, op
   /* Verzoegerung 0 heisst: gar nicht warten (Unit-Tests). Seit der Live-Text
      fest eingebaut ist (10.09.2026), laeuft JEDER Aufruf mit Datenstrom — die
      Mindestschritte unten wuerden sonst jeden Test um Sekunden verlaengern. */
-  const ohneWarten = gesamt === 0;
-  const textSchritt = ohneWarten ? 0 : Math.max(80, Math.round(gesamt / 30));
-  const kartenAnzahl = Math.max(1, Object.keys(normal.categories || {}).length);
-  const kartenSchritt = ohneWarten ? 0 : Math.max(150, Math.round((gesamt * 0.9) / kartenAnzahl));
-  const karten = (/** @type {Profil} */ profil) =>
-    Object.entries(/** @type {Record<string, Karte>} */ (profil.categories || {})).map(([schluessel, k]) => ({
-      schluessel,
-      bezeichnung: k.label,
-      wert: k.value,
-    }));
-  const alleStandard = karten(normal);
-  const alleBeast = karten(boost);
+  if (gesamt === 0) return { textSchritt: 0, kartenSchritt: 0 };
+  return {
+    textSchritt: Math.max(80, Math.round(gesamt / 30)),
+    kartenSchritt: Math.max(150, Math.round((gesamt * 0.9) / kartenAnzahl)),
+  };
+}
+
+/** Die Karten eines Profils in der Form der Live-Anzeige.
+ * @param {Profil} profil */
+function liveKarten(profil) {
+  return Object.entries(/** @type {Record<string, Karte>} */ (profil.categories || {})).map(([schluessel, k]) => ({
+    schluessel,
+    bezeichnung: k.label,
+    wert: k.value,
+  }));
+}
+
+/** Stellt den Datenstrom nach: erst Standard, dann Beast.
+ * @param {Profil} normal
+ * @param {Profil} boost
+ * @param {LiveEmpfaenger} onLiveText */
+async function stelleStromNach(normal, boost, onLiveText) {
+  const { textSchritt, kartenSchritt } = stromTakt(Math.max(1, Object.keys(normal.categories || {}).length));
   /** @type {LiveStand} */
   const stand = { standard: "", beast: "", kartenStandard: [], kartenBeast: [] };
 
-  /* 1. Profiltext waechst zeichenweise (wie der echte Strom). */
-  for (const [feld, text] of /** @type {const} */ ([
-    ["standard", normal.profileText || ""],
-    ["beast", boost.profileText || ""],
+  for (const { feld, ziel, text, karten } of /** @type {const} */ ([
+    { feld: "standard", ziel: "kartenStandard", text: normal.profileText || "", karten: liveKarten(normal) },
+    { feld: "beast", ziel: "kartenBeast", text: boost.profileText || "", karten: liveKarten(boost) },
   ])) {
+    /* 1. Profiltext waechst zeichenweise (wie der echte Strom). */
     for (let i = 1; i <= 3; i += 1) {
       stand[feld] = text.slice(0, Math.ceil((text.length * i) / 3));
       await sleep(textSchritt);
       onLiveText({ ...stand });
     }
     /* 2. Danach die Karten — einzeln, genau wie im Betrieb. */
-    const ziel = feld === "standard" ? "kartenStandard" : "kartenBeast";
-    const quelle = feld === "standard" ? alleStandard : alleBeast;
-    for (let i = 1; i <= quelle.length; i += 1) {
-      stand[ziel] = quelle.slice(0, i);
+    for (let i = 1; i <= karten.length; i += 1) {
+      stand[ziel] = karten.slice(0, i);
       await sleep(kartenSchritt);
       onLiveText({ ...stand });
     }
   }
+}
+
+/** @param {Buffer} _buffer
+ * @param {string} _mimeType
+ * @param {Restbudget|undefined} _remainingBudget
+ * @param {string} lang
+ * @param {AnalyseOptionen} [opts]
+ * @returns {Promise<KiErgebnis>} */
+async function runSingleLargeCall(_buffer, _mimeType, _remainingBudget, lang, opts = {}) {
+  const fail = process.env.MISTRAL_MOCK_FAIL;
+  if (fail) return erzwungenerAusgang(fail);
+  messungFuellen(opts);
+  const resolved = lang === "en" ? "en" : "de";
+  const normal = mockProfile("normal", resolved);
+  const boost = mockProfile("boost", resolved);
+
+  /* Ohne Callback verhaelt sich die Attrappe wie der Nicht-Stream-Pfad. */
+  if (typeof opts.onLiveText === "function") await stelleStromNach(normal, boost, opts.onLiveText);
+  else await sleep(mockDelayMs());
 
   return { normal, boost, subject: "HUMAN", visibleText: "", ...altersFelder(normal) };
 }

@@ -272,11 +272,88 @@ async function pruefeWerbung(opts = {}) {
   return ergebnis;
 }
 
+/** Fortschreiben und, wenn faellig, die Nachricht reservieren — in einer
+   Transaktion. Hat inzwischen ein anderer Lauf gezaehlt (Stand verschoben),
+   zaehlt dieser nicht noch einmal (Rueckgabe null). Den eigenen Stand nach
+   einer verlorenen Bestaetigung der Datenbank erkennt er an `lauf` (Bauart von
+   P2-K02).
+   @param {Verweis} ref
+   @param {{ geprueftBis: number|null, bis: number, jetzt: number, ereignisse: Werbeereignis[] }} lage
+   @returns {Promise<{ neu: Werbezustand, faellig: boolean }|null>} */
+function standFortschreiben(ref, { geprueftBis, bis, jetzt, ereignisse }) {
+  const lauf = randomUUID();
+  /** @type {{ neu: Werbezustand, faellig: boolean }|null} */
+  let geschrieben = null;
+  return datenbank().runTransaction(async (tx) => {
+    const snap = /** @type {Stand<Partial<Werbezustand> & { lauf?: string }>} */ (await tx.get(ref));
+    if (geschrieben && snap.exists && snap.data().lauf === lauf) return geschrieben;
+    const z = normalisiere(snap.exists ? snap.data() : {});
+    if (z.geprueftBis !== geprueftBis) return null;
+    const neu = fortschreiben(z, ereignisse);
+    if (ereignisse.length > 0) neu.geprueftBis = bis;
+    const faellig = meldungFaellig(neu, jetzt);
+    if (faellig) {
+      neu.reserviertFuer = neu.ausfallSeit;
+      neu.reserviertBis = jetzt + RESERVIERUNG_MS;
+    }
+    tx.set(ref, { ...neu, lauf });
+    geschrieben = { neu, faellig };
+    return geschrieben;
+  });
+}
+
+/** Zugestellt heisst: der Versandweg meldet Erfolg (sendeNtfy: true) — wie
+   bei der Wartezeit-Wache. Auch ein Melder, der sofort wirft, gilt als
+   nicht zugestellt.
+   @param {Melder|null} melder
+   @param {string} text */
+async function zugestellt(melder, text) {
+  if (!melder) return false;
+  return Promise.resolve()
+    .then(() => melder(text))
+    .then(
+      (r) => r === true,
+      () => false
+    );
+}
+
+/** Die reservierte Nachricht senden, danach die Marke setzen und eine Zeile ins
+   Protokoll schreiben. Keine Kennung im Protokoll: nur die zwei Zahlen der
+   Nachricht.
+   @param {Verweis} ref
+   @param {Melder|null} melder
+   @param {Werbezustand} neu
+   @param {{ fehlversuche: number, dauerMs: number }} zahlen */
+async function nachrichtSenden(ref, melder, neu, zahlen) {
+  if (!(await zugestellt(melder, baueMeldung(neu)))) {
+    console.warn(
+      JSON.stringify({
+        severity: "WARNING",
+        step: "werbe-wache",
+        status: "nicht-zugestellt",
+        warning: "werbe-wache-nicht-zugestellt",
+        ...zahlen,
+      })
+    );
+    return { status: "nicht-zugestellt", ...zahlen };
+  }
+  const markeGesetzt = await markeSetzen(ref, neu.ausfallSeit);
+  console.warn(
+    JSON.stringify({
+      severity: "WARNING",
+      step: "werbe-wache",
+      status: "gemeldet",
+      ...zahlen,
+      ...(markeGesetzt ? {} : { warning: "werbe-wache-marke-nicht-gesetzt" }),
+    })
+  );
+  return { status: "gemeldet", ...zahlen };
+}
+
 /** @param {{ melder?: Melder|null, jetzt?: number }} [optionen] */
 async function durchgang({ melder = null, jetzt = Date.now() } = {}) {
   try {
-    const db = datenbank();
-    const ref = db.doc(ZUSTAND_DOKUMENT);
+    const ref = datenbank().doc(ZUSTAND_DOKUMENT);
     const vorab = await ref.get();
     const z0 = normalisiere(vorab.exists ? vorab.data() : {});
     const bis = jetzt - NACHLAUF_MS;
@@ -290,73 +367,14 @@ async function durchgang({ melder = null, jetzt = Date.now() } = {}) {
       return { status: laufStatus(z0), fehlversuche: z0.fehlversuche };
     }
 
-    /* Fortschreiben und, wenn faellig, die Nachricht reservieren — in einer
-       Transaktion. Hat inzwischen ein anderer Lauf gezaehlt (Stand verschoben),
-       zaehlt dieser nicht noch einmal. Den eigenen Stand nach einer verlorenen
-       Bestaetigung der Datenbank erkennt er an `lauf` (Bauart von P2-K02). */
-    const lauf = randomUUID();
-    /** @type {{ neu: Werbezustand, faellig: boolean }|null} */
-    let geschrieben = null;
-    /** @type {{ andererLauf?: boolean, neu?: Werbezustand, faellig?: boolean }} */
-    const schritt = await db.runTransaction(async (tx) => {
-      const snap = /** @type {Stand<Partial<Werbezustand> & { lauf?: string }>} */ (await tx.get(ref));
-      if (geschrieben && snap.exists && snap.data().lauf === lauf) return geschrieben;
-      const z = normalisiere(snap.exists ? snap.data() : {});
-      if (z.geprueftBis !== z0.geprueftBis) return { andererLauf: true };
-      const neu = fortschreiben(z, ereignisse);
-      if (ereignisse.length > 0) neu.geprueftBis = bis;
-      const faellig = meldungFaellig(neu, jetzt);
-      if (faellig) {
-        neu.reserviertFuer = neu.ausfallSeit;
-        neu.reserviertBis = jetzt + RESERVIERUNG_MS;
-      }
-      tx.set(ref, { ...neu, lauf });
-      geschrieben = { neu, faellig };
-      return geschrieben;
-    });
-    if (schritt.andererLauf) return { status: "anderer-lauf" };
+    const schritt = await standFortschreiben(ref, { geprueftBis: z0.geprueftBis, bis, jetzt, ereignisse });
+    if (!schritt) return { status: "anderer-lauf" };
 
-    const { neu, faellig } = /** @type {{ neu: Werbezustand, faellig: boolean }} */ (schritt);
-    const dauerMs = ausfallDauer(neu);
-    const zahlen = { fehlversuche: neu.fehlversuche, dauerMs };
+    const { neu, faellig } = schritt;
+    const zahlen = { fehlversuche: neu.fehlversuche, dauerMs: ausfallDauer(neu) };
     if (!faellig) return { status: laufStatus(neu), ...zahlen };
-
-    /* Zugestellt heisst: der Versandweg meldet Erfolg (sendeNtfy: true) — wie
-       bei der Wartezeit-Wache. Auch ein Melder, der sofort wirft, gilt als
-       nicht zugestellt. */
-    const text = baueMeldung(neu);
-    const zugestellt = melder
-      ? await Promise.resolve()
-          .then(() => melder(text))
-          .then(
-            (r) => r === true,
-            () => false
-          )
-      : false;
-    /* Keine Kennung im Protokoll: nur die zwei Zahlen der Nachricht. */
-    if (!zugestellt) {
-      console.warn(
-        JSON.stringify({
-          severity: "WARNING",
-          step: "werbe-wache",
-          status: "nicht-zugestellt",
-          warning: "werbe-wache-nicht-zugestellt",
-          ...zahlen,
-        })
-      );
-      return { status: "nicht-zugestellt", ...zahlen };
-    }
-    const markeGesetzt = await markeSetzen(ref, neu.ausfallSeit);
-    console.warn(
-      JSON.stringify({
-        severity: "WARNING",
-        step: "werbe-wache",
-        status: "gemeldet",
-        ...zahlen,
-        ...(markeGesetzt ? {} : { warning: "werbe-wache-marke-nicht-gesetzt" }),
-      })
-    );
-    return { status: "gemeldet", ...zahlen };
+    /* `await`: Ein Fehler hier gehoert in das catch unten. */
+    return await nachrichtSenden(ref, melder, neu, zahlen);
   } catch (err) {
     return { fehler: err || new Error("unbekannt") };
   }

@@ -197,6 +197,82 @@ function baueMeldung(befund) {
   );
 }
 
+/** Schreibt, seit wann die Wache nichts messen kann (null: sie misst). Ein
+   Fehlschlag bleibt still; ist die Wache blind, steht das schon im Protokoll.
+   @param {string|null} blindSeit */
+async function blindSeitSchreiben(blindSeit) {
+  try {
+    await datenbank().doc(ZUSTAND_DOKUMENT).set({ blindSeit }, { merge: true });
+  } catch (_) {
+    /* still */
+  }
+}
+
+/** Liest, seit wann die Wache nichts messen kann; ohne Eintrag seit heute.
+   @param {string} heute */
+async function blindSeitLesen(heute) {
+  try {
+    const snap = /** @type {Stand<{ blindSeit?: string }>} */ (await datenbank().doc(ZUSTAND_DOKUMENT).get());
+    const gemerkt = snap.exists && snap.data() && snap.data().blindSeit;
+    return { blindSeit: gemerkt || heute, zustandLesbar: true };
+  } catch (_fehler) {
+    /* Der Grund selbst hilft hier nicht weiter — gemeldet wird, DASS der
+       Zustand unlesbar ist, und das steht in der ERROR-Zeile. */
+    return { blindSeit: heute, zustandLesbar: false };
+  }
+}
+
+/**
+ * Haelt fest, wenn eine der beiden Groessen nicht messbar war.
+ *
+ * BEFUND 31.08.2026 (Runde 3): Ein Lauf, der NICHTS messen konnte, sah
+ * genauso aus wie einer, bei dem alles stimmt — beide "unauffaellig",
+ * beide ohne Meldung. Die Wache konnte dauerhaft blind sein, ohne dass es
+ * jemandem auffiel. Sie ist wegen des Vorfalls vom 31.08. gebaut worden.
+ * Alarm gibt es hier bewusst weiterhin nicht (eine Netzwerkstoerung ist
+ * keine Fehlkonfiguration) — aber die Logzeile sagt jetzt, WARUM nicht
+ * gemessen werden konnte. Wer im Protokoll dieselbe Zeile jeden Tag sieht,
+ * erkennt eine dauerhaft blinde Wache.
+ * @param {Kapazitaetsbefund} befund
+ * @param {Kapazitaetsbefund} rateBefund
+ */
+async function blindheitMelden(befund, rateBefund) {
+  const nichtGemessen = [befund, rateBefund].filter((b) => b.grund === "nicht-messbar");
+  if (!nichtGemessen.length) return;
+  const heute = new Date().toISOString().slice(0, 10);
+  const { blindSeit, zustandLesbar } = await blindSeitLesen(heute);
+  const tage = Math.round((Date.parse(heute) - Date.parse(blindSeit)) / 86400000) + 1;
+  const zeile = {
+    step: "kapazitaets-wache",
+    status: "nicht-messbar",
+    betroffen: nichtGemessen.map((b) => (b === rateBefund ? "rate" : "parallelitaet")),
+    lesefehler: letzterLesefehler,
+    blindSeit,
+    tage,
+  };
+  if (tage >= BLIND_TAGE || !zustandLesbar) {
+    /* Anhaltend blind — oder der Zustand selbst unlesbar, dann laesst sich
+       die Dauer gar nicht bestimmen. Beides gehoert gemeldet. */
+    console.error(
+      JSON.stringify({
+        ...zeile,
+        severity: "ERROR",
+        hinweis: zustandLesbar
+          ? `Die Wache kann seit ${tage} Tagen nicht messen. Sie ist blind — von Hand nachsehen.`
+          : "Die Wache kann nicht messen UND ihren eigenen Zustand nicht lesen.",
+      })
+    );
+  } else {
+    console.log(
+      JSON.stringify({
+        ...zeile,
+        hinweis: "Einmalig nicht messbar. Haelt es an, folgt eine ERROR-Zeile.",
+      })
+    );
+  }
+  await blindSeitSchreiben(blindSeit);
+}
+
 /**
  * Einstiegspunkt fuer den taeglichen Lauf.
  * Gibt den Befund zurueck; das Melden uebernimmt der Aufrufer (wie bei der
@@ -235,70 +311,10 @@ async function pruefeKapazitaet() {
   /* P5-K12: Gemessen ist gemessen, auch wenn der Wert auffaellt. Vorher endete
      die Zaehlung "seit … blind" nur in einem unauffaelligen Lauf. */
   if (befund.grund !== "nicht-messbar" && rateBefund.grund !== "nicht-messbar") {
-    try {
-      await datenbank().doc(ZUSTAND_DOKUMENT).set({ blindSeit: null }, { merge: true });
-    } catch (_) {
-      /* still */
-    }
+    await blindSeitSchreiben(null);
   }
   if (!auffaellige.length) {
-    /* BEFUND 31.08.2026 (Runde 3): Ein Lauf, der NICHTS messen konnte, sah
-       genauso aus wie einer, bei dem alles stimmt — beide "unauffaellig",
-       beide ohne Meldung. Die Wache konnte dauerhaft blind sein, ohne dass es
-       jemandem auffiel. Sie ist wegen des Vorfalls vom 31.08. gebaut worden.
-       Alarm gibt es hier bewusst weiterhin nicht (eine Netzwerkstoerung ist
-       keine Fehlkonfiguration) — aber die Logzeile sagt jetzt, WARUM nicht
-       gemessen werden konnte. Wer im Protokoll dieselbe Zeile jeden Tag sieht,
-       erkennt eine dauerhaft blinde Wache. */
-    const nichtGemessen = [befund, rateBefund].filter((b) => b.grund === "nicht-messbar");
-    if (nichtGemessen.length) {
-      const heute = new Date().toISOString().slice(0, 10);
-      let blindSeit = heute;
-      let zustandLesbar = true;
-      try {
-        const snap = /** @type {Stand<{ blindSeit?: string }>} */ (await datenbank().doc(ZUSTAND_DOKUMENT).get());
-        if (snap.exists && snap.data() && snap.data().blindSeit)
-          blindSeit = /** @type {string} */ (snap.data().blindSeit);
-      } catch (_fehler) {
-        /* Der Grund selbst hilft hier nicht weiter — gemeldet wird, DASS der
-           Zustand unlesbar ist, und das steht unten in der ERROR-Zeile. */
-        zustandLesbar = false;
-      }
-      const tage = Math.round((Date.parse(heute) - Date.parse(blindSeit)) / 86400000) + 1;
-      const zeile = {
-        step: "kapazitaets-wache",
-        status: "nicht-messbar",
-        betroffen: nichtGemessen.map((b) => (b === rateBefund ? "rate" : "parallelitaet")),
-        lesefehler: letzterLesefehler,
-        blindSeit,
-        tage,
-      };
-      if (tage >= BLIND_TAGE || !zustandLesbar) {
-        /* Anhaltend blind — oder der Zustand selbst unlesbar, dann laesst sich
-           die Dauer gar nicht bestimmen. Beides gehoert gemeldet. */
-        console.error(
-          JSON.stringify({
-            ...zeile,
-            severity: "ERROR",
-            hinweis: zustandLesbar
-              ? `Die Wache kann seit ${tage} Tagen nicht messen. Sie ist blind — von Hand nachsehen.`
-              : "Die Wache kann nicht messen UND ihren eigenen Zustand nicht lesen.",
-          })
-        );
-      } else {
-        console.log(
-          JSON.stringify({
-            ...zeile,
-            hinweis: "Einmalig nicht messbar. Haelt es an, folgt eine ERROR-Zeile.",
-          })
-        );
-      }
-      try {
-        await datenbank().doc(ZUSTAND_DOKUMENT).set({ blindSeit }, { merge: true });
-      } catch (_) {
-        /* still — der Ausfall ist oben schon gemeldet */
-      }
-    }
+    await blindheitMelden(befund, rateBefund);
     return { ...befund, rate: rateBefund, meldung: null };
   }
   const meldungen = auffaellige.map((b) =>

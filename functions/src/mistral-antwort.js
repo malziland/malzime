@@ -424,7 +424,18 @@ function ohneWerbeAbsagen(liste) {
   return liste.filter((e) => typeof e === "string" && e.trim() && !istWerbeAbsage(e));
 }
 
+/** Die Hebel ("manipulation_triggers"): Ein Eintrag darf hier ein ganzer Satz
+   sein, nur ein Satz der KI ueber sich selbst faellt weg (Schluss-Audit
+   22.12.2026, S3-K03).
+   @param {unknown} liste
+   @returns {string[]} */
+function ohneTriggerAbsagen(liste) {
+  if (!Array.isArray(liste)) return [];
+  return liste.filter((e) => typeof e !== "string" || !WERBE_ABSAGE_ANFANG.test(e.trim()));
+}
+
 module.exports = {
+  ohneTriggerAbsagen,
   findeProfileTextWert,
   istWerbeAbsage,
   ohneWerbeAbsagen,

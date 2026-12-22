@@ -624,6 +624,9 @@ function spinnerVerstecken(mein) {
    ohnehin aus ist.
    @param {Livelauf} mein */
 function spinnerAktualisieren(mein) {
+  /* Angehalten (Verbindung weg): Ein Umschalten zwischendurch stellt kein Auge.
+     Nach dem Fortsetzen fragt die Tipp-Schleife selbst wieder hier an. */
+  if (pausiert) return;
   if (!elements.liveKarte || !elements.liveKarte.classList.contains("active")) return;
   /* Nach der Fertig-Meldung des Servers (Schnellvorlauf) wäre jede
      Warte-Zeile gelogen — gleich beginnt die Enthüllung. Das Auge bleibt

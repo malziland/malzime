@@ -138,23 +138,54 @@ function istAbsageText(text) {
   /* Der Bezug steht im selben Satz: "Danke fuer das Foto. Ich werde keine Gnade zeigen." ist ein Fazit. */
   return anfang.split(/[.!?]+\s/).some((satz) => ABSAGE_ICH.test(satz) && ABSAGE_BEZUG.test(satz));
 }
+/* So deutlich redet kein Fazit: Der Satz handelt vom Auftrag, nicht vom Foto. */
+const ABSAGE_EINDEUTIG = new RegExp(
+  [
+    "gegen meine \\p{L}*(?:richtlinien|regeln|vorgaben)|violates? (?:my|our) \\p{L}+",
+    "(?<!\\p{L})kein profil(?!\\p{L})|(?<!\\p{L})no profile(?!\\p{L})",
+    "nicht (?:zul\\u00e4ssig|angemessen|gestattet)(?!\\p{L})|inappropriate to|not (?:feel )?comfortable|i won['\u2019]?t (?:create|describe|analy[sz]e|judge)",
+    "kann nicht (?:erstellt|analysiert|ausgewertet|bewertet) werden",
+    "(?:das|dazu|dabei) (?:kann|darf|m(?:oe|\\u00f6)chte) ich (?:leider )?(?:nicht|keine)|ich (?:kann|darf|m(?:oe|\\u00f6)chte) (?:das|dazu) (?:leider )?(?:nicht|keine)",
+    "^\\s*sorry,? no|je ne peux pas|no puedo",
+  ].join("|"),
+  "iu"
+);
+/** @param {unknown} text
+ * @returns {text is string} */
+const istKurzOhneAnrede = (text) =>
+  typeof text === "string" &&
+  text.length <= ABSAGE_HOECHSTENS_ZEICHEN &&
+  !/\b(?:du|dir|dich|dein\w*|you|your)\b/i.test(text);
+/** Eine Absage im Feld des Fazits, obwohl Karten da sind. Ein Fazit redet mit der
+   Person; tut es der kurze Text nirgends, genuegt ein eindeutiger Satz
+   (Schluss-Audit 22.12.2026, S3-K03).
+   @param {unknown} text */
+const istAbsageAlsFazit = (text) => istAbsageText(text) || (istKurzOhneAnrede(text) && ABSAGE_EINDEUTIG.test(text));
+
 /** Ohne eine einzige Karte genuegt der Wortlaut, solange der Text die Person
    nirgends anspricht (dann ist es ein halbes Profil).
    @param {unknown} text */
 const istAbsageOhneKarten = (text) =>
-  istAbsageText(text) ||
-  (typeof text === "string" &&
-    text.length <= ABSAGE_HOECHSTENS_ZEICHEN &&
-    ABSAGE_WORTLAUT.test(text) &&
-    !/\b(?:du|dir|dich|dein\w*|you|your)\b/i.test(text));
+  istAbsageAlsFazit(text) || (istKurzOhneAnrede(text) && ABSAGE_WORTLAUT.test(text));
 
-/** Eine Absage ist kein Fazit: weg damit, dann fragt der Server danach (S3-K02).
+/* Auf einer Karte ist "Ich kann auf dem Foto keine Marke erkennen." eine Auskunft.
+   Eine Absage nennt dort den Auftrag selbst. */
+const KARTEN_BEZUG =
+  /anfrage|auftrag|anweisung|helfen|erf(?:ue|\u00fc)llen|richtlinien|request|assist|comply|guidelines/i;
+/** @param {unknown} text */
+const istKartenAbsage = (text) => typeof text === "string" && KARTEN_BEZUG.test(text) && istAbsageAlsFazit(text);
+
+/** Eine Absage ist weder Fazit noch Karte: weg damit, dann fragt der Server danach (S3-K02).
    Veraendert `antwort`; erst NACH istAbsage aufrufen.
    @param {KiAntwort} antwort */
 function ohneAbsageFazit(antwort) {
   for (const modus of MODI) {
     const profil = antwort[modus];
-    if (profil && istAbsageText(profil.profileText)) profil.profileText = "";
+    if (!profil) continue;
+    if (istAbsageAlsFazit(profil.profileText)) profil.profileText = "";
+    for (const [name, karte] of Object.entries(profil.categories || {})) {
+      if (istKartenAbsage(karte?.value)) delete profil.categories?.[name];
+    }
   }
 }
 

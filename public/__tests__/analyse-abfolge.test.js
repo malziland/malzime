@@ -81,7 +81,10 @@ vi.mock("../js/realitaets-check.js", () => ({
   zuruecksetzen: () => h.merke("realitaetsCheck.zuruecksetzen"),
   neuesErgebnis: (d) => h.merke("realitaetsCheck.neuesErgebnis", d),
 }));
-vi.mock("../js/render.js", () => ({ renderCurrentMode: (d) => (h.merke("renderCurrentMode", d), h.plan.zeichnen()) }));
+vi.mock("../js/render.js", () => ({
+  renderCurrentMode: (d) => (h.merke("renderCurrentMode", d), h.plan.zeichnen()),
+  kartenAufbauVerwerfen: () => (document.getElementById("gpsMap").innerHTML = ""),
+}));
 vi.mock("../js/geocoding.js", () => h.leise("startGeocoding"));
 vi.mock("../js/error-logger.js", () => h.leise("logClientError"));
 vi.mock("../js/telemetry-logger.js", () => h.leise("logTelemetry"));

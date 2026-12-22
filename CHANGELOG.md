@@ -10,11 +10,18 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
 - **Kommt die Sprachdatei im schwachen WLAN gar nicht an, holt die Seite sie weiter nach.** Das gilt
   jetzt auch, wenn der erste Abruf ohne Antwort hängt oder das Netz erst viel später zurückkommt.
-  Kommt sie minutenlang nicht, bleibt die Seite auf Deutsch.
+  Kommt sie minutenlang nicht, bleibt die Seite auf Deutsch. Meldungen stehen bis dahin immer
+  als deutscher Satz da, nie als technisches Kürzel.
 - **Kann das fertige Profil nach einem App-Wechsel oder Verbindungsabbruch nicht gezeigt werden,
   erscheint eine Meldung.** Bisher verschwand die Wartefigur ohne ein Wort.
-- **Kinderschutz: Weitere Schreibweisen einer Obergrenze werden erkannt,** etwa „less than 14“ oder
-  „unter dem 16. Lebensjahr“. Auch dann gibt es keine Dating-Werbung.
+- **Kinderschutz: Dating-Werbung bleibt nur stehen, wenn die KI klar ein Alter ab 14 nennt.** Jede
+  unklare Angabe wie „fast 14“ oder „im 14. Lebensjahr“ gilt jetzt als Kind. Auch ein Alter in
+  einer anderen Sprache löst den Schutz aus.
+- **Der Ort des vorigen Fotos erscheint nicht mehr kurz neben dem neuen.**
+- **Weitere Formen einer Absage der KI werden erkannt,** auch auf Karten und bei den
+  Manipulations-Triggern. Bringt ein zweiter Versuch weniger als der erste, gilt der erste.
+- Läuft die Abholfrist ab, während die Seite auf die Verbindung wartet, erscheint eine Meldung.
+- Wer in einer Verbindungspause den Beast-Modus umschaltet, sieht danach die richtige Wartezeile.
 - Scheitert das Anzeigen mittendrin, bleibt neben der Meldung kein halbes Profil stehen.
 - Wer während der Analyse eine fremde Datei auf die Seite zieht, bricht sie nicht mehr ab.
 - Wer einen Sprachwechsel abbricht, während das Foto schon wartet, wartet nicht mehr mit.
@@ -27,6 +34,8 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
   zerlegt; Tests haben ihr Verhalten vorher festgehalten.
 - Die Hinweise der Code-Prüfung von GitHub sind abgearbeitet: Die lokalen Testserver schlagen
   Dateien in einer Liste nach, und die nächtliche Kontrolle prüft das Zertifikat vollständig.
+- Kommt dasselbe Foto zweimal zugleich an und scheitert, gibt es einen Alarm und eine Zählung.
+- Fehlt auch nach der Nachfrage ein Teil der KI-Antwort, steht das im Protokoll.
 - Scheitert der Versand einer Nachricht der Wachen sofort, bleibt der nächste Alarm möglich.
 
 ## [5.10.1] — 2026-12-22
@@ -37,7 +46,7 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
   standen dann bis zum Neuladen technische Kürzel statt Texten da. Der Ausfall wird gemeldet.
 - **Ein kurzer Wechsel in eine andere App löscht den Text nicht mehr, der gerade getippt wird.**
 - **Fehlt in der Antwort der KI nur das Fazit, fragt der Server danach,** wie bisher schon bei
-  fehlenden Karten. Steht dort eine Absage der KI, wird sie nie als Fazit gezeigt.
+  fehlenden Karten. Steht dort eine Absage der KI, wird sie nicht als Fazit gezeigt.
 - **Bricht die Verbindung zur KI zweimal ab, bleiben die schon gelieferten Karten erhalten,**
   statt dass eine Fehlermeldung erscheint.
 - **Kinderschutz: Nennt die KI nur eine Obergrenze wie „unter 14“ oder „U16“, gelten die Regeln

@@ -40,6 +40,7 @@ functions/src/__tests__/admin-boost-echt.test.js
 functions/src/__tests__/admin-wege.test.js
 functions/src/__tests__/admin.test.js
 functions/src/__tests__/age-markers.test.js
+functions/src/__tests__/alter-fremde-sprache.test.js
 functions/src/__tests__/alters-obergrenze.test.js
 functions/src/__tests__/alters-platzhalter.test.js
 functions/src/__tests__/analyse-aufruf-ohne-kennung.test.js
@@ -277,6 +278,7 @@ public/__tests__/einreihen-antwort.test.js
 public/__tests__/en-keine-doppelung.test.js
 public/__tests__/enthuellung-abfolge.test.js
 public/__tests__/error-logger-puffer.test.js
+public/__tests__/ersatztexte.test.js
 public/__tests__/escapeHtml.test.js
 public/__tests__/exif-gps.test.js
 public/__tests__/exif-lesefehler-und-heic.test.js

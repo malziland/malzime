@@ -577,3 +577,99 @@ describe("Abnahme des Umbaus (22.12.2026)", () => {
     expect(seite.state.lastData).toBeNull();
   });
 });
+
+/* Schluss-Audit 22.12.2026, S1-K02 bis S1-K04. */
+describe("Wartendes wird mit seinem Anlass verworfen", () => {
+  const weg = () => Promise.reject(new TypeError("Failed to fetch"));
+  const bisGewartetWird = async () => {
+    for (let i = 0; i < 40 && !seite.state.wartetAufVerbindung; i++) await vor(2000);
+    expect(seite.state.wartetAufVerbindung).toBe(true);
+  };
+
+  it("neues Foto waehrend der Ortsabfrage: der Ort des vorigen erscheint nie", async () => {
+    let gezeichnet = 0;
+    const karte = { remove() {}, setView: () => karte, attributionControl: { setPrefix() {} } };
+    seite = await ladeSeite((u, o) => {
+      if (u.includes("nominatim"))
+        return new Promise((_f, nein) => {
+          o.signal?.addEventListener("abort", () => nein(new DOMException("x", "AbortError")));
+        });
+      if (u.includes("/api/job-status") && u.includes("AUFTRAG-1"))
+        return antwort({ status: "done", result: ergebnis("ERSTES") });
+    });
+    globalThis.L = {
+      map: () => karte,
+      tileLayer: () => ({ addTo: () => (gezeichnet += 1) }),
+      divIcon: () => 1,
+      marker: () => ({ addTo() {} }),
+    };
+    const exif = await import("../js/exif.js");
+    const gps = { latitude: 48.2, longitude: 16.37 };
+    exif.prepareImage.mockImplementationOnce(async () => ({
+      imageBase64: "QQ==",
+      exif: {},
+      gps,
+      mimeType: "image/jpeg",
+    }));
+    seite.waehle(foto("a"));
+    await vi.waitFor(() => expect(document.querySelector(".verdict-text")).toBeTruthy(), FRIST);
+    seite.waehle(foto("b"));
+    await new Promise((f) => setTimeout(f, 400));
+    expect([gezeichnet, seite.$("gpsMap").textContent.trim()]).toEqual([0, ""]);
+  });
+
+  it("die Zustellfrist laeuft ab, waehrend die Seite auf die Verbindung wartet: Meldung statt Zusage", async () => {
+    let netz = false;
+    seite = await ladeSeite((u) => {
+      if (u.includes("/api/job-status")) return netz ? antwort({ status: "done", result: ergebnis("ALT") }) : weg();
+    });
+    const speicher = await import("../js/auftrag-speicher.js");
+    const { resumeQueueJob } = await import("../js/api.js");
+    uhrStellen();
+    speicher.storeJobId("ALT", "ticket");
+    speicher.markiereErgebnisZustellung();
+    await vor(14 * 60000);
+    resumeQueueJob();
+    await bisGewartetWird();
+    await vor(3 * 60000);
+    netz = true;
+    await vor(30000);
+    expect(seite.state.wartetAufVerbindung).toBe(false);
+    expect(seite.$("scanAnim").classList.contains("active")).toBe(false);
+    expect(seite.$("status").textContent).toContain(TEXTE.en["error.queueAbandoned"]);
+    expect(document.querySelector(".verdict-text")).toBeNull();
+    expect(seite.meldungen().filter((m) => m.includes("zustellfrist"))).toHaveLength(1);
+  });
+
+  it.each([[false], [true]])(
+    "Beast-Umschalter in der Verbindungspause (%s): kein Auge, danach wechselnde Zeilen",
+    async (um) => {
+      let netz = true;
+      seite = await ladeSeite((u) => {
+        if (!u.includes("/api/job-status")) return undefined;
+        return netz ? antwort({ status: "processing", liveText: "Hallo du, kurzer Text.", tippAnlaufMs: 0 }) : weg();
+      });
+      window.matchMedia = () => ({ matches: false, addEventListener() {} });
+      uhrStellen();
+      seite.waehle(foto("x"));
+      await vor(6000);
+      netz = false;
+      await bisGewartetWird();
+      const schalter = seite.$("biasSwitch");
+      for (const an of um ? [true, false] : []) {
+        schalter.checked = an;
+        schalter.dispatchEvent(new Event("change"));
+        await vor(3000);
+        expect(seite.$("scanAnim").classList.contains("active")).toBe(false);
+      }
+      netz = true;
+      await vor(14000);
+      const zeilen = new Set();
+      for (let i = 0; i < 8; i++) {
+        await vor(2600);
+        zeilen.add(seite.$("scanText").textContent);
+      }
+      expect(zeilen.size).toBeGreaterThan(2);
+    }
+  );
+});

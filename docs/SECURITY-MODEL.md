@@ -599,7 +599,8 @@ und wurde am Ende durch das Ergebnis einer anderen Modellantwort ersetzt.
 **Bringt auch der Neuversuch nichts, gelten die Karten des ersten (seit
 22.12.2026).** Reichten sie nicht für ein fertiges Ergebnis, werden sie im
 Speicher des laufenden Aufrufs aufgehoben (`aufgehoben` im Protokoll) und nur
-verwendet, wenn der zweite Versuch scheitert, leer oder unlesbar ist. Sie gehen
+verwendet, wenn der zweite Versuch scheitert, leer oder unlesbar ist oder weniger
+Teile hat; dann ergänzt er, was ihnen fehlt (`dasVollstaendigere`). Sie gehen
 denselben Weg wie jede Antwort, samt Kinderschutz-Filter. Vorher sah das Kind
 eine Fehlermeldung, obwohl alle Karten schon da waren.
 
@@ -1428,10 +1429,15 @@ ganz.
 („13–15“ ja, „14–16“ nein) oder ist das Alter nicht lesbar, fallen auch
 Dating-Angebote aus der Werbung; dann gilt auch der Werbe-Auftrag für
 Kinder (eine Funktion für beide: `kindBis13`). Eine reine Obergrenze bis 18 („unter 14“,
-„U16“, „bis ca. 15“, „15 oder jünger“) zählt seit 22.12.2026 ebenso, denn das untere Ende ist offen. Nennt die
+„U16“, „bis ca. 15“, „15 oder jünger“) zählt seit 22.12.2026 ebenso, denn das untere Ende ist offen.
+Im Zweifel gilt Kind: Nur eine klar genannte Zahl ab 14 („~16“, „14–16“, „ab 14“) lässt Dating-Angebote
+stehen, jede andere Formulierung mit 14 bis 18 („fast 14“, „im 14. Lebensjahr“) nicht. Der Preis ist
+klein, einem Jugendlichen fehlt höchstens ein solches Angebot. Nennt die
 KI gar kein Alter, gilt der Auftrag für Kinder, die Sperre greift aber nicht: So bekommen
 Erwachsene höchstens harmlosere Werbung, und der Filter bleibt bei der Entscheidung oben
-(ohne Altersversuch kein Schutz). Bis dahin stand das nur im Auftrag an die KI. Erklärsätze und Fließtext bleiben, und ab 14
+(ohne Altersversuch kein Schutz). Ein Alter in einer anderen Sprache („treize ans“) ist ein
+Altersversuch, der als nicht lesbar gilt, sofern das Wort für „Jahre“ erkannt wird; ein fremdsprachiges
+Kindwort allein („une fille“) erkennt der Filter nicht. Bis dahin stand das nur im Auftrag an die KI. Erklärsätze und Fließtext bleiben, und ab 14
 bleibt alles wie bisher: Wie Dating-Apps Jugendliche ansprechen, ist Lerninhalt.
 
 **Betrachtete Alternativen.** Live nur ganze Sätze zeigen: verworfen, der Text

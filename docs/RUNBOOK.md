@@ -944,7 +944,8 @@ Profil erstellt werden“. Eine einzelne Absage meldet sich nicht (Aufbau in
       --format='value(timestamp)'
 
 Davor steht je Absage die Zeile `step: "mistral-single-large-details"` mit
-`status: "incomplete-retry"` (fehlende Karten) und kleinen `outputTokens`
+`status: "incomplete-retry"` (fehlende Teile; `incomplete-final` heißt: auch nach
+der Nachfrage noch) und kleinen `outputTokens`
 (unter etwa 500 = kurze Absage statt Profil). Viele Absagen in kurzer Zeit:
 Mistral-Status und Ankündigungen prüfen (geänderte Inhaltsregeln); unlesbare
 Antworten zeigen sich an `repairStages` jenseits von `direct`.

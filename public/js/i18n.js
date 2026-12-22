@@ -31,6 +31,19 @@ export const SPRACHDATEI_SPAET = "malzime-sprachdatei-spaet";
 let strings = {};
 let lang = "de";
 let texteDa = false; /* eine Sprachdatei ist geladen */
+/* Solange keine da ist: die deutschen Texte des Hochlade-Wegs aus der Seite
+   (index.html, #ersatzTexte). Ohne sie stand im Netzausfall ein Kuerzel wie
+   „error.networkError“ da (Schluss-Audit 22.12.2026, S1-K01). */
+const ersatztexte = () => {
+  const vorlage = /** @type {HTMLTemplateElement|null} */ (document.getElementById("ersatzTexte"));
+  return /** @type {HTMLElement[]} */ (vorlage ? [...vorlage.content.children] : []);
+};
+/** @param {string} key */
+const ersatzText = (key) => ersatztexte().find((el) => el.dataset.ersatz === key)?.textContent || undefined;
+/** Zu welchem Schluessel gehoert dieser Ersatztext? Damit er uebersetzt wird,
+ * sobald die Sprachdatei da ist (sprachumschalter.js).
+ * @param {string} text */
+export const schluesselZuErsatztext = (text) => ersatztexte().find((el) => el.textContent === text)?.dataset.ersatz;
 let wahlNr = 0; /* zaehlt jede Sprachwahl, siehe setLanguage */
 /** Beendet das Warten einer ueberholten Wahl sofort. */
 let wahlBeenden = () => {};
@@ -63,6 +76,7 @@ export async function initI18n() {
 
     laden = holeMitZweitemVersuch(`/locales/${lang}.json`);
     strings = await mitFrist(laden, SPRACHDATEI_FRIST_MS);
+    texteDa = true;
   } catch (err) {
     /* Manifest oder Locale nicht ladbar — App läuft mit HTML-Fallback-Texten weiter */
     console.warn("[i18n] Failed to load locale, using HTML fallback");
@@ -159,6 +173,7 @@ export async function setLanguage(neu) {
  * t("footer.copy", { year: 2026 })   → "© 2026 malziME • powered by malziland"
  * t("scan.messages")                 → ["Gesicht erkannt…", ...]
  * t("nicht.vorhanden")               → "nicht.vorhanden" (Key als Fallback)
+ * Ohne Sprachdatei: der deutsche Ersatztext aus der Seite, wenn es ihn gibt.
  *
  * Zwei Schluessel sind Listen, alle anderen ein Text.
  *
@@ -178,7 +193,7 @@ export async function setLanguage(neu) {
  * @returns {string|string[]}
  */
 export function t(key, params) {
-  const value = strings[key];
+  const value = strings[key] ?? (texteDa ? undefined : ersatzText(key));
   if (value === undefined) return key;
   if (Array.isArray(value)) return value;
 

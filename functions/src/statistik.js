@@ -126,6 +126,7 @@ const PHASEN = Object.freeze([
   "resume-verbindung",
   "sprachdatei",
   "uebergabe-pause",
+  "zustellfrist",
   "unknown",
 ]);
 

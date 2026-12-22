@@ -247,6 +247,18 @@ const EINGEFROREN_MS = 35000;
 const UEBERGABE_PAUSE_MS = 3 * 60 * 1000;
 let seitWannVerborgen = 0;
 
+/** Die Seite wartete auf die Verbindung, und abgeholt wird nichts mehr:
+   Zusage weg, dafuer eine Meldung, was zu tun ist.
+*/
+function wartenAufgeben() {
+  state.wartetAufVerbindung = false;
+  verbindungsPruefungStoppen();
+  liveAbbrechenWegenFehler();
+  stopScanAnim(true);
+  textSetzen(elements.scanText, "");
+  setStatus(t("error.queueAbandoned"), undefined, "error.queueAbandoned");
+}
+
 export function initHintergrundWiederaufnahme() {
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState !== "visible") {
@@ -271,12 +283,7 @@ export function initHintergrundWiederaufnahme() {
          weitergereicht, der Naechste soll das Profil nicht sehen). Die Zusage
          darf dann nicht stehen bleiben: Die Meldung sagt, was zu tun ist. */
       if (state.wartetAufVerbindung) {
-        state.wartetAufVerbindung = false;
-        verbindungsPruefungStoppen();
-        liveAbbrechenWegenFehler();
-        stopScanAnim(true);
-        textSetzen(elements.scanText, "");
-        setStatus(t("error.queueAbandoned"), undefined, "error.queueAbandoned");
+        wartenAufgeben();
         meldeSichtbarenFehler("error.queueAbandoned", "uebergabe-pause");
       }
       return;
@@ -755,6 +762,13 @@ export async function resumeQueueJob({ force = false } = {}) {
      weitergereicht, die nächste Person startet sauber. */
   if (ergebnisFristAbgelaufen()) {
     clearStoredJobId();
+    /* Lief die Frist ab, waehrend die Seite auf die Verbindung wartete, gilt
+       auch die Zusage „erscheint automatisch“ nicht mehr (Schluss-Audit
+       22.12.2026, S1-K03). */
+    if (state.wartetAufVerbindung) {
+      wartenAufgeben();
+      meldeSichtbarenFehler("error.queueAbandoned", "zustellfrist");
+    }
     return;
   }
   /* Normalerweise nicht dazwischenfunken, wenn gerade eine Analyse laeuft.

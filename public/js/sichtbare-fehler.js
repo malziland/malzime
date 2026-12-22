@@ -5,6 +5,7 @@
 
 import { elements } from "./dom.js";
 import { state } from "./state.js";
+import { kartenAufbauVerwerfen } from "./render.js";
 import * as realitaetsCheck from "./realitaets-check.js";
 import * as liveAnzeige from "./live-anzeige.js";
 import { logClientError } from "./error-logger.js";
@@ -28,8 +29,11 @@ export function profilWegraeumen() {
   /* v3.1: Der Realitäts-Check des vorigen Ergebnisses ist hinfällig —
      Antworten, Sperre, Ergebnis und Karte vollständig zurück. */
   realitaetsCheck.zuruecksetzen();
-  const { facts, privacy, gpsMap, targeting, dataValue, simulation, exportPdf } = elements;
-  for (const bereich of [facts, privacy, gpsMap, targeting, dataValue, simulation]) {
+  /* Auch einen noch wartenden Aufbau: Sonst erscheint der Ort des vorigen Fotos
+     neben dem neuen (Schluss-Audit 22.12.2026, S1-K02). */
+  if (elements.gpsMap) kartenAufbauVerwerfen();
+  const { facts, privacy, targeting, dataValue, simulation, exportPdf } = elements;
+  for (const bereich of [facts, privacy, targeting, dataValue, simulation]) {
     if (bereich) bereich.innerHTML = "";
   }
   if (exportPdf) exportPdf.classList.add("export-btn--hidden");

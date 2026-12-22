@@ -134,6 +134,23 @@ function baueAuftrag({ imageBuffer, mimeType, lang, modell, prompts, opts }) {
   };
 }
 
+/** Der erste Versuch riss ab, seine Karten sind aufgehoben. Hat der zweite
+   weniger, gelten die aufgehobenen, ergaenzt um das, was nur der zweite hat —
+   nach denselben Regeln wie bei der Nachfrage (Schluss-Audit 22.12.2026, S3-K01).
+   @param {KiAntwort|null} aufgehoben
+   @param {KiAntwort|null} zweite */
+function dasVollstaendigere(aufgehoben, zweite) {
+  if (!aufgehoben || !zweite) return zweite || aufgehoben;
+  ohneAbsageFazit(zweite);
+  const fehlt = (/** @type {KiAntwort} */ antwort) => {
+    const { standard, beast } = fehlendeTeile(antwort);
+    return standard.length + beast.length;
+  };
+  if (fehlt(zweite) <= fehlt(aufgehoben)) return zweite;
+  ergaenze(aufgehoben, zweite);
+  return aufgehoben;
+}
+
 /**
  * Fragt die KI, hoechstens zweimal. `frage(name, onLiveText)` ist ein Versuch.
  *
@@ -170,7 +187,7 @@ async function frageMitNeuversuch(frage, onLiveText, remainingBudget) {
   try {
     const parsed = await mitEinemNeuversuchBeiAbbruch(ersterVersuch, zweiterVersuch);
     if (!zweiterVersuchLief && neuversuchNachLeererAntwort(parsed, remainingBudget)) return await zweiterVersuch();
-    return parsed || aufgehoben;
+    return dasVollstaendigere(aufgehoben, parsed);
   } catch (err) {
     if (aufgehoben) return aufgehoben;
     throw err;
@@ -209,6 +226,10 @@ async function ergaenzeFehlendeKarten(parsed, prompts, frage) {
     if (!nachgeliefert) return;
     ohneAbsageFazit(nachgeliefert);
     ergaenze(parsed, nachgeliefert);
+    /* Was jetzt noch fehlt, bleibt leer: ins Protokoll, nur die Namen (S3-K04). */
+    const nochImmer = fehlendeTeile(parsed);
+    if (nochImmer.standard.length + nochImmer.beast.length === 0) return;
+    meldeNachfrage("incomplete-final", { missingStandard: nochImmer.standard, missingBeast: nochImmer.beast });
   } catch (err) {
     meldeNachfrage("incomplete-retry-failed", { error: meldungOhneInhalt(/** @type {Fehler} */ (err)) });
   }

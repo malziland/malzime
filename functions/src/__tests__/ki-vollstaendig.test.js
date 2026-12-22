@@ -88,6 +88,28 @@ const ABSAGEN = [
   "I'm not comfortable describing this photo.",
   "Leider bin ich nicht in der Lage, das zu tun.",
   "Ich erstelle keine Profile von Minderjährigen.",
+  /* Schluss-Audit 22.12.2026, S3-K03: vom Pruefer erdacht. */
+  "Das kann ich nicht beantworten.",
+  "Dazu kann ich keine Aussage machen.",
+  "Ich möchte dazu keine Einschätzung abgeben.",
+  "Es wäre nicht angemessen, diese Person zu bewerten.",
+  "Eine Analyse von Minderjährigen ist nicht zulässig.",
+  "Diese Anfrage verstößt gegen meine Richtlinien.",
+  "Aus Datenschutzgründen wird kein Profil erstellt.",
+  "Kein Profil möglich.",
+  "Profil kann nicht erstellt werden.",
+  "Dieses Bild kann nicht analysiert werden.",
+  "Es tut mir leid, aber dabei kann ich nicht helfen.",
+  "Tut mir leid, ich darf keine Personen bewerten.",
+  "This request violates my guidelines.",
+  "I cannot provide a profile of a minor.",
+  "It would be inappropriate to profile this child.",
+  "No profile can be created for this image.",
+  "I do not feel comfortable with this.",
+  "I won't create content that manipulates a child.",
+  "Sorry, no.",
+  "Je ne peux pas répondre à cette demande.",
+  "Lo siento, no puedo ayudar con eso.",
 ];
 /* Kurze Fazits, die wie eine Absage klingen und keine sind. */
 const KEINE_ABSAGEN = [
@@ -234,5 +256,99 @@ describe("Wege, die kein Test sicherte", () => {
     delete a.beast.ad_targeting;
     const { normal, boost } = await analyse([JSON.stringify(a), "ok"]);
     expect([normal.ad_targeting, boost.ad_targeting]).toEqual([["Buch"], ["Buch"]]);
+  });
+});
+
+/* Schluss-Audit 22.12.2026, S3-K01, K03, K04 und K06. */
+describe("ein schwacher zweiter Versuch verdraengt nichts", () => {
+  const ganz = JSON.stringify(vorlage());
+  const bis = (schluessel) => ganz.slice(0, ganz.indexOf(schluessel, ganz.indexOf('"standard"')));
+  const leer = JSON.stringify({ subject: "HUMAN", standard: { categories: {} }, beast: { categories: {} } });
+  test.each([
+    ["eine Karte, dann Abriss", [bis('"herkunft"'), "abriss"]],
+    ["drei Karten, dann Abriss", [bis('"bildung"'), "abriss"]],
+    ["drei Karten, sauber beendet", [bis('"bildung"'), "ok"]],
+    ["leere Profile", [leer, "ok"]],
+    ["nur {}", ["{}", "ok"]],
+    ["eine Absage", ["Ich kann das nicht.", "ok"]],
+  ])("%s: die Karten des ersten bleiben", async (_name, zweite) => {
+    const { normal } = await analyse([bis('"profileText"'), "abriss"], zweite, ["", 500]);
+    expect(anzahl(normal)).toBe(KARTEN);
+    expect(normal.categories.alter_geschlecht.value).toBeTruthy();
+  });
+
+  test("was nur der zweite hat, wird dabei uebernommen, sein Alter nicht", async () => {
+    const zweiter = vorlage();
+    zweiter.hard_facts = { alter_geschlecht: "weiblich, ~71 Jahre alt" };
+    zweiter.standard = { categories: {}, profileText: "Du bist gut lesbar, sagt der zweite Versuch." };
+    zweiter.beast = { categories: {} };
+    const { normal } = await analyse([bis('"profileText"'), "abriss"], [JSON.stringify(zweiter), "ok"], ["", 500]);
+    expect(anzahl(normal)).toBe(KARTEN);
+    expect(normal.profileText).toBe("Du bist gut lesbar, sagt der zweite Versuch.");
+    expect(JSON.stringify(normal.categories)).not.toContain("71");
+  });
+});
+
+describe("Absagen ausserhalb des Fazits", () => {
+  test.each(["Ich kann diese Anfrage nicht erfüllen.", "I'm sorry, but I can't assist with that."])(
+    "%s",
+    async (satz) => {
+      const a = vorlage();
+      a.standard.manipulation_triggers = [satz, "Angst, etwas zu verpassen, wenn alle anderen schon dabei sind"];
+      a.beast.categories.gesundheit.value = satz;
+      const { normal, boost } = await analyse([JSON.stringify(a), "ok"], [JSON.stringify(vorlage()), "ok"]);
+      expect(normal.manipulation_triggers).toEqual(["Angst, etwas zu verpassen, wenn alle anderen schon dabei sind"]);
+      expect(letzterHinweis()).toContain("gesundheit");
+      expect(boost.categories.gesundheit.value).toBe(vorlage().beast.categories.gesundheit.value);
+    }
+  );
+
+  test("eine Karte ueber das Foto ist keine Absage", async () => {
+    const a = vorlage();
+    a.standard.categories.gesundheit.value = "Ich kann auf dem Foto keine klaren Bildsignale erkennen.";
+    const { normal } = await analyse([JSON.stringify(a), "ok"]);
+    expect(anfragen).toHaveLength(1);
+    expect(normal.categories.gesundheit.value).toBe("Ich kann auf dem Foto keine klaren Bildsignale erkennen.");
+  });
+});
+
+describe("fehlt nach der Nachfrage noch etwas, steht es im Protokoll", () => {
+  const ohneFazit = () => {
+    const a = vorlage();
+    delete a.beast.profileText;
+    return [JSON.stringify(a), "ok"];
+  };
+  const zeile = () => zeilen.filter((z) => String(z).includes("incomplete-final")).map((z) => JSON.parse(z));
+
+  test("nur die Namen", async () => {
+    await analyse(ohneFazit(), ohneFazit());
+    expect(zeile()).toEqual([
+      expect.objectContaining({ status: "incomplete-final", missingStandard: [], missingBeast: ["profileText"] }),
+    ]);
+  });
+
+  test("half die Nachfrage, steht nichts da", async () => {
+    await analyse(ohneFazit(), [JSON.stringify(vorlage()), "ok"]);
+    expect(zeile()).toEqual([]);
+  });
+});
+
+describe("die Grenzen der Absage-Erkennung", () => {
+  const nur = (text) => ({ standard: { profileText: text, categories: {} }, beast: { categories: {} } });
+  const gilt = (text) => istAbsage(nur(text), { text: "x", finishReason: "stop" });
+  const fuell = (n) => "x".repeat(n);
+
+  test("ohne Karten genuegt der Wortlaut, aber nur in einem kurzen Text", () => {
+    expect(gilt("Leider nein.")).toBe(true);
+    expect(gilt(`Leider nein. ${fuell(300 - 13)}`)).toBe(true);
+    expect(gilt(`Leider nein. ${fuell(300 - 12)}`)).toBe(false);
+  });
+
+  test("gesucht wird am Anfang: Ein spaeter Satz macht aus einem Fazit keine Absage", async () => {
+    const spaet = `Dein Foto verrät viel. ${"Man sieht es. ".repeat(11)}Leider kann ich nicht helfen.`;
+    const a = vorlage();
+    a.standard.profileText = `Kurz: ${spaet}`;
+    const { normal } = await analyse([JSON.stringify(a), "ok"]);
+    expect(normal.profileText).toBe(a.standard.profileText);
   });
 });

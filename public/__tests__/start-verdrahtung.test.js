@@ -35,7 +35,13 @@ describe("Seitenstart", () => {
     seite = await ladeSeite();
     const feld = seite.$("fileInput");
     const gesetzt = [];
-    Object.defineProperty(feld, "value", { configurable: true, get: () => "x", set: (w) => void gesetzt.push(w) });
+    Object.defineProperty(feld, "value", {
+      configurable: true,
+      get: () => "x",
+      set(w) {
+        gesetzt.push(w);
+      },
+    });
     feld.addEventListener("click", (e) => e.preventDefault());
     feld.click();
     expect(gesetzt).toEqual([""]);

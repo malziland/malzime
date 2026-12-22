@@ -28,6 +28,8 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2026122201" />
     <link rel="manifest" href="/site.webmanifest?v=2026122201" />
 
+    <link rel="preload" href="/fonts/poppins/poppins-400-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/poppins/poppins-700-latin.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="/styles.css?v=2026122201" />
   </head>
   <body>
@@ -62,7 +64,7 @@
       <span class="page-eyebrow">Legal</span>
       <h1>Privacy</h1>
       <p class="legal-subtitle">
-        Explained plainly &middot; English version: 17 December 2026 &middot; German original: 17 December 2026
+        Explained plainly &middot; English version: 22 December 2026 &middot; German original: 22 December 2026
       </p>
       <div class="page-rule"></div>
 
@@ -214,7 +216,7 @@
         </div>
         <div class="legal-block legal-block--eintrag">
           <h3>Counter <span class="dauer-plakette">permanent</span></h3>
-          <p><strong>What exactly:</strong> Only totals, for example “11:30–11:40: 42 analyses finished, 2 turned away”: how many photos were accepted, turned away, dropped, finished or failed, how many results were collected, roughly how long it took, how often the AI was asked again, how much text it processed and how many error reports came from which device group at which step – for the analyses also when the most recent ones were and how long the last ones took. No entry per analysis, no number, no age – no link to any person. You can see the overall figures on the <a href="/stats" tabindex="0">statistics page</a>.</p>
+          <p><strong>What exactly:</strong> Only totals, for example “11:30–11:40: 42 analyses finished, 2 turned away”: how many photos were accepted, turned away, dropped, finished or failed, how many results were collected, roughly how long it took, how often the AI was asked again, how much text it processed and how many error reports came from which device group at which step, plus the number and sum of the ratings in the reality check – for the analyses also when the most recent ones were and how long the last ones took. No entry per analysis, no number, no age – no link to any person. You can see the overall figures on the <a href="/stats" tabindex="0">statistics page</a>.</p>
           <p><strong>How long:</strong> Permanently.</p>
           <p><strong>Why:</strong> Cost protection, statistics, an honest waiting-time display and seeing where things get stuck in operation.</p>
         </div>
@@ -233,7 +235,10 @@
           No cookies, no permanent storage, no analytics tools. Only while the tab is open, the page remembers a few
           technical things: the ticket for collecting your result and when it arrived, your choice of “Serious” or
           “Beast”, your language, the ticket for the reality check and a small crash guard. None of this reveals who you
-          are. Close the tab – everything is gone.
+          are. For photos that some Android devices do not hand to the browser directly, the page also loads a small helper
+          file. It contains only program code and is removed again right away, at the latest when you close the tab. Only
+          if the browser crashes at that very moment does it stay until your next visit. Close the tab – everything is
+          gone.
         </p>
       </section>
       <!-- IP-Adresse erklaert -->

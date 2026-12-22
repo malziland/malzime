@@ -286,6 +286,7 @@ public/__tests__/realitaets-check.test.js
 public/__tests__/render-escaping.test.js
 public/__tests__/render-gps-nan.test.js
 public/__tests__/render.test.js
+public/__tests__/schrift-ohne-textsprung.test.js
 public/__tests__/sichtbare-fehler-gemeldet.test.js
 public/__tests__/sourcemap-verweise.test.js
 public/__tests__/sprachumschalter.test.js

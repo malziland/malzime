@@ -108,11 +108,14 @@ test.describe("Kopfbereich", () => {
      gebaute Landeseite ist kein solcher Fall.
      Die Ausnahme wird bei JEDEM Lauf ausgegeben — eine Ausnahme, die niemand
      mehr sieht, ist nach zwei Monaten der Normalzustand. */
-  const HOEHEN_AUSNAHMEN = ["/kurzvorstellung.html", "/en/introduction.html"];
+  const LANDESEITEN = ["/kurzvorstellung.html", "/en/introduction.html"];
+  /* Zweite Ausnahme (23.12.2026): Die Unterseiten tragen über der Überschrift
+     die Zeile „Zur Startseite“, die Startseite selbst braucht keine. */
+  const HOEHEN_AUSNAHMEN = [...LANDESEITEN, "/index.html"];
 
-  test("alle Überschriften stehen auf derselben Höhe", async ({ page }) => {
+  test("alle Überschriften der Unterseiten stehen auf derselben Höhe", async ({ page }) => {
     await statsStellen(page);
-    console.log(`[kopfbereich] Höhenregel ausgenommen: ${HOEHEN_AUSNAHMEN.join(", ")} (Landeseiten mit Verlaufs-Kopf)`);
+    console.log(`[kopfbereich] Höhenregel ausgenommen: ${HOEHEN_AUSNAHMEN.join(", ")} `);
     const hoehen = {};
     for (const pfad of SEITEN.filter((p) => !HOEHEN_AUSNAHMEN.includes(p))) {
       await page.goto(pfad);
@@ -181,7 +184,7 @@ test.describe("Kopfbereich", () => {
     const mitFehler = await page.evaluate(() => Math.round(document.querySelector("h1").getBoundingClientRect().top));
 
     await page.unroute("**/api/stats");
-    await page.goto("/index.html");
+    await page.goto("/impressum.html");
     await page.evaluate(() => document.fonts.ready);
     const referenz = await page.evaluate(() => Math.round(document.querySelector("h1").getBoundingClientRect().top));
 
@@ -198,13 +201,12 @@ test.describe("Kopfbereich", () => {
     await statsStellen(page);
     await page.goto("/index.html");
     await page.evaluate(() => document.fonts.ready);
-    /* WARTEN, nicht sofort zaehlen: Die Kopfzeile entsteht erst, wenn
-       js/sprachumschalter.js gelaufen ist — nach dem Laden der Uebersetzung,
-       nicht zusammen mit dem HTML. Ein sofortiges `count()` traf die Luecke:
-       lokal nie, in der Pipeline sofort. (Genau derselbe Fehlertyp, den dieser
-       Test eigentlich pruefen soll: eine Aussage ueber etwas, das noch gar
-       nicht da ist.) */
-    await expect(page.locator(".seiten-kopfzeile"), "ohne Kopfzeile prüft der Vergleich nichts").toHaveCount(1);
+    /* Die Kopfleiste steht seit dem 23.12.2026 fertig im HTML; das Skript setzt
+       nur noch den Umschalter hinein. Gewartet wird deshalb auf ihn. */
+    await expect(
+      page.locator(".seiten-kopfzeile .sprach-pille"),
+      "ohne Umschalter prüft der Vergleich nichts"
+    ).toHaveCount(1);
     const mit = await page.evaluate(() => Math.round(document.querySelector("h1").getBoundingClientRect().top));
 
     const ohne = await page.context().newPage();
@@ -214,7 +216,7 @@ test.describe("Kopfbereich", () => {
     /* Hier ist die Abwesenheit die Aussage — kurz warten, damit ein verspaetetes
        Skript den Test nicht faelschlich bestehen laesst. */
     await ohne.waitForTimeout(600);
-    await expect(ohne.locator(".seiten-kopfzeile"), "Kopfzeile trotz blockiertem Skript da?").toHaveCount(0);
+    await expect(ohne.locator(".sprach-pille"), "Umschalter trotz blockiertem Skript da?").toHaveCount(0);
     const ohneWert = await ohne.evaluate(() => Math.round(document.querySelector("h1").getBoundingClientRect().top));
     await ohne.close();
 

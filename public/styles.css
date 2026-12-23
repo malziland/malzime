@@ -163,6 +163,10 @@
      WCAG 1.4.10 (Reflow, Stufe AA). */
   --container-pad-x: 20px;
 
+  /* Rahmen der Seite: Kopfleiste und Fusszeile auf allen Seiten gleich breit. */
+  --rahmen-breite: 1168px;
+  --rahmen-rand: 24px;
+
   /* Fokus-Ring. Petrol traegt gegen Papier (#f9f7f4) rund 5,9:1 und damit
      deutlich mehr als die von WCAG 2.4.11 geforderten 3:1. */
   --fokus-ring: #156480;
@@ -278,6 +282,8 @@ body {
     sans-serif;
   background: var(--bg);
   color: var(--text);
+  display: flex;
+  flex-direction: column;
   min-height: 100vh;
   line-height: 1.55;
   transition:
@@ -321,42 +327,15 @@ body {
 .container {
   position: relative;
   z-index: 1;
-  max-width: 680px;
+  width: 100%;
+  max-width: 720px;
   margin: 0 auto;
-  padding: 40px var(--container-pad-x) 60px;
+  padding: 36px var(--container-pad-x) 60px;
 }
 
 /* ── Hero ── */
 
-/* Der Abstand zwischen Wortmarke und Ueberschrift.
-   FEHLER 2026-08-19, vom Nutzer gefunden: Er lag zuerst an `.seiten-kopfzeile`.
-   Die entsteht auf der Startseite aber erst durch JavaScript — der
-   Sprachumschalter baut sie um die Wortmarke herum. Laeuft das Skript nicht,
-   nicht rechtzeitig, oder liegt eine aeltere Fassung im Zwischenspeicher, gibt
-   es die Kopfzeile nicht, der Abstand faellt weg und die Ueberschrift rueckt an
-   die Marke heran. Genau das hat der Nutzer gesehen, waehrend meine Messung
-   66 px meldete — ich hatte einen Browser gemessen, in dem das Skript gelaufen
-   war.
-
-   Ein Abstand darf nicht davon abhaengen, ob ein Skript durchlaeuft. Er liegt
-   deshalb an der Ueberschrift: Die ist immer da, im HTML, ohne Zutun.
-
-   66 px, weil vorher das SYSTEM-AKTIV-Abzeichen genau so viel Platz einnahm
-   (20 darueber + 28 hoch + 18 darunter). Es hat den Abstand nie besessen, nur
-   gefuellt. */
-.hero h1 {
-  /* 48 px, damit die Ueberschrift auf der Startseite auf DERSELBEN Hoehe sitzt
-     wie "Datenschutz", "Impressum" oder "Zahlen" auf den Unterseiten.
-     Gemessen: dort steht die Oberkante bei 115 px, hier vorher bei 133.
-     Die 66 px stammten aus dem entfernten Abzeichen; die Unterseiten sind der
-     verbindliche Bezug, nicht ein weggefallenes Element. */
-  margin-top: 48px;
-}
-
 .hero {
-  /* relative wegen des Sprachumschalters (v3.3): Er sitzt absolut am rechten
-     Rand dieser Zeile, auf Höhe des SYSTEM-AKTIV-Abzeichens. */
-  position: relative;
   margin-bottom: 32px;
 }
 
@@ -1951,78 +1930,40 @@ html {
   font-weight: 700;
 }
 
-/* ── Site Footer: kräftige Teal-Linie = Briefpapier-Zitat ── */
+/* ── Fusszeile: links die Marke, rechts die Seiten (Aufbau wie malziMAIL) ── */
 
 .site-footer {
-  text-align: center;
-  padding: 24px 20px;
-  border-top: 2px solid var(--ml-teal);
-  margin-top: 20px;
   position: relative;
   z-index: 1;
+  margin-top: auto;
+  font-size: 0.844rem;
+  color: var(--muted);
 }
 
 .footer-inner {
   display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
   flex-wrap: wrap;
-  font-size: 0.78rem;
-  color: var(--muted);
+  justify-content: space-between;
+  gap: 12px 20px;
+  max-width: var(--rahmen-breite);
+  margin: 0 auto;
+  padding: 24px var(--rahmen-rand) 32px;
 }
 
-.footer-copy {
-  color: var(--muted);
-}
-
-.footer-sep {
-  color: var(--border);
-  user-select: none;
-}
-
-/* Der Marken-Verweis gehoert zum Satz davor („powered by malziland") und darf
-   nicht so weit weg stehen wie die Trennzeichen. Die Fusszeile ist eine
-   Flex-Zeile mit 8 px zwischen ALLEN Teilen; das ist als Wortabstand zu viel.
-   Der negative Rand bringt ihn auf rund 4 px — so weit wie eine Leerstelle.
-
-   Warum der Verweis nicht einfach IM Text-Element steht, wo er hingehoerte:
-   Auf Startseite und Zahlen-Seite traegt dieses Element `data-i18n`, und die
-   Uebersetzung schreibt seinen Textinhalt neu — ein verschachtelter Verweis
-   waere dabei weg. Gleiche Schreibweise auf allen zehn Seiten war die Vorgabe,
-   also steht er ueberall daneben. */
-.footer-marke {
-  margin-left: -4px;
+.footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
 }
 
 .site-footer a {
   color: var(--muted);
   text-decoration: none;
-  transition: color 0.2s var(--ease);
 }
 
 .site-footer a:hover {
   color: var(--teal-text);
-}
-
-/* Zwei Eintraege der Fusszeile tragen die Markenfarbe statt des Nebentext-Grau:
-   die Wortmarke malziland und die Kurzvorstellung — der einzige inhaltliche
-   Eintrag zwischen lauter Rechts- und Betriebsseiten. Teal auf Papier misst
-   6,20:1 (Leitfaden Kap. 14). "powered by" bleibt bewusst grau: hervorgehoben
-   wird die Marke, nicht die Einleitung dazu. */
-.site-footer a.footer-hervor,
-.site-footer a.footer-marke {
-  color: var(--teal-text);
-}
-
-/* Umgekehrter Hinweis beim Zeigen: Wo die uebrigen Eintraege auf Teal
-   aufhellen, gehen diese beiden ins Grau — sonst passierte beim Zeigen
-   sichtbar nichts. */
-.site-footer a.footer-hervor:hover,
-.site-footer a.footer-hervor:focus-visible,
-.site-footer a.footer-marke:hover,
-.site-footer a.footer-marke:focus-visible {
-  color: var(--muted);
+  text-decoration: underline;
 }
 
 /* ── Open Source Box ── */
@@ -2219,24 +2160,19 @@ html {
 /* ── Stats-Seite ── */
 
 .stats-hero {
-  text-align: center;
   margin-bottom: 32px;
-  /* Damit die Ueberschrift auf DERSELBEN Hoehe steht wie auf allen anderen
-     Seiten. Gefunden von e2e/kopfbereich.test.js: neun Seiten bei 115 px, die
-     Zahlen-Seite bei 94 — sie hat einen eigenen Kopfbereich, den die Regel fuer
-     .hero nicht erreicht.
-
-     INNENabstand, nicht Rand: Ein Rand an der Ueberschrift faellt mit dem des
-     Elternelements zusammen (Margin-Collapsing) und wirkte nur zur Haelfte —
-     gemessen 105 statt 115. Innenabstand faellt nicht zusammen. */
-  padding-top: 21px;
 }
 
 .stats-hero__title {
-  font-size: clamp(1.4rem, 4vw, 2rem);
-  font-weight: 700;
-  color: var(--text);
-  margin-bottom: 8px;
+  font-size: 2.125rem;
+  line-height: 1.3;
+  letter-spacing: normal;
+  margin-bottom: 6px;
+}
+@media (max-width: 899px) {
+  .stats-hero__title {
+    font-size: 1.75rem;
+  }
 }
 
 .stats-hero__sub {
@@ -2488,190 +2424,218 @@ html {
   margin-top: 14px;
 }
 
-/* ── Unterseiten: Seitenkopf wie Briefpapier ── */
+/* ── Unterseiten (Aufbau wie malziMAIL): Weg zurueck, Inhaltsuebersicht
+   links, Text rechts. Der Text steht frei auf dem Papier; eine getoente
+   Flaeche bekommt nur, was hervorgehoben gehoert. ── */
 
-.page-eyebrow {
-  display: block;
-  font-size: 0.7rem;
+.zurueck {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 20px;
+  font-size: 0.938rem;
   font-weight: 700;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
   color: var(--teal-text);
-  margin-bottom: 10px;
+  text-decoration: none;
+}
+.zurueck svg {
+  width: 18px;
+  height: 18px;
+}
+.zurueck:hover {
+  text-decoration: underline;
 }
 
-.page-rule {
-  height: 2px;
-  background: var(--ml-grad-teal-line);
-  border: none;
-  margin: 18px 0 28px;
-}
-
-/* ── Rechtsseiten ── */
-
-/* Dieselbe Inhaltsbreite wie Start- und Zahlen-Seite. Bis 2026-08-13 standen
-   hier 640 px — 40 px schmaler als der Rest, ohne dokumentierten Grund und zu
-   wenig, um typografisch etwas zu bewirken. */
 .legal-page {
-  max-width: 680px;
-  padding-bottom: 40px;
+  max-width: 1008px;
+}
+.legal-page:has(.legal-raster-seite) {
+  max-width: var(--rahmen-breite);
+}
+.legal-page--schmal {
+  max-width: 816px;
 }
 
-.legal-page h1 {
+.legal-raster-seite {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  gap: 64px;
+  align-items: start;
+}
+
+.legal-text {
+  max-width: 70ch;
+  overflow-wrap: break-word;
+}
+
+.legal-text h1 {
   margin-bottom: 6px;
+  font-size: 2.125rem;
+  line-height: 1.3;
+  letter-spacing: normal;
 }
 
 .legal-subtitle {
+  margin-bottom: 28px;
   color: var(--muted);
-  font-size: 1rem;
-  margin-bottom: 0;
 }
 
-/* Jeder Abschnitt = weiße Karte */
-.legal-section {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow);
-  padding: 18px 20px;
-  margin-bottom: 14px;
+/* Inhaltsuebersicht */
+.inhalt {
+  position: sticky;
+  top: 24px;
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
+  scrollbar-width: thin;
 }
-
-.legal-section h2 {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  font-size: 1.05rem;
-  font-weight: 700;
-  color: var(--heading);
-  margin-bottom: 12px;
+.inhalt ul {
+  padding: 0;
+  list-style: none;
 }
-
-/* Abschnittsnummern: Gold-Plakette (Zahlen sind im Leitfaden Gold-Gelb) */
-.sec-num {
-  font-size: 0.82rem;
-  font-weight: 700;
-  color: var(--num-chip-text);
-  background: var(--num-chip-bg);
-  padding: 2px 8px;
-  border-radius: var(--radius-sm);
-  font-variant-numeric: tabular-nums;
-  flex-shrink: 0;
+.inhalt a {
+  display: block;
+  padding: 9px 12px;
+  border-radius: var(--radius-md);
+  font-size: 0.938rem;
+  line-height: 1.4;
+  color: var(--muted);
+  text-decoration: none;
 }
-
-.legal-block {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-top: 2px solid var(--ml-teal);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow);
-  padding: 16px;
-  margin-bottom: 14px;
-}
-
-/* Boxen IN einer Abschnitts-Karte: Papierton statt Karte-in-Karte */
-.legal-section .legal-block {
-  background: var(--bg);
-  border: 1px solid var(--border-soft);
-  box-shadow: none;
-}
-
-.legal-block p {
-  font-size: 1rem;
-  line-height: 1.6;
+.inhalt a:hover {
+  background: var(--hover);
   color: var(--text);
-  margin-bottom: 4px;
 }
-
-.legal-block p:last-child {
-  margin-bottom: 0;
+/* Die Liste rollt in ihrem Kasten; ein Ring ausserhalb wuerde abgeschnitten. */
+.inhalt a:focus-visible,
+.inhalt summary:focus-visible {
+  outline-offset: -2px;
 }
-
-/* A11Y-2026-08-13-01 (WCAG 1.4.1): Links im Fliesstext waren allein an der
-   Farbe erkennbar — axe meldete 8 ernste Verstoesse (link-in-text-block) auf
-   den Rechtsseiten. Sie waren nie gemessen worden: Die bestehende
-   axe-Pruefung deckt nur die Startseite ab. Unterstrichen ist die Loesung,
-   die ohne Farbsehen funktioniert. */
-.legal-block a {
-  color: var(--teal-text);
-  text-decoration: underline;
-  text-underline-offset: 0.15em;
-}
-
-.legal-block a:hover {
-  text-decoration-thickness: 2px;
-}
-
-.legal-section p {
-  font-size: 1rem;
-  line-height: 1.65;
-  color: var(--text);
-  margin-bottom: 10px;
-}
-
-.legal-section a {
-  color: var(--teal-text);
-  text-decoration: underline;
-  text-underline-offset: 0.15em;
-}
-
-.legal-section a:hover {
-  text-decoration-thickness: 2px;
-}
-
-/* Eintrags-Boxen und Zwischenueberschriften der Datenschutzseite (10.09.2026).
-   Anlass: Titel klebten am Text, zwischen den Boxen fehlte Luft. Eigener
-   Modifikator, damit die uebrigen Rechtsseiten unveraendert bleiben. */
-.legal-section h3 {
-  font-size: 1rem;
-  font-weight: 700;
-  color: var(--heading);
-  margin: 20px 0 8px;
-}
-.legal-section .legal-block--eintrag {
-  margin-bottom: 18px;
-  padding: 16px 18px 14px;
-}
-.legal-block--eintrag h3 {
-  color: var(--teal-text);
-  margin: 0 0 10px;
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--border);
-}
-.legal-block--eintrag p {
-  margin: 0 0 8px;
-}
-.legal-block--eintrag p:last-child {
-  margin-bottom: 0;
-}
-
-/* Raster, Plaketten und Kacheln der Datenschutzseite (10.09.2026). Anlass:
-   Der Nutzer fand die zweite Seitenhaelfte "langweilig und fad". Gold nur
-   fuer Zahlen/Marker (Dauer), Petrol-Toene fuer Orte und Kacheln. Bewusst
-   EINSPALTIG: Zwei Spalten nebeneinander hat der Nutzer abgelehnt (schwer
-   lesbar, Seite ohnehin schmal). */
-.legal-raster {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 14px;
-  margin-bottom: 14px;
-}
-.legal-raster > .legal-block {
-  margin-bottom: 0;
-}
-.legal-block--eintrag h3 {
+.inhalt-titel,
+.inhalt summary {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+  font-weight: 700;
+}
+.inhalt summary {
+  list-style: none;
+  cursor: pointer;
+}
+.inhalt summary::-webkit-details-marker {
+  display: none;
+}
+.inhalt summary::after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  margin-top: -4px;
+  border: solid;
+  border-width: 0 1.75px 1.75px 0;
+  transform: rotate(45deg);
+}
+.inhalt details[open] summary::after {
+  margin-top: 4px;
+  transform: rotate(225deg);
+}
+.inhalt-schmal {
+  display: none;
+}
+
+/* Abschnitte */
+.legal-section h2 {
+  margin: 44px 0 12px;
+  scroll-margin-top: 24px;
+  font-size: 1.375rem;
+  line-height: 1.3;
+  color: var(--text);
+}
+.legal-section h3 {
+  margin: 24px 0 8px;
+  font-size: 1.063rem;
+  line-height: 1.4;
+  color: var(--text);
+}
+.legal-section p {
+  margin-bottom: 12px;
+  line-height: 1.65;
+}
+
+/* Abschnittsnummern der Kurzvorstellung: Gold-Plakette */
+.sec-num {
+  margin-right: 6px;
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--num-chip-bg);
+  color: var(--num-chip-text);
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+  vertical-align: 0.15em;
+}
+
+/* Hervorgehobenes: ruhige Flaeche ohne Rahmen */
+.legal-block,
+.legal-page .disclaimer {
+  margin: 16px 0;
+  padding: 18px 22px;
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: var(--tint-teal);
+}
+.legal-page .disclaimer p {
+  margin-bottom: 12px;
+  font-size: 1rem;
+  line-height: 1.65;
+}
+.legal-page .disclaimer p strong {
+  color: inherit;
+}
+.legal-block > :last-child,
+.legal-page .disclaimer p:last-child {
+  margin-bottom: 0;
+}
+.legal-block > h3:first-child {
+  margin-top: 0;
+}
+
+/* A11Y-2026-08-13-01 (WCAG 1.4.1): Links im Fliesstext sind unterstrichen,
+   an der Farbe allein waeren sie nicht zu erkennen. */
+.legal-section a,
+.legal-kurz-fuss a {
+  color: var(--teal-text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.legal-section a:hover,
+.legal-kurz-fuss a:hover {
+  text-decoration-thickness: 2px;
+}
+
+/* Eintraege der Datenschutzseite: Zeilen mit Haarlinie. EINSPALTIG, zwei
+   Spalten nebeneinander hat der Nutzer abgelehnt (10.09.2026). */
+.legal-section .legal-block--eintrag {
+  margin: 0;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--border-soft);
+  border-radius: 0;
+  background: none;
+}
+.legal-block--eintrag h3 {
+  display: flex;
   flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
   gap: 6px 10px;
+  margin: 0 0 8px;
 }
 .dauer-plakette,
 .ort-plakette {
-  font-size: 0.76rem;
-  font-weight: 700;
   padding: 2px 9px;
   border-radius: 999px;
+  font-size: 0.844rem;
+  font-weight: 700;
   white-space: nowrap;
 }
 .dauer-plakette {
@@ -2681,6 +2645,64 @@ html {
 .ort-plakette {
   color: var(--teal-text);
   background: var(--tint-teal-strong);
+}
+
+/* Angaben im Impressum: Bezeichnung links, Wert rechts */
+.angaben {
+  display: grid;
+  grid-template-columns: 190px minmax(0, 1fr);
+  margin: 12px 0;
+}
+.angaben dt,
+.angaben dd {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border-soft);
+  overflow-wrap: anywhere;
+}
+.angaben dt {
+  color: var(--muted);
+}
+.angaben a {
+  color: var(--teal-text);
+}
+
+@media (max-width: 899px) {
+  .legal-text h1 {
+    font-size: 1.75rem;
+  }
+  .legal-raster-seite {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+  .inhalt {
+    position: static;
+    max-height: none;
+    border-radius: var(--radius-lg);
+    background: var(--hover);
+  }
+  .inhalt-breit {
+    display: none;
+  }
+  .inhalt-schmal {
+    display: block;
+  }
+  .legal-section h2 {
+    margin-top: 34px;
+    font-size: 1.25rem;
+  }
+}
+@media (max-width: 520px) {
+  .angaben {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .angaben dt {
+    padding-bottom: 0;
+    border-bottom: 0;
+    font-size: 0.844rem;
+  }
+  .angaben dd {
+    padding-top: 2px;
+  }
 }
 
 .legal-list {
@@ -2700,31 +2722,9 @@ ul.legal-list li::marker {
   color: var(--teal-text);
 }
 
-/* Nummerierte Schritt-Listen: Gold-Plaketten wie 01 / 02 / 03 */
-ol.legal-list {
-  list-style: none;
-  counter-reset: steps;
-  padding-left: 0;
-}
-ol.legal-list > li {
-  counter-increment: steps;
-  position: relative;
-  padding-left: 46px;
-  margin-bottom: 14px;
-}
-ol.legal-list > li::before {
-  content: counter(steps, decimal-leading-zero);
-  position: absolute;
-  left: 0;
-  top: 2px;
-  font-size: 0.82rem;
-  font-weight: 700;
-  color: var(--num-chip-text);
-  background: var(--num-chip-bg);
-  padding: 2px 7px;
-  border-radius: var(--radius-sm);
-  font-variant-numeric: tabular-nums;
-  line-height: 1.5;
+/* Schritt-Listen: Ziffern in Teal */
+ol.legal-list li::marker {
+  color: var(--teal-text);
 }
 
 .legal-list code {
@@ -3164,14 +3164,6 @@ summary:focus-visible {
 .export-btn--hidden {
   display: none;
 }
-.legal-block--highlight,
-.legal-section .legal-block--highlight {
-  background: var(--tint-teal);
-  border: none;
-  border-left: 2px solid var(--ml-teal);
-  border-radius: var(--radius-md);
-  box-shadow: none;
-}
 .legal-list--flush {
   margin-bottom: 0;
 }
@@ -3250,9 +3242,10 @@ summary:focus-visible {
 @media (max-width: 640px) {
   :root {
     --container-pad-x: 16px;
+    --rahmen-rand: 16px;
   }
   .container {
-    padding: 24px var(--container-pad-x) 48px;
+    padding: 20px var(--container-pad-x) 48px;
   }
   h1 {
     font-size: 1.4rem;
@@ -3821,6 +3814,9 @@ html[lang="en"] .rc-zitat::after {
   /* ── Ausblenden: Nicht druckbare Elemente (Wasserzeichen NIE auf Druck — Leitfaden) ── */
   .brand-watermark,
   .hero,
+  .kopfleiste,
+  .zurueck,
+  .inhalt,
   .upload-section,
   .demo-section,
   .bias-toggle-wrap,
@@ -4259,50 +4255,26 @@ a.sprach-knopf:hover {
   }
 }
 
-/* Kopfzeile der Unterseiten: Rubrik links, Sprachumschalter rechts, auf einer
-   Linie. Vorher stand er darüber und wirkte wie ein loses Element. */
+/* ── Kopfleiste: Wortmarke links, Sprachwahl rechts, auf jeder Seite gleich ──
+   Die Hoehe steht fest: Auf Start- und Zahlen-Seite setzt erst
+   js/sprachumschalter.js die Sprachwahl ein, und nichts darf dabei springen. */
+.kopfleiste {
+  position: relative;
+  z-index: 2;
+}
 .seiten-kopfzeile {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
-  /* Der Abstand nach unten liegt hier, nicht an der Wortmarke — siehe dort.
-     20 px statt 14: Gemessen sass das SYSTEM-AKTIV-Abzeichen 14 px unter dem
-     Logo, aber 18 px ueber der Ueberschrift — es klebte damit an der Marke
-     statt bei dem zu stehen, wozu es gehoert. Der Nutzer hat es so beschrieben,
-     die Messung hat es bestaetigt. */
-  margin-bottom: 20px;
-}
-/* BUG-2026-08-30-01: Auf der Zahlen-Seite steht die Kopfzeile NICHT im
-   Seitengeruest — sie wird von sprachumschalter.js um die Wortmarke gebaut,
-   weil die Seite in beiden Sprachen dieselbe Datei ist. Dabei kam der Abstand
-   doppelt: einmal von der Wortmarke, einmal vom neuen Container. Die
-   Ueberschrift sass dadurch 21 Bildpunkte tiefer als auf jeder anderen Seite.
-
-   Auf den Rechtsseiten steht die Kopfzeile fest im HTML; dort ist der Abstand
-   richtig und bleibt unangetastet. Nur die nachtraeglich gebaute Fassung
-   verzichtet darauf — erkennbar daran, dass sie direkt im Hauptbereich sitzt
-   statt in einer Seitenhuelle.
-
-   Aufgefallen dem Kopfbereich-Test, den ich dreimal faelschlich fuer wacklig
-   gehalten habe. Geklaert hat es das erste Fehlerbild der Pruefkette. */
-main.container:not(.legal-page) > .seiten-kopfzeile {
-  margin-bottom: 0;
-  /* Die Sprachpille misst 27,42 px, die Wortmarke 27 — der Container waechst
-     auf den groesseren Wert und schob die Ueberschrift um ein weiteres
-     Bildpunkt-Bruchteil. Eine feste Zeilenhoehe macht es unabhaengig davon,
-     welches Element gerade darin steht. */
-  min-height: 27px;
-  height: 27px;
+  gap: 12px;
+  max-width: var(--rahmen-breite);
+  height: 76px;
+  margin: 0 auto;
+  padding: 0 var(--rahmen-rand);
 }
 .seiten-kopfzeile .sprachwahl {
   position: static;
   flex: 0 0 auto;
-}
-/* Der eigene Abstand der Rubrik wandert an die Zeile — sonst sitzt die Rubrik
-   um ihren unteren Rand versetzt neben der Pille statt auf gleicher Mitte. */
-.seiten-kopfzeile .page-eyebrow {
-  margin-bottom: 0;
 }
 
 /* ── Aufruf zum Mitmachen, eingebettet in einen Textabschnitt ──────────────

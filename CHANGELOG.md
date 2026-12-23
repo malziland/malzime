@@ -4,6 +4,17 @@ Alle relevanten Aenderungen an malziME werden hier dokumentiert.
 
 Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [Unveröffentlicht]
+
+### Geändert
+
+- **Impressum, Datenschutz, AGB und Barrierefreiheit sind aufgebaut wie auf malzimail.at,** deutsch
+  und englisch: oben der Weg zurück zur Startseite, links eine Übersicht aller Abschnitte zum
+  Anklicken, rechts der Text. Auf dem Handy lässt sich die Übersicht aufklappen. Am Inhalt der
+  Rechtstexte hat sich nichts geändert; das Impressum führt die Angaben jetzt als Liste.
+- **Kopf- und Fußzeile sind auf allen Seiten gleich,** die Fußzeile mit der Marke links und den Seiten
+  rechts.
+
 ## [5.10.2] — 2026-12-23
 
 ### Behoben

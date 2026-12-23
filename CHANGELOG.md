@@ -14,6 +14,9 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
   Rechtstexte hat sich nichts geändert; das Impressum führt die Angaben jetzt als Liste.
 - **Kopf- und Fußzeile sind auf allen Seiten gleich,** die Fußzeile mit der Marke links und den Seiten
   rechts.
+- **Die Seite trägt das malziland Design System 2027:** ruhige Flächen statt Rahmen und Farbkanten,
+  deckende Farbtöne, Überschriften in normaler Schreibweise. Rost steht in der seriösen Analyse nur
+  noch bei Warnungen; die Zusammenfassung ist dort Teal, im Beast-Modus bleibt sie Rost.
 
 ## [5.10.2] — 2026-12-23
 

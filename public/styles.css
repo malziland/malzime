@@ -1,8 +1,8 @@
 /* ═══════════════════════════════════════════════
    malziME — malziland Design System
-   Quelle: Corporate-Identity-Farbleitfaden 2026 (malziland Design
-   System, Claude-Design-Projekt) — Farben, Typografie, Abstände,
-   Linien-System, Dark-Regeln (Leitfaden Kap. 11).
+   Quelle: malziland Design System 2027, im Web umgesetzt wie bei malziMAIL:
+   Poppins 300/400/700, deckende Toenungen, Flaechen ohne Rahmen, Rost nur
+   als Signal.
    Kopplung: Seriöse Analyse = Hell (Papier), Beast Mode = Dunkel.
    ═══════════════════════════════════════════════ */
 
@@ -177,35 +177,35 @@
   --ml-gold: #bfb542;
   --ml-anthracite: #404749;
   --ml-warmgray: #82796e;
-  --ml-grad-teal: linear-gradient(135deg, #1a7a9c 0%, #156480 48%, #0e4a60 100%);
-  --ml-grad-teal-line: linear-gradient(90deg, #1a7a9c 0%, #156480 48%, #0e4a60 100%);
+  --ml-grad-teal: linear-gradient(135deg, #1a7a9c 0%, #156480 52%, #0e4a60 100%);
+  --ml-grad-teal-line: linear-gradient(90deg, #1a7a9c 0%, #156480 52%, #0e4a60 100%);
 
   /* Flächen & Text */
   --bg: #f9f7f4;
   --surface: #ffffff;
-  --border: rgba(130, 121, 110, 0.4);
-  --border-soft: rgba(130, 121, 110, 0.15);
+  --border: #cdc9c5;
+  --border-soft: #e0dedb;
   --text: #404749;
   /* Warmgrau-TEXTSTUFE (Field Decision 2026-07-14): identischer Ton wie
      --ml-warmgray (33°/8 %), abgedunkelt auf WCAG 4,5:1 gegen Papier, Weiß
      und Tint-Flächen. Linien/Rahmen/Flächen bleiben beim Vollton #82796e. */
   --muted: #6e675e;
-  --heading: #156480;
+  --heading: #404749;
   --teal-text: #156480;
   --rust-text: #9c4e36;
-  --tint-teal: rgba(21, 100, 128, 0.07);
-  --tint-teal-strong: rgba(21, 100, 128, 0.15);
-  --tint-rust: rgba(156, 78, 54, 0.07);
-  --tint-rust-strong: rgba(156, 78, 54, 0.15);
-  --track: rgba(21, 100, 128, 0.15);
-  --hover: rgba(21, 100, 128, 0.08);
-  --shadow: 0 4px 14px rgba(64, 71, 73, 0.06);
+  --tint-teal: #ecf3f5;
+  --tint-teal-strong: #dae6eb;
+  --tint-rust: #f7f1ef;
+  --tint-rust-strong: #ebdcd7;
+  --track: #dae6eb;
+  --hover: #ebeae8;
+  --shadow: 0 1px 2px rgba(64, 71, 73, 0.05), 0 4px 16px rgba(64, 71, 73, 0.05);
   --lift: 0 10px 24px rgba(64, 71, 73, 0.1);
-  --scrim: rgba(64, 71, 73, 0.45);
+  --scrim: rgba(23, 29, 31, 0.5);
 
   /* Zahlen-Plakette (Gold): auf Hell Gold-Fläche + dunkle Schrift —
      Gold-TEXT auf Weiß hätte zu wenig Kontrast (WCAG) */
-  --num-chip-bg: rgba(191, 181, 66, 0.4);
+  --num-chip-bg: #e5e1b3;
   --num-chip-text: #404749;
 
   /* Gruppen-Akzente = die vier Markenfarben (nie neue Farbtöne) */
@@ -220,6 +220,13 @@
   --radius-pill: 999px;
   --ease: cubic-bezier(0.4, 0, 0.2, 1);
   --ls-label: 0.08em;
+
+  /* Hauptknopf, Rand von Eingabefeldern, Flaeche der Zusammenfassung */
+  --btn: #156480;
+  --btn-hover: #135c76;
+  --field-border: #8a8279;
+  --fazit-bg: var(--tint-teal);
+  --fazit-text: var(--teal-text);
 }
 
 /* ── Dunkel = Beast Mode (Leitfaden Kap. 11): Flächen/Balken/Buttons
@@ -235,30 +242,37 @@
 
   --bg: #171d1f;
   --surface: #1e2629;
-  --border: rgba(255, 255, 255, 0.18);
-  --border-soft: rgba(255, 255, 255, 0.1);
-  --text: #eef1f0;
-  --muted: #a9b2b0;
-  --heading: #eef1f0;
-  /* 2026-08-19 aufgehellt: axe mass 4.02:1 auf dem Schlagwort-Grund und
-     4.42:1 im fetten Hinweistext — beides unter den geforderten 4.5:1
-     (WCAG 1.4.3). Aufgefallen, als die neue Adresszeile der Karte den
-     Waechter ueber diese Stellen laufen liess. */
-  --teal-text: #57a2c0;
-  /* 2026-08-19 aufgehellt: 4.18:1 auf dem Rost-Grund der Adresszeile. */
-  --rust-text: #c58571;
-  --tint-teal: rgba(21, 100, 128, 0.22);
-  --tint-teal-strong: rgba(21, 100, 128, 0.38);
-  --tint-rust: rgba(156, 78, 54, 0.16);
-  --tint-rust-strong: rgba(156, 78, 54, 0.28);
-  --track: rgba(255, 255, 255, 0.1);
-  --hover: rgba(21, 100, 128, 0.18);
-  --shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+  --border: #465054;
+  --border-soft: #2d3639;
+  --text: #e6e9e9;
+  --muted: #98a19f;
+  --heading: #e6e9e9;
+  --teal-text: #4d9cbc;
+  --rust-text: #c17d67;
+  --tint-teal: #1b2e36;
+  --tint-teal-strong: #1c3a46;
+  --tint-rust: #2a2524;
+  --tint-rust-strong: #43302b;
+  --track: #2f383b;
+  --hover: #2f383b;
+  --shadow: none;
   --lift: 0 10px 24px rgba(0, 0, 0, 0.45);
   --scrim: rgba(0, 0, 0, 0.55);
-  --num-chip-bg: rgba(191, 181, 66, 0.18);
+  --num-chip-bg: #3b402e;
   /* 2026-08-19 aufgehellt: 4.41:1 auf dem Gruen-Grund der Datenwert-Skala. */
   --num-chip-text: #c2b84a;
+
+  --btn: #1a7a9c;
+  --btn-hover: #156480;
+  --field-border: #7b8687;
+  /* Im Beast-Modus traegt die Zusammenfassung das Rost-Signal. */
+  --fazit-bg: var(--tint-rust);
+  --fazit-text: var(--rust-text);
+
+  /* Punkte der Kartengruppen: Die Volltoene erreichen auf der dunklen Karte
+     keine 3:1. */
+  --grp-identity: #4d9cbc;
+  --grp-risk: #c17d67;
 }
 
 *,
@@ -296,9 +310,9 @@ body {
 
 .brand-watermark {
   position: fixed;
-  right: -140px;
-  bottom: -150px;
-  width: 560px;
+  right: -120px;
+  bottom: -130px;
+  width: 480px;
   z-index: 0;
   pointer-events: none;
   user-select: none;
@@ -429,7 +443,7 @@ h1 {
 
 .lead {
   color: var(--muted);
-  font-size: 1rem;
+  font-size: 1.125rem;
   line-height: 1.65;
 }
 
@@ -444,7 +458,7 @@ h1 {
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 1.5px dashed var(--border);
+  border: 1.5px dashed var(--field-border);
   border-radius: var(--radius-lg);
   padding: 32px 20px;
   cursor: pointer;
@@ -499,7 +513,7 @@ h1 {
 }
 
 .drop-hint {
-  font-size: 0.78rem;
+  font-size: 0.844rem;
   color: var(--muted);
 }
 
@@ -528,8 +542,7 @@ h1 {
   gap: 10px;
   align-items: flex-start;
   padding: 12px 14px;
-  border-radius: var(--radius-md);
-  border-left: 2px solid var(--ml-teal);
+  border-radius: var(--radius-lg);
   background: var(--tint-teal);
   color: var(--text);
   font-size: 0.92rem;
@@ -659,15 +672,14 @@ html {
   gap: 12px;
   padding: 8px 20px;
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: 0;
   border-radius: var(--radius-pill);
   box-shadow: var(--shadow);
 }
 
 .bias-opt {
-  font-size: 0.78rem;
+  font-size: 0.844rem;
   font-weight: 700;
-  letter-spacing: 0.04em;
   color: var(--muted);
   transition: color 0.2s var(--ease);
   user-select: none;
@@ -984,9 +996,8 @@ html {
 
 .scan-text {
   font-size: 0.82rem;
-  font-weight: 500;
+  font-weight: 400;
   color: var(--teal-text);
-  letter-spacing: 0.02em;
   text-align: center;
   min-height: 1.2em;
   animation: textFade 1.8s var(--ease) infinite;
@@ -1039,9 +1050,8 @@ html {
   /* Von Anfang an das Kleid der späteren Zusammenfassungs-Box (.verdict):
      Der Text wandert nach dem Tippen genau dorthin — ein Farbwechsel der
      Karte wirkte wie ein Bruch (Live-Test 11.08. abends). */
-  background: var(--tint-rust);
-  border-left: 2px solid var(--ml-rust);
-  border-radius: var(--radius-md);
+  background: var(--fazit-bg);
+  border-radius: var(--radius-lg);
   padding: 16px 20px;
 }
 
@@ -1058,7 +1068,6 @@ html {
    damit die Pause auch bei reduzierter Bewegung ruhig wirkt. */
 .live-karte--pausiert {
   opacity: 0.62;
-  border-left-color: var(--ml-warmgray);
 }
 
 /* Der blinkende Cursor gehört zum Schreiben — steht das Schreiben still,
@@ -1176,10 +1185,6 @@ html {
   }
 }
 
-.cat-card--unscharf {
-  border-color: var(--linie, rgba(0, 0, 0, 0.08));
-}
-
 /* Der Moment des Scharfstellens — einmal je Karte. */
 .cat-card--scharfstellen .cat-value,
 .cat-card--scharfstellen .cat-label {
@@ -1243,9 +1248,8 @@ html {
 .status {
   font-size: 1rem;
   padding: 10px 14px;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   background: var(--tint-teal);
-  border-left: 2px solid var(--ml-teal);
   color: var(--text);
   margin-bottom: 18px;
   display: none;
@@ -1279,16 +1283,11 @@ html {
 
 .cat-card {
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: 0;
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow);
-  padding: 16px;
+  padding: 18px 20px;
   animation: fadeUp 0.35s var(--ease) both;
-  transition: border-color 0.2s var(--ease);
-}
-
-.cat-card:hover {
-  border-color: rgba(21, 100, 128, 0.4);
 }
 
 .cat-card:nth-child(1) {
@@ -1334,10 +1333,8 @@ html {
 
 /* Eyebrow-Label des Design-Systems: klein, fett, versal, Teal (dunkel: hell) */
 .cat-label {
-  font-size: 0.7rem;
+  font-size: 0.938rem;
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: var(--ls-label);
   color: var(--heading);
 }
 
@@ -1363,19 +1360,17 @@ html {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin: 16px 0 4px 0;
+  margin: 28px 0 4px 0;
   padding-bottom: 4px;
 }
 .cat-group-head:first-child {
   margin-top: 0;
 }
 .cat-group-title {
-  font-size: 0.7rem;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  font-size: 1.063rem;
   font-weight: 700;
   margin: 0;
-  color: var(--muted);
+  color: var(--text);
 }
 .cat-group-dot {
   width: 8px;
@@ -1394,20 +1389,6 @@ html {
 }
 .cat-group-head[data-grp="risk"] .cat-group-dot {
   background: var(--grp-risk);
-}
-
-/* Akzent-Linie links an jeder Karte je nach Gruppe (echte Markenfarben) */
-.cat-card[data-grp="identity"] {
-  border-left: 3px solid var(--grp-identity);
-}
-.cat-card[data-grp="ability"] {
-  border-left: 3px solid var(--grp-ability);
-}
-.cat-card[data-grp="money"] {
-  border-left: 3px solid var(--grp-money);
-}
-.cat-card[data-grp="risk"] {
-  border-left: 3px solid var(--grp-risk);
 }
 
 /* Schlüsselbegriffe im Karten-Text automatisch fett (gesetzt von render.js) */
@@ -1466,23 +1447,21 @@ html {
 
 .meta-card {
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: 0;
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow);
-  padding: 16px;
+  padding: 18px 20px;
 }
 
 .meta-card h3 {
-  font-size: 0.7rem;
+  font-size: 0.938rem;
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: var(--ls-label);
   color: var(--heading);
   margin-bottom: 10px;
 }
 
 .meta-card.warn {
-  border-left: 3px solid var(--ml-rust);
+  background: var(--tint-rust);
 }
 .meta-card.warn h3 {
   color: var(--rust-text);
@@ -1524,17 +1503,15 @@ html {
 
 .map-wrapper {
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: 0;
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow);
-  padding: 16px;
+  padding: 18px 20px;
 }
 
 .map-wrapper h3 {
-  font-size: 0.7rem;
+  font-size: 0.938rem;
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: var(--ls-label);
   color: var(--rust-text);
   margin-bottom: 12px;
 }
@@ -1552,7 +1529,7 @@ html {
   padding: 10px 14px;
   background: var(--tint-rust);
   border-radius: var(--radius-md);
-  border: 1px solid rgba(156, 78, 54, 0.25);
+  border: 0;
   line-height: 1.5;
 }
 
@@ -1684,23 +1661,21 @@ html {
 
 .target-card {
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: 0;
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow);
-  padding: 16px;
+  padding: 18px 20px;
 }
 
 .target-card h3 {
-  font-size: 0.7rem;
+  font-size: 0.938rem;
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: var(--ls-label);
   color: var(--heading);
   margin-bottom: 12px;
 }
 
 .target-card.warn {
-  border-left: 3px solid var(--ml-rust);
+  background: var(--tint-rust);
 }
 .target-card.warn h3 {
   color: var(--rust-text);
@@ -1716,11 +1691,11 @@ html {
 .tag {
   font-size: 0.92rem;
   font-weight: 400;
-  padding: 4px 10px;
+  padding: 5px 12px;
   border-radius: var(--radius-pill);
   background: var(--tint-teal);
-  color: var(--teal-text);
-  border: 1px solid rgba(21, 100, 128, 0.4);
+  color: var(--text);
+  border: 0;
 }
 
 .trigger-list {
@@ -1744,9 +1719,8 @@ html {
 }
 
 .verdict {
-  background: var(--tint-rust);
-  border-left: 2px solid var(--ml-rust);
-  border-radius: var(--radius-md);
+  background: var(--fazit-bg);
+  border-radius: var(--radius-lg);
   padding: 20px 24px;
   animation: fadeUp 0.5s var(--ease);
 }
@@ -1761,17 +1735,15 @@ html {
 .verdict-icon {
   width: 18px;
   height: 18px;
-  color: var(--rust-text);
+  color: var(--fazit-text);
   flex-shrink: 0;
 }
 
 .verdict-head h2 {
-  font-size: 0.75rem;
+  font-size: 1.063rem;
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: var(--ls-label);
-  color: var(--rust-text);
-  margin: 1em 0; /* war h3 (Browser-Default 1em); h2 nur wegen Überschriften-Reihenfolge (WCAG) */
+  color: var(--fazit-text);
+  margin: 0;
 }
 
 .verdict-text {
@@ -1810,7 +1782,7 @@ html {
 .modal-box {
   position: relative;
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: 0;
   border-radius: var(--radius-lg);
   padding: 40px 32px 36px;
   max-width: 500px;
@@ -1875,19 +1847,20 @@ html {
   display: inline-block;
   margin-top: 22px;
   padding: 13px 26px;
-  background: var(--ml-grad-teal);
+  background: var(--btn);
   color: #ffffff;
   font-family: inherit;
   font-size: 1rem;
   font-weight: 700;
   border: none;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   cursor: pointer;
   transition: filter 0.2s var(--ease);
+  min-height: 44px;
 }
 
 .modal-btn:hover {
-  filter: brightness(0.92);
+  background: var(--btn-hover);
 }
 
 /* ── Wartungs-Dialog (Rost-Signal) ── */
@@ -1914,19 +1887,18 @@ html {
   margin-top: 32px;
   padding: 16px 20px;
   background: var(--tint-teal);
-  border-left: 2px solid var(--ml-teal);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
 }
 
 .disclaimer p {
-  font-size: 0.88rem;
+  font-size: 0.938rem;
   line-height: 1.6;
   color: var(--text);
   margin: 0;
 }
 
 .disclaimer p strong {
-  color: var(--teal-text);
+  color: inherit;
   font-weight: 700;
 }
 
@@ -1982,18 +1954,18 @@ html {
   align-items: center;
   gap: 8px;
   padding: 10px 22px;
-  font-size: 0.78rem;
+  font-size: 0.844rem;
   font-weight: 700;
-  letter-spacing: 0.04em;
   color: var(--muted);
   text-decoration: none;
   border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   background: var(--surface);
   transition:
     color 0.2s var(--ease),
     border-color 0.2s var(--ease),
     transform 0.2s var(--ease);
+  min-height: 44px;
 }
 
 .opensource-link:hover {
@@ -2025,10 +1997,8 @@ html {
 }
 
 .support-headline {
-  font-size: 0.82rem;
+  font-size: 1.063rem;
   font-weight: 700;
-  letter-spacing: var(--ls-label);
-  text-transform: uppercase;
   color: var(--heading);
   margin: 0 0 4px;
 }
@@ -2048,16 +2018,16 @@ html {
   color: #ffffff;
   text-decoration: none;
   border: none;
-  border-radius: var(--radius-md);
-  background: var(--ml-grad-teal);
+  border-radius: var(--radius-lg);
+  background: var(--btn);
   transition:
     filter 0.2s var(--ease),
     transform 0.2s var(--ease);
+  min-height: 44px;
 }
 
 .support-btn:hover {
-  filter: brightness(0.92);
-  transform: translateY(-1px);
+  background: var(--btn-hover);
 }
 
 .support-btn:active {
@@ -2075,8 +2045,7 @@ html {
   padding: 28px 24px;
   margin-bottom: 24px;
   background: var(--tint-rust);
-  border-left: 2px solid var(--ml-rust);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   animation: fadeUp 0.4s var(--ease);
 }
 
@@ -2096,10 +2065,8 @@ html {
 }
 
 .limit-banner__title {
-  font-size: 0.82rem;
+  font-size: 0.938rem;
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
   color: var(--rust-text);
 }
 
@@ -2177,7 +2144,7 @@ html {
 
 .stats-hero__sub {
   color: var(--muted);
-  font-size: 0.92rem;
+  font-size: 1rem;
   line-height: 1.6;
 }
 
@@ -2186,7 +2153,7 @@ html {
   text-align: center;
   padding: 24px;
   background: var(--tint-rust);
-  border: 1px solid rgba(156, 78, 54, 0.25);
+  border: 0;
   border-radius: var(--radius-lg);
   margin-bottom: 24px;
   color: var(--rust-text);
@@ -2195,7 +2162,6 @@ html {
 .stats-live {
   display: flex;
   align-items: center;
-  justify-content: center;
   gap: 10px;
   margin-bottom: 24px;
   font-size: 0.82rem;
@@ -2220,7 +2186,7 @@ html {
   margin-bottom: 28px;
   padding: 28px 20px;
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: 0;
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow);
 }
@@ -2258,7 +2224,7 @@ html {
   text-align: center;
   padding: 18px 12px;
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: 0;
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow);
 }
@@ -2292,7 +2258,7 @@ html {
 .stats-limit {
   padding: 20px;
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: 0;
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow);
   margin-bottom: 28px;
@@ -2306,11 +2272,9 @@ html {
 }
 
 .stats-limit__title {
-  font-size: 0.72rem;
+  font-size: 0.938rem;
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: var(--ls-label);
-  color: var(--muted);
+  color: var(--text);
 }
 
 .stats-limit__badge {
@@ -2327,7 +2291,7 @@ html {
 
 .stats-limit__badge--warn {
   background: var(--tint-rust-strong);
-  color: var(--rust-text);
+  color: var(--text);
 }
 
 .stats-limit__bar-wrap {
@@ -2386,7 +2350,7 @@ html {
 .stats-info {
   padding: 20px;
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: 0;
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow);
 }
@@ -2747,8 +2711,7 @@ ol.legal-list li::marker {
 
 .dv-card {
   background: var(--surface);
-  border: 1px solid var(--border);
-  border-top: 2px solid var(--ml-gold);
+  border: 0;
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow);
   padding: 24px;
@@ -2770,10 +2733,8 @@ ol.legal-list li::marker {
 }
 
 .dv-header h3 {
-  font-size: 0.75rem;
+  font-size: 1.063rem;
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: var(--ls-label);
   color: var(--heading);
 }
 
@@ -2849,16 +2810,14 @@ ol.legal-list li::marker {
 
 .dv-explain {
   margin-bottom: 16px;
-  padding: 14px 16px;
-  border: 1px solid var(--border-soft);
+  padding: 0;
+  border: 0;
   border-radius: var(--radius-md);
 }
 
 .dv-explain h4 {
-  font-size: 0.72rem;
+  font-size: 0.938rem;
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: var(--ls-label);
   color: var(--heading);
   margin-bottom: 8px;
 }
@@ -2881,7 +2840,7 @@ ol.legal-list li::marker {
 
 .dv-explain-highlight {
   background: var(--tint-teal);
-  border-color: transparent;
+  padding: 14px 16px;
 }
 
 .dv-breakdown {
@@ -2889,10 +2848,8 @@ ol.legal-list li::marker {
 }
 
 .dv-breakdown h4 {
-  font-size: 0.68rem;
+  font-size: 0.938rem;
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: var(--ls-label);
   color: var(--muted);
   margin-bottom: 10px;
 }
@@ -2962,14 +2919,15 @@ ol.legal-list li::marker {
   background: var(--surface);
   color: var(--teal-text);
   font-family: inherit;
-  font-size: 1rem;
+  font-size: 0.938rem;
   font-weight: 700;
-  border: 2px solid var(--ml-teal);
-  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
   cursor: pointer;
   transition:
     filter 0.2s var(--ease),
     transform 0.2s var(--ease);
+  min-height: 44px;
 }
 
 .export-btn:hover {
@@ -2994,9 +2952,8 @@ ol.legal-list li::marker {
 }
 
 .demo-label {
-  font-size: 0.78rem;
-  font-weight: 500;
-  letter-spacing: 0.04em;
+  font-size: 0.844rem;
+  font-weight: 400;
   color: var(--muted);
   text-align: center;
   margin-bottom: 14px;
@@ -3015,7 +2972,7 @@ ol.legal-list li::marker {
   gap: 0;
   padding: 0;
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: 0;
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow);
   overflow: hidden;
@@ -3050,9 +3007,8 @@ ol.legal-list li::marker {
 }
 
 .demo-caption {
-  font-size: 0.68rem;
-  font-weight: 500;
-  letter-spacing: 0.02em;
+  font-size: 0.844rem;
+  font-weight: 400;
   color: var(--muted);
   padding: 6px 8px 10px;
   text-align: center;
@@ -3308,8 +3264,7 @@ summary:focus-visible {
   position: relative;
   margin: 34px 0;
   padding: 30px 26px 26px;
-  border-radius: 20px;
-  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
   background: var(--surface);
   color: var(--text);
   animation: rcGlow 2.6s ease-in-out infinite;
@@ -3319,26 +3274,26 @@ summary:focus-visible {
      malziland-System. Alle inneren Regeln nutzen var(), darum genügt
      das Vertauschen der Token hier am Karten-Wurzelelement. */
   --surface: #1e2629;
-  --text: #eef1f0;
-  --muted: #a9b2b0;
-  --heading: #eef1f0;
-  --teal-text: #57a2c0;
-  --border: rgba(255, 255, 255, 0.2);
-  --track: rgba(255, 255, 255, 0.16);
-  --hover: rgba(255, 255, 255, 0.08);
-  --tint-teal: rgba(70, 152, 185, 0.16);
+  --text: #e6e9e9;
+  --muted: #98a19f;
+  --heading: #e6e9e9;
+  --teal-text: #4d9cbc;
+  --border: #465054;
+  --track: #2f383b;
+  --hover: #2f383b;
+  --tint-teal: #1b2e36;
 }
 
 :root[data-theme="dark"] .rc-karte {
   --surface: #ffffff;
   --text: #404749;
   --muted: #6e675e;
-  --heading: #156480;
+  --heading: #404749;
   --teal-text: #156480;
-  --border: rgba(130, 121, 110, 0.4);
-  --track: rgba(21, 100, 128, 0.15);
-  --hover: rgba(21, 100, 128, 0.08);
-  --tint-teal: rgba(21, 100, 128, 0.07);
+  --border: #cdc9c5;
+  --track: #dae6eb;
+  --hover: #ebeae8;
+  --tint-teal: #ecf3f5;
 }
 
 /* `hidden` schlägt die Karten-Optik — die Karte existiert im Markup dauerhaft
@@ -3362,8 +3317,8 @@ summary:focus-visible {
   top: -13px;
   left: 22px;
   font-size: 0.72rem;
-  font-weight: 800;
-  letter-spacing: 0.14em;
+  font-weight: 700;
+  letter-spacing: 0.04em;
   padding: 5px 14px;
   border-radius: 999px;
   background: #bfb542;
@@ -3498,7 +3453,7 @@ html[lang="en"] .rc-zitat::after {
   margin: 18px auto 0;
   font: inherit;
   font-size: 0.95rem;
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: 0.02em;
   cursor: pointer;
   padding: 12px 26px;
@@ -3616,7 +3571,7 @@ html[lang="en"] .rc-zitat::after {
 
 .rc-ring-mitte span {
   font-size: 2.6rem;
-  font-weight: 800;
+  font-weight: 700;
   line-height: 1;
 }
 
@@ -3627,9 +3582,7 @@ html[lang="en"] .rc-zitat::after {
 }
 
 .rc-ring-label {
-  font-size: 0.68rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-size: 0.844rem;
   color: var(--muted);
   margin-top: 4px;
 }
@@ -3644,9 +3597,7 @@ html[lang="en"] .rc-zitat::after {
 }
 
 .rc-vergleich-titel {
-  font-size: 0.75rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-size: 0.844rem;
   color: var(--muted);
   margin-bottom: 6px;
 }
@@ -3700,8 +3651,7 @@ html[lang="en"] .rc-zitat::after {
 .rc-antwort {
   margin-top: 18px;
   padding: 14px 16px;
-  border-radius: 12px;
-  border-left: 4px solid var(--ml-teal);
+  border-radius: var(--radius-lg);
   background: var(--tint-teal);
   font-size: 0.98rem;
   line-height: 1.65;
@@ -3884,8 +3834,8 @@ html[lang="en"] .rc-zitat::after {
   }
 
   .verdict {
-    background: rgba(156, 78, 54, 0.07);
-    border-left: 2px solid #9c4e36;
+    border: 0;
+    background: var(--fazit-bg);
   }
 
   /* ── Kategorie-Labels im Print ── */
@@ -3894,11 +3844,9 @@ html[lang="en"] .rc-zitat::after {
   }
 
   /* ── Verdict ── */
-  .verdict-head h2 {
-    color: #9c4e36;
-  }
+  .verdict-head h2,
   .verdict-icon {
-    color: #9c4e36;
+    color: var(--fazit-text);
   }
 
   /* ── Targeting ── */
@@ -4017,7 +3965,7 @@ html[lang="en"] .rc-zitat::after {
   position: relative;
   z-index: 1;
   font-family: inherit;
-  font-weight: 600;
+  font-weight: 700;
   /* Auf das Mass des SYSTEM-AKTIV-Abzeichens gebracht: 28 px hohe Pille. */
   font-size: 0.7rem;
   line-height: 1;
@@ -4115,8 +4063,8 @@ a.sprach-knopf:hover {
   max-width: 30rem;
   width: 100%;
   background: var(--surface);
-  border: 1px solid var(--border-soft);
-  border-radius: 16px;
+  border: 0;
+  border-radius: var(--radius-lg);
   padding: 1.9rem 1.75rem 1.5rem;
   box-shadow: var(--lift);
   transform: translateY(10px) scale(0.985);
@@ -4193,7 +4141,7 @@ a.sprach-knopf:hover {
 .sw-knopf {
   font-family: inherit;
   font-size: 0.95rem;
-  font-weight: 500;
+  font-weight: 700;
   cursor: pointer;
   border-radius: 10px;
   padding: 0.62rem 1.1rem;
@@ -4291,8 +4239,7 @@ a.sprach-knopf:hover {
   padding: 20px 18px;
   margin: 18px 0;
   background: var(--tint-teal);
-  border-left: 2px solid var(--ml-teal);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
 }
 
 .support-box--inline .support-headline {
@@ -4333,8 +4280,7 @@ a.sprach-knopf:hover {
   margin: 0.9rem 0 1.1rem;
   padding: 14px 16px;
   background: var(--tint-teal);
-  border-left: 2px solid var(--ml-teal);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   overflow-x: auto;
   font-size: 0.86rem;
   line-height: 1.7;
@@ -4502,7 +4448,7 @@ a.sprach-knopf:hover {
 .kv-hero {
   position: relative;
   overflow: hidden;
-  background: linear-gradient(135deg, #1a7a9c 0%, #156480 48%, #0e4a60 100%);
+  background: var(--ml-grad-teal);
   border-radius: 10px;
   padding: clamp(2rem, 6vw, 3.75rem);
   margin-bottom: 2.5rem;
@@ -4563,14 +4509,13 @@ a.sprach-knopf:hover {
 /* ── Dunkle Karte: zeigt den Beast Mode, statt ihn nur zu beschreiben ────── */
 .kv-dunkel {
   background: #1e2629;
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  border-top: 3px solid #9c4e36;
+  border: 0;
   border-radius: 10px;
   padding: clamp(1.25rem, 3vw, 1.75rem);
   margin: 1.25rem 0;
 }
 .kv-dunkel p {
-  color: #a9b2b0;
+  color: #98a19f;
   margin: 0;
 }
 /* Auf dunklem Grund traegt nur die aufgehellte Rost-Stufe (Leitfaden Kap. 11) */
@@ -4588,12 +4533,12 @@ a.sprach-knopf:hover {
 
 /* ── Helle Gegenkarte, damit der Modus-Vergleich zwei Seiten hat ─────────── */
 .kv-hell {
-  background: #ffffff;
-  border: 1px solid rgba(130, 121, 110, 0.4);
-  border-top: 3px solid #156480;
+  background: var(--surface);
+  border: 0;
   border-radius: 10px;
   padding: clamp(1.25rem, 3vw, 1.75rem);
   margin: 1.25rem 0;
+  box-shadow: var(--shadow);
 }
 .kv-hell p {
   margin: 0;
@@ -4646,8 +4591,8 @@ a.sprach-knopf:hover {
   display: inline-block;
   font-size: 0.82rem;
   font-weight: 700;
-  color: var(--num-chip-text, #404749);
-  background: var(--num-chip-bg, rgba(191, 181, 66, 0.4));
+  color: var(--num-chip-text);
+  background: var(--num-chip-bg);
   padding: 2px 8px;
   border-radius: var(--radius-sm, 3px);
   font-variant-numeric: tabular-nums;
@@ -4680,7 +4625,7 @@ a.sprach-knopf:hover {
 .kv-abschluss {
   position: relative;
   overflow: hidden;
-  background: linear-gradient(135deg, #1a7a9c 0%, #156480 48%, #0e4a60 100%);
+  background: var(--ml-grad-teal);
   border-radius: 10px;
   padding: clamp(2rem, 5vw, 3rem);
   margin-top: 2.5rem;
@@ -4726,7 +4671,7 @@ a.sprach-knopf:hover {
   font-weight: 700;
   text-decoration: none;
   padding: 0.875rem 1.75rem;
-  border-radius: 6px;
+  border-radius: var(--radius-lg);
 }
 .kv-knopf:hover,
 .kv-knopf:focus-visible {

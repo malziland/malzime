@@ -378,11 +378,12 @@ a.wortmarke:focus-visible {
   }
 }
 
-/* ── Spendenzeile der Startseite, erst ab Tablet-Breite (Grund: index.html) ── */
+/* ── Spendenzeile der Startseite, erst ab Tablet-Groesse (Grund: index.html) ──
+   Die Mindesthoehe haelt sie auch am quer gehaltenen Handy fern. */
 .spenden-zeile {
   display: none;
 }
-@media (min-width: 768px) {
+@media (min-width: 768px) and (min-height: 500px) {
   .spenden-zeile {
     display: flex;
     align-items: center;
@@ -1918,12 +1919,13 @@ html {
   text-decoration: none;
 }
 
-.site-footer a:hover {
+.site-footer a:not(.footer-marke):hover {
   color: var(--teal-text);
   text-decoration: underline;
 }
 
-/* Farbe allein genuegt nicht, um einen Link im Satz zu erkennen: deshalb fett. */
+/* Farbe allein genuegt nicht, um einen Link im Satz zu erkennen: deshalb fett.
+   Nie unterstrichen, auch nicht unter der Maus. */
 .site-footer .footer-marke {
   color: var(--teal-text);
   font-weight: 700;
@@ -4199,12 +4201,13 @@ a.sprach-knopf:hover {
 
 /* Ganz schmale Handys: enger gesetzt, damit Beschriftung und Info-Zeichen in
    einer Zeile bleiben. */
-@media (max-width: 379px) {
+@media (max-width: 389px) {
   .bias-toggle-wrap {
     padding-left: 6px;
     padding-right: 6px;
   }
-  .bias-toggle-wrap .bias-toggle {
+  .bias-toggle-wrap .bias-toggle,
+  .bias-toggle-wrap.is-stuck > .bias-toggle {
     gap: 6px;
     padding-left: 8px;
     padding-right: 8px;

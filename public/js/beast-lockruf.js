@@ -94,11 +94,7 @@ function zeigen() {
 
   /* Netz statt `animationend`: Laeuft die Animation gar nicht (reduzierte
      Bewegung, Anzeige im Hintergrund), kaeme das Ereignis nie. */
-  zustand.endUhr = setTimeout(() => {
-    pille.classList.remove("bias-lockruf");
-    fuellung.remove();
-    if (zustand) zustand.fuellung = null;
-  }, DAUER_MS);
+  zustand.endUhr = setTimeout(abraeumen, DAUER_MS);
 }
 
 /**
@@ -151,6 +147,16 @@ export function initBeastLockruf() {
     fuellung: null,
     wache: null,
   };
+
+  /* Wer eine Info-Box oeffnet, hat den Schalter gefunden: Der Lockruf endet
+     dann ganz, statt nach dem Lesen von vorn zu beginnen. */
+  for (const icon of pille.querySelectorAll(".info-icon")) {
+    for (const art of ["pointerenter", "pointerleave", "click"]) {
+      icon.addEventListener(art, () => {
+        if (zustand?.gelaufen) abraeumen();
+      });
+    }
+  }
 
   schalter.addEventListener("change", () => {
     /** @type {Lockruf} */ (zustand).benutzt = true;

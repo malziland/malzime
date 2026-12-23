@@ -74,21 +74,34 @@ test("Info-Box: bleibt am Punkt, während der Schalter auf sich aufmerksam macht
   expect(await maengel(icon)).toEqual([]);
 });
 
-for (const breite of [320, 340, 360, 390]) {
+for (const breite of [320, 340, 360, 375, 380, 389, 390]) {
   test(`Schalter: bei ${breite} px steht jede Beschriftung in einer Zeile`, async ({ page }) => {
     await page.setViewportSize({ width: breite, height: 700 });
     for (const sprache of ["de", "en"]) {
       await page.goto(`/?lang=${sprache}`);
       await page.evaluate(() => document.fonts.ready);
-      const m = await page.locator(".bias-toggle").evaluate((pille) => {
+      const messen = (pille) => {
         const p = pille.getBoundingClientRect();
         return {
+          breite: p.width,
           hoehen: [...pille.querySelectorAll(".bias-opt")].map((o) => o.getBoundingClientRect().height),
           rand: Math.min(p.left, document.documentElement.clientWidth - p.right),
         };
-      });
-      expect(Math.max(...m.hoehen), `${sprache}: Beschriftung bricht um`).toBeLessThan(30);
-      expect(m.rand, `${sprache}: Schalter ragt hinaus`).toBeGreaterThanOrEqual(4);
+      };
+      const pille = page.locator(".bias-toggle");
+      const frei = await pille.evaluate(messen);
+      /* Oben festgeklebt gelten eigene Abstände, deshalb auch dort messen. */
+      await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+      await expect(page.locator(".bias-toggle-wrap")).toHaveClass(/is-stuck/);
+      await pille.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+      const geklebt = await pille.evaluate(messen);
+      for (const [wo, m] of Object.entries({ frei, geklebt })) {
+        expect(Math.max(...m.hoehen), `${sprache}, ${wo}: Beschriftung bricht um`).toBeLessThan(30);
+        expect(m.rand, `${sprache}, ${wo}: Schalter ragt hinaus`).toBeGreaterThanOrEqual(4);
+      }
+      expect(geklebt.breite, `${sprache}: Schalter wird beim Festkleben breiter`).toBeLessThanOrEqual(
+        frei.breite + 0.5
+      );
     }
   });
 }

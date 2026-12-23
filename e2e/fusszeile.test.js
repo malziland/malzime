@@ -84,5 +84,7 @@ test("Fußzeile: GitHub-Zeichen und malziland sind benannt und öffnen einen eig
     await expect(marke).toHaveCSS("color", "rgb(21, 100, 128)");
     await expect(marke).toHaveCSS("font-weight", "700");
     await expect(marke).toHaveCSS("text-decoration-line", "none");
+    await marke.hover();
+    await expect(marke).toHaveCSS("text-decoration-line", "none");
   }
 });

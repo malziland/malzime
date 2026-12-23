@@ -32,6 +32,7 @@ e2e/problemfaelle.test.js
 e2e/realitaets-check.test.js
 e2e/sicherheitsrichtlinie.test.js
 e2e/smoke.test.js
+e2e/spendenzeile.test.js
 e2e/sprachumschalter-unterseiten.test.js
 e2e/sprachumschalter.test.js
 e2e/start-ohne-hinweis.test.js

@@ -33,6 +33,7 @@ vi.mock("../js/i18n.js", () => ({
   t: (key) => key,
   getLanguage: () => "de",
   initI18n: () => Promise.resolve(),
+  texteAbwarten: () => Promise.resolve(),
   applyTranslations: () => {},
 }));
 vi.mock("../js/exif.js", () => ({
@@ -43,6 +44,7 @@ vi.mock("../js/exif.js", () => ({
 vi.mock("../js/geocoding.js", () => ({ startGeocoding: vi.fn() }));
 vi.mock("../js/render.js", () => ({
   renderCurrentMode: vi.fn(),
+  kartenAufbauVerwerfen: vi.fn(() => (document.getElementById("gpsMap").innerHTML = "")),
   zeigeLiveKarten: vi.fn(),
   liveKartenZuruecksetzen: vi.fn(),
   liveKartenModusWechsel: vi.fn(),

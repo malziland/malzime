@@ -43,12 +43,12 @@ module.exports = [
         },
       ],
       "no-console": "off",
-      /* SPERRKLINKE JE FUNKTION (TEST-2026-10-03-44). Die Zahlen sind der Stand
-         vom 22.12.2026: die verzweigteste (pruefeLaufzeit) und die laengste Funktion
-         des Servers (checkAndIncrement). Keine Zielwerte — sie verhindern nur, dass es
-         mehr wird. Wer eine der beiden kleiner macht, zieht die Zahl nach. */
-      complexity: ["error", 23],
-      "max-lines-per-function": ["error", { max: 253, skipBlankLines: false, skipComments: false }],
+      /* SPERRKLINKE JE FUNKTION (TEST-2026-10-03-44). Hoechstens 15 Wege, seit
+         22.12.2026 ohne Ausnahme. Die Laenge ist der Stand der laengsten Funktion des
+         Servers (parseMultipart): kein Zielwert, sie verhindert nur, dass es mehr
+         wird. Wer sie kleiner macht, zieht die Zahl nach. */
+      complexity: ["error", 15],
+      "max-lines-per-function": ["error", { max: 157, skipBlankLines: false, skipComments: false }],
     },
   },
   {

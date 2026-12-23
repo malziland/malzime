@@ -148,6 +148,35 @@ function reservieren(ref, jetzt) {
   });
 }
 
+/** Zugestellt heisst: der Versandweg meldet Erfolg (sendeNtfy: true).
+ * @param {Melder|null} melder
+ * @param {string} text */
+async function zugestellt(melder, text) {
+  if (!melder) return false;
+  try {
+    return (await melder(text)) === true;
+  } catch {
+    return false; /* auch ein Versandweg, der sofort wirft */
+  }
+}
+
+/** Ein Lauf ohne Messung: Warnung, ab dem FEHLER_BIS_ALARM-ten in Folge ERROR.
+ * @param {unknown} err */
+function nichtMessbar(err) {
+  fehlerInFolge += 1;
+  const ernst = fehlerInFolge >= FEHLER_BIS_ALARM;
+  (ernst ? console.error : console.warn)(
+    JSON.stringify({
+      severity: ernst ? "ERROR" : "WARNING",
+      step: "guthaben-wache",
+      warning: "guthaben-wache-nicht-messbar",
+      laeufeInFolge: fehlerInFolge,
+      code: (err && /** @type {Fehler} */ (err).code) || null,
+    })
+  );
+  return { status: "nicht-messbar" };
+}
+
 /**
  * Ein Durchgang der Wache. Wirft nie.
  * @param {{ melder?: Melder|null, jetzt?: number }} [optionen]
@@ -171,30 +200,14 @@ async function pruefeGuthaben({ melder = null, jetzt = Date.now() } = {}) {
        soll die Zaehlung ueber die Wartezeit hinweg bis zur Fehlerzeile kommen. */
     if (lage === "im-rahmen") fehlerInFolge = 0;
     if (lage !== "faellig") return { status: lage };
-    const zugestellt = melder
-      ? await Promise.resolve(melder(baueMeldung(code, abgelehntUm))).then(
-          (r) => r === true,
-          () => false
-        )
-      : false;
-    const status = zugestellt ? "gemeldet" : "nicht-zugestellt";
+    const angekommen = await zugestellt(melder, baueMeldung(code, abgelehntUm));
+    const status = angekommen ? "gemeldet" : "nicht-zugestellt";
     console.warn(JSON.stringify({ severity: "WARNING", step: "guthaben-wache", status, code }));
-    if (zugestellt) await mitZeitgrenze(ref.set({ letzteMeldung: jetzt }, { merge: true }));
+    if (angekommen) await mitZeitgrenze(ref.set({ letzteMeldung: jetzt }, { merge: true }));
     fehlerInFolge = 0;
     return { status };
   } catch (err) {
-    fehlerInFolge += 1;
-    const ernst = fehlerInFolge >= FEHLER_BIS_ALARM;
-    (ernst ? console.error : console.warn)(
-      JSON.stringify({
-        severity: ernst ? "ERROR" : "WARNING",
-        step: "guthaben-wache",
-        warning: "guthaben-wache-nicht-messbar",
-        laeufeInFolge: fehlerInFolge,
-        code: (err && /** @type {Fehler} */ (err).code) || null,
-      })
-    );
-    return { status: "nicht-messbar" };
+    return nichtMessbar(err);
   }
 }
 

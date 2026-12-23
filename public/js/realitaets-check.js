@@ -120,23 +120,26 @@ function kuerzen(text) {
   return text.slice(0, ZITAT_MAX_ZEICHEN - 1).trimEnd() + "…";
 }
 
+/** Text einer Kategorie-Karte, "" wenn es sie nicht gibt.
+ * @param {Partial<Profil>} profil
+ * @param {string} karte */
+function kartenText(profil, karte) {
+  const eintrag = (profil.categories || {})[karte];
+  return (eintrag && eintrag.value) || "";
+}
+
 /** Das Zitat je Frage — direkt aus dem gerenderten Profil des aktiven Modus.
  * @param {string} key
  * @param {Partial<Profil>} profil */
 function zitatFuer(key, profil) {
-  const kategorien = profil.categories || {};
   switch (key) {
     case "alter":
     case "geschlecht":
-      return (kategorien.alter_geschlecht && kategorien.alter_geschlecht.value) || "";
+      return kartenText(profil, "alter_geschlecht");
     case "interessen":
-      return (kategorien.interessen && kategorien.interessen.value) || "";
+      return kartenText(profil, "interessen");
     case "charakter":
-      return (
-        (kategorien.charakterzuege && kategorien.charakterzuege.value) ||
-        (kategorien.persoenlichkeit && kategorien.persoenlichkeit.value) ||
-        ""
-      );
+      return kartenText(profil, "charakterzuege") || kartenText(profil, "persoenlichkeit");
     case "werbung":
       return (profil.ad_targeting || []).slice(0, 3).join(", ");
     case "manipulation":
@@ -380,6 +383,20 @@ function antwortAnzeigen(score, vollDaneben) {
   }
 }
 
+/** Das gezeigte Ergebnis, fuer Texte, die erst danach kommen.
+ * @type {{ score: number, vollDaneben: string[] }|null} */
+let gezeigt = null;
+
+/** Alle Texte des Ergebnisses. Auch von app.js gerufen, wenn die Sprachdatei erst
+   nach dem Absenden kam: Die Karte ist dann eingefroren. */
+export function ergebnisBeschriften() {
+  if (!gezeigt) return;
+  vergleichAnzeigen(gezeigt.score);
+  antwortAnzeigen(gezeigt.score, gezeigt.vollDaneben);
+  /* A11y: die EINE Ansage der Prozentzahl — nie pro Animations-Schritt. */
+  if (elements.srAnnounce) elements.srAnnounce.textContent = t("rc.srErgebnis", { prozent: gezeigt.score });
+}
+
 function absenden() {
   /* Absenden nur einmal und nur vollständig beantwortet. */
   if (gesperrt || aktiveZeilen.length === 0 || Object.keys(antworten).length < aktiveZeilen.length) return;
@@ -410,11 +427,8 @@ function absenden() {
   if (elements.rcErgebnis) elements.rcErgebnis.hidden = false;
   popTon();
   ringAnzeigen(score);
-  vergleichAnzeigen(score);
-  antwortAnzeigen(score, vollDaneben);
-
-  /* A11y: die EINE Ansage der Prozentzahl — nie pro Animations-Schritt. */
-  if (elements.srAnnounce) elements.srAnnounce.textContent = t("rc.srErgebnis", { prozent: score });
+  gezeigt = { score, vollDaneben };
+  ergebnisBeschriften();
 }
 
 /* ── Öffentliche Schnittstelle ───────────────────────────────────────────── */
@@ -432,6 +446,7 @@ export function initRealitaetsCheck() {
 export function zuruecksetzen() {
   antworten = {};
   gesperrt = false;
+  gezeigt = null;
   aktiveZeilen = [];
   const karte = elements.realCheck;
   if (karte) {

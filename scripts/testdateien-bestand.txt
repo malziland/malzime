@@ -23,6 +23,7 @@ e2e/kopfbereich.test.js
 e2e/kurzvorstellung.test.js
 e2e/live-anzeige.test.js
 e2e/modus-merken.test.js
+e2e/neu-laden.test.js
 e2e/problemfaelle-fotoauswahl.test.js
 e2e/problemfaelle.test.js
 e2e/realitaets-check.test.js
@@ -40,6 +41,7 @@ functions/src/__tests__/admin-boost-echt.test.js
 functions/src/__tests__/admin-wege.test.js
 functions/src/__tests__/admin.test.js
 functions/src/__tests__/age-markers.test.js
+functions/src/__tests__/alter-fremde-sprache.test.js
 functions/src/__tests__/alters-obergrenze.test.js
 functions/src/__tests__/alters-platzhalter.test.js
 functions/src/__tests__/analyse-aufruf-ohne-kennung.test.js
@@ -47,6 +49,7 @@ functions/src/__tests__/analyseweg-wege.test.js
 functions/src/__tests__/animal.test.js
 functions/src/__tests__/anker-laengengrenze.test.js
 functions/src/__tests__/annahme-grenzen.test.js
+functions/src/__tests__/attrappe-wege.test.js
 functions/src/__tests__/aufraeumdienst-lebenszeichen.test.js
 functions/src/__tests__/aufraeumdienst-wege.test.js
 functions/src/__tests__/aufraeumer-loescht-ohne-satz.test.js
@@ -168,6 +171,7 @@ functions/src/__tests__/minor-safety-satz-entfernen.test.js
 functions/src/__tests__/minor-safety-verhalten.test.js
 functions/src/__tests__/minor-safety-woerter.test.js
 functions/src/__tests__/minor-safety.test.js
+functions/src/__tests__/minutenwachen-wege.test.js
 functions/src/__tests__/mistral-429-wiederholung.test.js
 functions/src/__tests__/mistral-503-wiederholung.test.js
 functions/src/__tests__/mistral-ads-split.test.js
@@ -218,6 +222,9 @@ functions/src/__tests__/statistik-phasen.test.js
 functions/src/__tests__/statistik.test.js
 functions/src/__tests__/statusabfrage-wege.test.js
 functions/src/__tests__/stundenlimit-am-zustand.test.js
+functions/src/__tests__/stundenzaehler-wege.test.js
+functions/src/__tests__/tageslauf-zeitgrenzen.test.js
+functions/src/__tests__/tageswachen-wege.test.js
 functions/src/__tests__/throttle.test.js
 functions/src/__tests__/typpruefung-script.test.js
 functions/src/__tests__/ueberlast-entscheidung.test.js
@@ -240,6 +247,7 @@ functions/src/__tests__/wartungsmodus-skript.test.js
 functions/src/__tests__/werbe-aufruf-ueberlast.test.js
 functions/src/__tests__/werbe-wache.test.js
 functions/src/__tests__/wirkung-jeder-wert.test.js
+functions/src/__tests__/zaehlbeitrag-wege.test.js
 functions/src/__tests__/zaehlen-vor-dem-loeschen.test.js
 functions/src/__tests__/zaehler-auswerten.test.js
 functions/src/__tests__/zaehler-genau-einmal.test.js
@@ -256,6 +264,7 @@ public/__tests__/api-basis.test.js
 public/__tests__/api.test.js
 public/__tests__/aussentext-ohne-auszeichnung.test.js
 public/__tests__/beast-lockruf.test.js
+public/__tests__/bedienung-rueckfrage-und-ablegen.test.js
 public/__tests__/beispielbild-karten.test.js
 public/__tests__/beispielbild-nach-foto.test.js
 public/__tests__/beispielbild-ort.test.js
@@ -270,13 +279,16 @@ public/__tests__/druck-wache.test.js
 public/__tests__/einreichen.test.js
 public/__tests__/einreihen-antwort.test.js
 public/__tests__/en-keine-doppelung.test.js
+public/__tests__/enthuellung-abfolge.test.js
 public/__tests__/error-logger-puffer.test.js
+public/__tests__/ersatztexte.test.js
 public/__tests__/escapeHtml.test.js
 public/__tests__/exif-gps.test.js
 public/__tests__/exif-lesefehler-und-heic.test.js
 public/__tests__/exif.test.js
 public/__tests__/fehler-meldewege.test.js
 public/__tests__/fehlermeldung-felder.test.js
+public/__tests__/foto-angaben-wege.test.js
 public/__tests__/foto-helfer.test.js
 public/__tests__/funktionen-hoechstens-15-wege.test.js
 public/__tests__/geocoding.test.js
@@ -287,7 +299,9 @@ public/__tests__/i18n-guardian.test.js
 public/__tests__/i18n-linksprache.test.js
 public/__tests__/i18n-rechtslinks.test.js
 public/__tests__/i18n.test.js
+public/__tests__/karte-abfolge.test.js
 public/__tests__/karten-zeitgeber.test.js
+public/__tests__/kein-einzelner-test.test.js
 public/__tests__/keine-rechtsrisiken-oeffentlich.test.js
 public/__tests__/klang.test.js
 public/__tests__/live-anzeige-pause.test.js
@@ -296,6 +310,7 @@ public/__tests__/live-karten.test.js
 public/__tests__/lizenzen-vollstaendig.test.js
 public/__tests__/marke-vollstaendig.test.js
 public/__tests__/melde-vertrag.test.js
+public/__tests__/meldeangaben-wege.test.js
 public/__tests__/modus-speicher.test.js
 public/__tests__/neue-auswahl.test.js
 public/__tests__/queue-livetext.test.js
@@ -313,6 +328,7 @@ public/__tests__/sourcemap-verweise.test.js
 public/__tests__/sprachumschalter.test.js
 public/__tests__/sprachwechsel-abfolgen.test.js
 public/__tests__/sprachwechsel-statistikseite.test.js
+public/__tests__/start-verdrahtung.test.js
 public/__tests__/state.test.js
 public/__tests__/stats.test.js
 public/__tests__/sticky-toggle.test.js

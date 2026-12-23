@@ -599,7 +599,8 @@ und wurde am Ende durch das Ergebnis einer anderen Modellantwort ersetzt.
 **Bringt auch der Neuversuch nichts, gelten die Karten des ersten (seit
 22.12.2026).** Reichten sie nicht für ein fertiges Ergebnis, werden sie im
 Speicher des laufenden Aufrufs aufgehoben (`aufgehoben` im Protokoll) und nur
-verwendet, wenn der zweite Versuch scheitert, leer oder unlesbar ist. Sie gehen
+verwendet, wenn der zweite Versuch scheitert, leer oder unlesbar ist oder weniger
+Teile hat; dann ergänzt er, was ihnen fehlt (`dasVollstaendigere`). Sie gehen
 denselben Weg wie jede Antwort, samt Kinderschutz-Filter. Vorher sah das Kind
 eine Fehlermeldung, obwohl alle Karten schon da waren.
 
@@ -1427,11 +1428,17 @@ ganz.
 **Dating bis 13 (21.12.2026).** Beginnt die Altersspanne bei 13 oder darunter
 („13–15“ ja, „14–16“ nein) oder ist das Alter nicht lesbar, fallen auch
 Dating-Angebote aus der Werbung; dann gilt auch der Werbe-Auftrag für
-Kinder (eine Funktion für beide: `kindBis13`). Eine reine Obergrenze bis 18 („unter 14“,
-„U16“, „bis ca. 15“, „15 oder jünger“) zählt seit 22.12.2026 ebenso, denn das untere Ende ist offen. Nennt die
+Kinder (eine Funktion für beide: `kindBis13`). Beginnt sie bei 14 bis 18, gilt
+seit 22.12.2026: im Zweifel Kind. Dating-Angebote bleiben nur stehen, wenn die ganze Angabe aus bekannten,
+klaren Wörtern besteht („~16“, „14–16“, „ab 14“, `alters-obergrenze.js`); bleibt ein einziges anderes Wort
+übrig („unter 14“, „fast 14“, „~14, eher jünger“, „im 14. Lebensjahr“), fallen sie weg. Steht ganz vorn ein
+Erwachsenenalter („~45 Jahre alt, seit 15 Jahren verheiratet“), zählt dieses. Der Preis ist
+klein, einem Jugendlichen fehlt höchstens ein solches Angebot. Nennt die
 KI gar kein Alter, gilt der Auftrag für Kinder, die Sperre greift aber nicht: So bekommen
 Erwachsene höchstens harmlosere Werbung, und der Filter bleibt bei der Entscheidung oben
-(ohne Altersversuch kein Schutz). Bis dahin stand das nur im Auftrag an die KI. Erklärsätze und Fließtext bleiben, und ab 14
+(ohne Altersversuch kein Schutz). Ein Alter in einer anderen Sprache („treize ans“) ist ein
+Altersversuch, der als nicht lesbar gilt, sofern das Wort für „Jahre“ erkannt wird; ein fremdsprachiges
+Kindwort allein („une fille“) erkennt der Filter nicht. Bis dahin stand das nur im Auftrag an die KI. Erklärsätze und Fließtext bleiben, und ab 14
 bleibt alles wie bisher: Wie Dating-Apps Jugendliche ansprechen, ist Lerninhalt.
 
 **Betrachtete Alternativen.** Live nur ganze Sätze zeigen: verworfen, der Text
@@ -2366,7 +2373,7 @@ zwei Aufrufe für die erste Antwort gibt es nie.
 **Was die Person liest.** „Zu sensibel“ steht nur da, wenn die KI wirklich
 ablehnt: vom Dienst so gekennzeichnet, ein Satz statt eines Profils, oder eine
 fertige, lesbare Antwort ohne jedes Profil (`istAbsage` in
-`functions/src/mistral-nachfrage.js`). Alles andere ist ein technischer Fehler.
+`functions/src/mistral-absage.js`). Alles andere ist ein technischer Fehler.
 
 **Folge für die Alarme.** Bleibt auch die zweite Antwort unlesbar, kommt jetzt
 sofort „Analyse gescheitert“ statt der Warnung `analyse-abgelehnt`.

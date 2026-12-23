@@ -437,8 +437,8 @@
            darunter gehört. -->
       <div class="disclaimer disclaimer--flush">
         <p class="disclaimer__workshop" data-i18n="disclaimer.workshop">
-          F&uuml;r Workshops k&ouml;nnen auch die bereitgestellten KI-generierten Demo-Fotos verwendet
-          werden. Kein hochgeladenes Bild wird dauerhaft gespeichert oder ist nach der Analyse abrufbar.
+          F&uuml;r Workshops k&ouml;nnen auch die bereitgestellten KI-generierten Demo-Fotos verwendet werden. Kein
+          hochgeladenes Bild wird dauerhaft gespeichert oder ist nach der Analyse abrufbar.
         </p>
       </div>
 
@@ -584,6 +584,95 @@
 
     <!-- A11y: Screenreader-Ankuendigungen (Start/Ende der Analyse) -->
     <div id="srAnnounce" class="sr-only" aria-live="assertive"></div>
+
+    <!-- Kommt die Sprachdatei nicht (Netz weg), nimmt js/i18n.js die Texte bis
+         zum fertigen Profil von hier statt technischer Kuerzel. Wortgleich mit
+         locales/de.json (ersatztexte.test.js prueft das). -->
+    <template id="ersatzTexte">
+      <p data-ersatz="limit.countdownMinutes">Wieder verfügbar in {{time}} Min</p>
+      <p data-ersatz="limit.countdownSeconds">Wieder verfügbar in {{seconds}} Sekunden</p>
+      <p data-ersatz="limit.countdownSecond">Wieder verfügbar in 1 Sekunde</p>
+      <p data-ersatz="limit.countdownDone">Analyse wird wieder freigeschaltet…</p>
+      <p data-ersatz="sprache.ladefehler">Die Sprache ließ sich gerade nicht wechseln. Prüfe dein Internet und versuch es nochmal.</p>
+      <p data-ersatz="maintenance.text">malziME ist gerade im Wartungsmodus. Bitte versuch es später nochmal.</p>
+      <p data-ersatz="groups.identity">Wer du bist</p>
+      <p data-ersatz="groups.ability">Was dich ausmacht</p>
+      <p data-ersatz="groups.money">Was du kaufst</p>
+      <p data-ersatz="groups.risk">Wo du verwundbar bist</p>
+      <p data-ersatz="facts.pendingLabel">Wird ausgewertet</p>
+      <p data-ersatz="facts.pendingText">Wird gerade ausgewertet und steht gleich hier.</p>
+      <p data-ersatz="scan.srStart">Analyse gestartet</p>
+      <p data-ersatz="scan.srEnd">Analyse abgeschlossen</p>
+      <p data-ersatz="scan.upload">Dein Foto ist unterwegs …</p>
+      <p data-ersatz="scan.resume">Hole dein Ergebnis …</p>
+      <p data-ersatz="scan.verbindungWackelt">Die Verbindung wackelt – ich versuche es gleich nochmal …</p>
+      <p data-ersatz="reload.photoTitle">Dein Foto ist schon gelöscht.</p>
+      <p data-ersatz="reload.photoBody">
+        Direkt nach der Analyse löschen wir es — gut für deine Privatsphäre. Nur dein Profil unten lag noch kurz für
+        dich bereit.
+      </p>
+      <p data-ersatz="preview.alt">Vorschau</p>
+      <p data-ersatz="error.noFile">Bitte zuerst ein Bild auswählen.</p>
+      <p data-ersatz="error.fileTooLarge">Dieses Bild ist zu groß (über 25 MB). Nimm ein normales Handyfoto.</p>
+      <p data-ersatz="error.rateLimit">
+        Zu viele Anfragen aus eurem Netzwerk. Wartet kurz und versucht es gleich nochmal.
+      </p>
+      <p data-ersatz="error.imageTooLarge">Das Bild ist zu groß. Bitte ein kleineres Foto verwenden.</p>
+      <p data-ersatz="error.invalidFormat">
+        Das hat nicht geklappt. Ist das wirklich ein Foto? Versuche JPEG oder PNG.
+      </p>
+      <p data-ersatz="error.serverBusy">
+        Die KI ist gerade überlastet. Bitte 2-3 Minuten warten, bevor du es erneut versuchst.
+      </p>
+      <p data-ersatz="error.timeout">Die Analyse dauert zu lange. Versuch es nochmal oder nimm ein anderes Foto.</p>
+      <p data-ersatz="error.readFailed">
+        Dein Gerät hat das Foto nicht an den Browser übergeben – am Foto selbst liegt es nicht. Was meistens hilft:
+        Browser komplett schließen und neu öffnen, freien Speicherplatz prüfen, das Foto einmal lokal speichern statt
+        aus der Cloud zu wählen – oder kurz ein anderes Gerät nehmen.
+      </p>
+      <p data-ersatz="error.decodeFailed">
+        Dieses Bild konnte nicht geöffnet werden – das Format wird nicht unterstützt oder die Datei ist beschädigt.
+        Versuch ein anderes Foto, am besten JPEG oder PNG.
+      </p>
+      <p data-ersatz="error.offline">Keine Internetverbindung. Bitte prüfe dein WLAN.</p>
+      <p data-ersatz="error.networkError">
+        Verbindung zum Server fehlgeschlagen. Prüfe dein Internet und versuch es nochmal.
+      </p>
+      <p data-ersatz="error.queueFailed">Es ist ein Fehler aufgetreten. Bitte versuch es noch einmal.</p>
+      <p data-ersatz="error.queueAbandoned">
+        Die Analyse wurde abgebrochen, weil die Seite zu lange geschlossen war. Bitte lade das Foto erneut hoch.
+      </p>
+      <p data-ersatz="queue.position">Warteschlange · {{n}} vor dir</p>
+      <p data-ersatz="queue.next">Du bist als Nächstes dran …</p>
+      <p data-ersatz="queue.etaUnderMin">noch unter 1 Min</p>
+      <p data-ersatz="queue.etaMinutes">noch ca. {{min}} Min</p>
+      <p data-ersatz="live.beastWartet">Das Beast-Profil entsteht als Nächstes …</p>
+      <p data-ersatz="live.nochNichtFertig">Profil wird noch erstellt …</p>
+      <p data-ersatz="blocked.overloaded">
+        Gerade nutzen sehr viele Menschen malziME gleichzeitig. Bitte warte einen Moment und versuche es dann nochmal.
+      </p>
+      <p data-ersatz="blocked.apiError">
+        Bei der Bildanalyse ist ein technischer Fehler aufgetreten. Das kann an einer vorübergehenden Serverstörung
+        liegen. Versuch es in ein paar Sekunden nochmal.
+      </p>
+      <p data-ersatz="blocked.profileBlocked">
+        Das Bild wurde erkannt, aber die KI hat die Profilerstellung verweigert. Das passiert, wenn der Bildinhalt als
+        zu sensibel für eine Auswertung eingestuft wird.
+      </p>
+      <p data-ersatz="blocked.generic">
+        Die Analyse konnte nicht abgeschlossen werden. Versuch es mit einem anderen Foto.
+      </p>
+      <p data-ersatz="error.connectionLost">
+        Verbindung unterbrochen. Deine Analyse läuft weiter – sie erscheint automatisch, sobald du wieder online bist.
+      </p>
+      <p data-ersatz="error.queueFull">
+        Gerade warten sehr viele Analysen. Bitte in ein paar Minuten noch einmal versuchen.
+      </p>
+      <p data-ersatz="blocked.configMissing">
+        Bei uns stimmt gerade eine Einstellung nicht — das liegt nicht an dir und nicht an deinem Foto. Wir sind
+        informiert und beheben es. Versuch es in ein paar Minuten noch einmal.
+      </p>
+    </template>
 
     <script src="./lib/leaflet/leaflet.js"></script>
     <script type="module" src="./app.js?v=2026122207"></script>

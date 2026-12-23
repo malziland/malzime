@@ -49,7 +49,7 @@ vi.mock("../js/state.js", async (original) => {
     }),
   };
 });
-vi.mock("../js/i18n.js", () => ({ t: (k) => `T(${k})`, getLanguage: () => "de" }));
+vi.mock("../js/i18n.js", () => ({ t: (k) => `T(${k})`, getLanguage: () => "de", texteAbwarten: async () => {} }));
 vi.mock("../js/client-context.js", () => ({ generateTraceId: () => "spur-1" }));
 vi.mock("../js/ui.js", () =>
   h.leise(
@@ -81,7 +81,10 @@ vi.mock("../js/realitaets-check.js", () => ({
   zuruecksetzen: () => h.merke("realitaetsCheck.zuruecksetzen"),
   neuesErgebnis: (d) => h.merke("realitaetsCheck.neuesErgebnis", d),
 }));
-vi.mock("../js/render.js", () => ({ renderCurrentMode: (d) => (h.merke("renderCurrentMode", d), h.plan.zeichnen()) }));
+vi.mock("../js/render.js", () => ({
+  renderCurrentMode: (d) => (h.merke("renderCurrentMode", d), h.plan.zeichnen()),
+  kartenAufbauVerwerfen: () => (document.getElementById("gpsMap").innerHTML = ""),
+}));
 vi.mock("../js/geocoding.js", () => h.leise("startGeocoding"));
 vi.mock("../js/error-logger.js", () => h.leise("logClientError"));
 vi.mock("../js/telemetry-logger.js", () => h.leise("logTelemetry"));
@@ -468,6 +471,8 @@ describe("Die Abfrage endet ohne Ergebnis", () => {
       "stopScanAnim | true",
       "textSetzen | #scanText | ",
       "abbrechen",
+      "realitaetsCheck.zuruecksetzen",
+      "state.lastData | null",
       "clearStoredJobId",
       "setStatus | T(error.queueAbandoned) | spur-1 | error.queueAbandoned",
       'logClientError | Fehler:error.queueAbandoned | {"phase":"auftrag-verworfen","wakeLock":"wach","requestId":"2","traceId":"spur-1","durationMs":3600}',
@@ -485,6 +490,8 @@ describe("Die Abfrage endet ohne Ergebnis", () => {
       "stopScanAnim | true",
       "textSetzen | #scanText | ",
       "abbrechen",
+      "realitaetsCheck.zuruecksetzen",
+      "state.lastData | null",
       "state.wartetAufVerbindung | false",
       "clearStoredJobId",
       "setStatus | T(error.queueFailed) | spur-1 | error.queueFailed",
@@ -540,6 +547,8 @@ describe("Ein Schritt scheitert", () => {
     const ende = h.spur.slice(h.spur.indexOf("abbrechen"));
     expect(ende.map((z) => z.replace(/"durationMs":\d+/, '"durationMs":0'))).toEqual([
       "abbrechen",
+      "realitaetsCheck.zuruecksetzen",
+      "state.lastData | null",
       "stopScanAnim | true",
       "textSetzen | #scanText | ",
       `setStatus | T(${schluessel}) | spur-1 | ${schluessel}`,
@@ -559,6 +568,8 @@ describe("Ein Schritt scheitert", () => {
     await analysiere();
     expect(nachSchritt("renderCurrentMode")).toEqual([
       "abbrechen",
+      "realitaetsCheck.zuruecksetzen",
+      "state.lastData | null",
       "stopScanAnim | true",
       "textSetzen | #scanText | ",
       "setStatus | T(error.networkError) | spur-1 | error.networkError",
@@ -874,6 +885,8 @@ describe("Wiederaufnahme", () => {
       "stopScanAnim | true",
       "textSetzen | #scanText | ",
       "abbrechen",
+      "realitaetsCheck.zuruecksetzen",
+      "state.lastData | null",
       "clearStoredJobId",
       ...(meldung
         ? [
@@ -888,36 +901,41 @@ describe("Wiederaufnahme", () => {
     expect(elements.facts.innerHTML).toBe("");
   });
 
-  it("ein unerwarteter Fehler: still aufraeumen, aber melden", async () => {
+  /* Beim Seitenstart still. Hat das Kind gewartet, bekommt es eine Antwort (22.12.2026). */
+  const wege = [
+    ["Seitenstart: still", {}, false, "setStatus | "],
+    ["App gewechselt", { force: true }, false, "setStatus | T(error.queueFailed) | spur-1 | error.queueFailed"],
+    ["Verbindung abgerissen", {}, true, "setStatus | T(error.queueFailed) | spur-1 | error.queueFailed"],
+  ];
+  const ende = (status) => [
+    "clearStoredJobId",
+    "abbrechen",
+    "realitaetsCheck.zuruecksetzen",
+    "state.lastData | null",
+    "stopScanAnim | true",
+    "textSetzen | #scanText | ",
+    status,
+    'logClientError | Fehler:kaputt | {"phase":"queue-resume","requestId":"1","traceId":"spur-1"}',
+    "state.isAnalyzing | false",
+    "state.uploadLaeuft | false",
+    "releaseWakeLock",
+  ];
+
+  it.each(wege)("ein unerwarteter Fehler wird gemeldet, %s", async (_name, optionen, nachAbriss, status) => {
+    state.wartetAufVerbindung = nachAbriss;
     h.plan.abfrage = nach(100, new Error("kaputt"));
-    await nimmWiederAuf({ force: true });
-    expect(nachSchritt("pollJob")).toEqual([
-      "clearStoredJobId",
-      "stopScanAnim | true",
-      "textSetzen | #scanText | ",
-      "setStatus | ",
-      'logClientError | Fehler:kaputt | {"phase":"queue-resume","requestId":"1","traceId":"spur-1"}',
-      "state.isAnalyzing | false",
-      "state.uploadLaeuft | false",
-      "releaseWakeLock",
-    ]);
+    await nimmWiederAuf(optionen);
+    expect(nachSchritt("pollJob")).toEqual(ende(status));
+    expect(elements.facts.innerHTML).toBe("");
   });
 
-  it("das Anzeigen scheitert: derselbe Ausgang, der Fehler geht nicht verloren", async () => {
+  it.each(wege)("das Anzeigen scheitert, %s", async (_name, optionen, nachAbriss, status) => {
+    state.wartetAufVerbindung = nachAbriss;
     h.plan.zeichnen = () => {
       throw new Error("kaputt");
     };
-    await nimmWiederAuf({ force: true });
-    expect(nachSchritt("renderCurrentMode")).toEqual([
-      "clearStoredJobId",
-      "stopScanAnim | true",
-      "textSetzen | #scanText | ",
-      "setStatus | ",
-      'logClientError | Fehler:kaputt | {"phase":"queue-resume","requestId":"1","traceId":"spur-1"}',
-      "state.isAnalyzing | false",
-      "state.uploadLaeuft | false",
-      "releaseWakeLock",
-    ]);
+    await nimmWiederAuf(optionen);
+    expect(nachSchritt("renderCurrentMode")).toEqual(ende(status));
   });
 });
 
@@ -988,6 +1006,8 @@ describe("Das Ergebnis", () => {
     await lauf;
     expect(nachSchritt("markiereErgebnisZustellung")).toEqual([
       "abbrechen",
+      "realitaetsCheck.zuruecksetzen",
+      "state.lastData | null",
       "setStatus | T(error.queueFailed) | spur-1 | error.queueFailed",
       'logClientError | Fehler:error.queueFailed | {"phase":"ergebnis-leer","wakeLock":"wach","traceId":"spur-1","requestId":"2"}',
       "state.isAnalyzing | false",

@@ -10,6 +10,7 @@ vi.mock("../js/i18n.js", () => ({
   t: (key, params) => (params ? key + "|" + Object.values(params).join(",") : key),
   getLanguage: () => "de",
   initI18n: () => Promise.resolve(),
+  texteAbwarten: () => Promise.resolve(),
   applyTranslations: () => {},
 }));
 
@@ -130,6 +131,48 @@ describe("Realitäts-Check (v3.1)", () => {
       const zitat = z.querySelector(".rc-zitat");
       if (zitat) expect(zitat.textContent.length).toBeLessThanOrEqual(70);
     });
+  });
+
+  /* 22.12.2026, vor der Zerlegung von zitatFuer(): jede Frage und ihr Zitat. */
+  const zitate = () => zeilen().map((z) => z.querySelector(".rc-zitat")?.textContent ?? "");
+
+  it("jede Frage zitiert ihre eigene Karte, Werbung die ersten drei, Manipulation den ersten Eintrag", () => {
+    rc.neuesErgebnis(menschDaten());
+    expect(zitate()).toEqual([
+      "weiblich, ~24 Jahre (Spanne 22-26)",
+      "weiblich, ~24 Jahre (Spanne 22-26)",
+      "Reisen, Fotografie, Kaffee-Kultur",
+      "diszipliniert im Alltag, impulsiv am Abend",
+      "Reise-Angebote, Kaffee-Abo, Foto-Kurs",
+      "Countdown-Angebote wirken am Abend",
+    ]);
+  });
+
+  it("Charakter: Stehen beide Karten da, gilt die Charakterkarte", () => {
+    const daten = menschDaten();
+    daten.profiles.normal.categories.persoenlichkeit = { label: "P", value: "ruhig", confidence: 0.5 };
+    rc.neuesErgebnis(daten);
+    expect(zitate()[3]).toContain("diszipliniert");
+  });
+
+  it("Charakter: fehlt die Karte oder ihr Text, gilt die Persoenlichkeit", () => {
+    const persoenlichkeit = { label: "P", value: "ruhig", confidence: 0.5 };
+    for (const charakterzuege of [undefined, { label: "C", value: "", confidence: 0.5 }]) {
+      const daten = menschDaten();
+      Object.assign(daten.profiles.normal.categories, { charakterzuege, persoenlichkeit });
+      rc.neuesErgebnis(daten);
+      expect(zitate()[3]).toBe("ruhig");
+    }
+  });
+
+  it("fehlt etwas im Profil, steht die Frage ohne Zitat da", () => {
+    rc.neuesErgebnis(menschDaten({ profiles: { normal: { profileText: "Nur Text" } } }));
+    expect(zitate()).toEqual(["", "", "", "", "", ""]);
+    const leer = { alter_geschlecht: {}, interessen: { value: "" }, charakterzuege: {}, persoenlichkeit: {} };
+    rc.neuesErgebnis(
+      menschDaten({ profiles: { normal: { categories: leer, ad_targeting: [], manipulation_triggers: [] } } })
+    );
+    expect(zitate()).toEqual(["", "", "", "", "", ""]);
   });
 
   it("bleibt bei Tier-Profil, blocked und leerem Profil verborgen", () => {
@@ -331,6 +374,11 @@ describe("Realitäts-Check (v3.1)", () => {
     expect(elements.rcAbsenden.disabled).toBe(true);
     expect(elements.rcZeilen.querySelectorAll(".rc-knopf.gewaehlt")).toHaveLength(0);
     expect(elements.rcProzent.textContent).toBe("0");
+    /* Kommt die Sprachdatei erst jetzt, beschriftet sie nicht das alte Ergebnis
+       (Schluss-Audit 22.12.2026, S5-K03). */
+    elements.srAnnounce.textContent = "";
+    rc.ergebnisBeschriften();
+    expect(elements.srAnnounce.textContent).toBe("");
   });
 
   /* ── 100-Eingaben-Regel ──────────────────────────────────────────────── */

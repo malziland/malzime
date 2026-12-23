@@ -47,6 +47,39 @@ describe("sniffFormat", () => {
   test("unbekannte Bytes sind 'unbekannt'", () => {
     expect(sniffFormat(bytes(0x00, 0x01, 0x02, 0x03))).toBe("unbekannt");
   });
+
+  /* 22.12.2026, vor der Zerlegung: jede weitere Kennung und ihr knappes Daneben. */
+  const RIFF = [0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0];
+  const FTYP = [0, 0, 0, 0x18, "f", "t", "y", "p"];
+  test.each([
+    ["gif", ["G", "I", "F", "8"]],
+    ["webp", [...RIFF, "W", "E", "B", "P"]],
+    ["unbekannt", [...RIFF, "W", "A", "V", "E"]],
+    ["tiff", [0x49, 0x49, 0x2a, 0x00]],
+    ["tiff", [0x4d, 0x4d, 0x00, 0x2a]],
+    ["unbekannt", [0x4d, 0x4d, 0x2a, 0x00]],
+    ["bmp", ["B", "M"]],
+    ["unbekannt", [0xff, 0x00, 0xd8]],
+    ["unbekannt", ["B", 0]],
+    ["unbekannt", [0x89, 0x50, 0x4e, 0x00]],
+    ["heic", [...FTYP, "H", "E", "I", "X"]],
+    ["heic", [...FTYP, "m", "i", "f", "1"]],
+    ["heic", [...FTYP, "m", "s", "f", "1"]],
+    ["isobmff-mp42", [...FTYP, "m", "p", "4", "2"]],
+    ["isobmff-qt", [...FTYP, "q", "t", " ", " "]],
+    ["unbekannt", [0, 0, 0, 0x18, "f", "t", "y", "x", "h", "e", "i", "c"]],
+  ])("%s: %j", (art, kopf) => {
+    expect(sniffFormat(bytes(...kopf))).toBe(art);
+  });
+
+  test("Grenze: elf Bytes sind 'leer', zwoelf werden gelesen", () => {
+    expect(sniffFormat(bytes(0xff, 0xd8).slice(0, 11))).toBe("leer");
+    expect(sniffFormat(bytes(0xff, 0xd8).slice(0, 12))).toBe("jpeg");
+  });
+
+  test("ohne Bytes: 'lesefehler' statt eines Absturzes", () => {
+    expect(sniffFormat(null)).toBe("lesefehler");
+  });
 });
 
 describe("prepareImage bei unlesbarer Datei (Vorfall 2026-07-06)", () => {

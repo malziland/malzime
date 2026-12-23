@@ -624,6 +624,9 @@ function spinnerVerstecken(mein) {
    ohnehin aus ist.
    @param {Livelauf} mein */
 function spinnerAktualisieren(mein) {
+  /* Angehalten (Verbindung weg): Ein Umschalten zwischendurch stellt kein Auge.
+     Nach dem Fortsetzen fragt die Tipp-Schleife selbst wieder hier an. */
+  if (pausiert) return;
   if (!elements.liveKarte || !elements.liveKarte.classList.contains("active")) return;
   /* Nach der Fertig-Meldung des Servers (Schnellvorlauf) wäre jede
      Warte-Zeile gelogen — gleich beginnt die Enthüllung. Das Auge bleibt
@@ -925,6 +928,41 @@ export function versuchAbgleichen(versuch) {
 }
 
 /** @param {Livewelle} texte */
+function kartenUebernehmen(texte) {
+  /* FEATURE-2026-08-29-01: Karten derselben Welle mitnehmen. Nur wachsende
+     Listen übernehmen — eine kürzere Lieferung ist eine überholte Antwort,
+     genau wie beim Text. Gezeigt werden sie erst, wenn der Text steht. */
+  for (const [modus, neue] of /** @type {const} */ ([
+    ["standard", texte.kartenStandard],
+    ["beast", texte.kartenBeast],
+  ])) {
+    if (Array.isArray(neue) && neue.length > liveKarten[modus].length) liveKarten[modus] = neue;
+  }
+}
+
+/** Eine Welle bei reduzierter Bewegung.
+ * @param {Livelauf} mein */
+function welleSofortZeigen(mein) {
+  /* Barrierefreiheit: kein Tippen, kein Rausch — jede Welle erscheint
+     sofort vollständig, angezeigt wird der Puffer des gewählten Modus. */
+  mein.puffer.standard.fest = mein.puffer.standard.text.length;
+  mein.puffer.beast.fest = mein.puffer.beast.text.length;
+  const p = mein.puffer[mein.aktiv];
+  const karteAktiv = elements.liveKarte && elements.liveKarte.classList.contains("active");
+  /* Solange der gewählte Modus nichts Sichtbares hat (Beast gewählt, aber
+     noch leer) und die Karte nie erschien, bleibt die Scan-Animation. */
+  if (p.fest === 0 && !karteAktiv) return;
+  karteZeigen();
+  if (elements.liveTextFest) elements.liveTextFest.textContent = p.text;
+  if (elements.liveTextRausch) elements.liveTextRausch.textContent = "";
+  /* Das Warte-Auge läuft AUCH bei reduzierter Bewegung — ein Textwechsel
+     alle 2,5 s ist keine Bewegung, und ohne Tipp-Schleife gibt es hier
+     sonst niemanden, der es stellt. Ohne Tippen ist der Puffer nach jeder
+     Welle sofort „leer" — das Auge trägt hier also die gesamte Wartezeit. */
+  spinnerAktualisieren(mein);
+}
+
+/** @param {Livewelle} texte */
 export function welle(texte) {
   if (!texte || typeof texte.standard !== "string") return;
   /* Späte Wellen nach Beginn der Enthüllung ändern nichts mehr. */
@@ -946,35 +984,11 @@ export function welle(texte) {
      wird oder der Puffer leerläuft. */
   uebernehmen(lauf.puffer.standard, texte.standard);
   uebernehmen(lauf.puffer.beast, texte.beast);
-  /* FEATURE-2026-08-29-01: Karten derselben Welle mitnehmen. Nur wachsende
-     Listen übernehmen — eine kürzere Lieferung ist eine überholte Antwort,
-     genau wie beim Text. Gezeigt werden sie erst, wenn der Text steht. */
-  for (const [modus, neue] of /** @type {const} */ ([
-    ["standard", texte.kartenStandard],
-    ["beast", texte.kartenBeast],
-  ])) {
-    if (Array.isArray(neue) && neue.length > liveKarten[modus].length) liveKarten[modus] = neue;
-  }
+  kartenUebernehmen(texte);
   kartenPruefen();
 
   if (reduziert()) {
-    /* Barrierefreiheit: kein Tippen, kein Rausch — jede Welle erscheint
-       sofort vollständig, angezeigt wird der Puffer des gewählten Modus. */
-    lauf.puffer.standard.fest = lauf.puffer.standard.text.length;
-    lauf.puffer.beast.fest = lauf.puffer.beast.text.length;
-    const p = lauf.puffer[lauf.aktiv];
-    const karteAktiv = elements.liveKarte && elements.liveKarte.classList.contains("active");
-    /* Solange der gewählte Modus nichts Sichtbares hat (Beast gewählt, aber
-       noch leer) und die Karte nie erschien, bleibt die Scan-Animation. */
-    if (p.fest === 0 && !karteAktiv) return;
-    karteZeigen();
-    if (elements.liveTextFest) elements.liveTextFest.textContent = p.text;
-    if (elements.liveTextRausch) elements.liveTextRausch.textContent = "";
-    /* Das Warte-Auge läuft AUCH bei reduzierter Bewegung — ein Textwechsel
-       alle 2,5 s ist keine Bewegung, und ohne Tipp-Schleife gibt es hier
-       sonst niemanden, der es stellt. Ohne Tippen ist der Puffer nach jeder
-       Welle sofort „leer" — das Auge trägt hier also die gesamte Wartezeit. */
-    spinnerAktualisieren(lauf);
+    welleSofortZeigen(lauf);
     return;
   }
 
@@ -1194,6 +1208,128 @@ function abschluss(mein) {
   abschlussAnzeigen();
 }
 
+/** Sammelt die Boxen des gerenderten Ergebnisses ein, in der Reihenfolge des
+ * Aufdeckens; `null` heißt: Diese Box gibt es hier nicht. enthuellungAbkuerzen()
+ * macht beim Beast-Umschalter GENAU diese Elemente sofort sichtbar.
+ * @returns {Enthuellungsteile} */
+function teileEinsammeln() {
+  const { privacy, gpsMap, facts, targeting, realCheck, dataValue } = elements;
+  const faktenKinder = facts ? Array.from(facts.children) : [];
+  const adsKarte = targeting ? targeting.querySelector(".target-card:not(.warn)") : null;
+  const triggerKarte = targeting ? targeting.querySelector(".target-card.warn") : null;
+  /* v3.1: Der Realitäts-Check reiht sich zwischen Manipulations- und
+     Datenwert-Box ein — aber nur, wenn er für dieses Ergebnis überhaupt
+     erscheint (realitaets-check.js hat ihn dann bereits sichtbar gemacht). */
+  const rcKarte = realCheck && !realCheck.hidden ? realCheck : null;
+  const dvKarte = dataValue ? dataValue.querySelector(".dv-card") : null;
+  const dvZahl = dvKarte ? dvKarte.querySelector(".dv-hero-value") : null;
+  return {
+    boxen: [privacy, gpsMap, adsKarte, triggerKarte, rcKarte, dvKarte],
+    faktenKinder,
+    dvKarte,
+    dvZahl,
+    dvEndText: dvZahl ? dvZahl.textContent : null,
+  };
+}
+
+/** @param {Array<Element|null>} boxen */
+function verdecken(boxen) {
+  boxen.forEach((el) => el && el.classList.add("lv-verdeckt"));
+}
+
+/** @param {Array<Element|null>} boxen */
+function aufdecken(boxen) {
+  boxen.forEach((el) => el && el.classList.remove("lv-verdeckt"));
+}
+
+/** Barrierefreiheit: die Enthüllung ohne jede Verzögerung — alles sofort,
+   Betrag und Balken auf Endstand. Ein einzelner Pop statt zwanzig auf
+   einmal (Klang bleibt, nur der Stapel entfällt).
+   @param {Enthuellung} mein
+   @param {Enthuellungsteile} teile */
+function sofortEnthuellen(mein, teile) {
+  aufdecken(teile.boxen);
+  aufdecken(teile.faktenKinder);
+  if (teile.dvKarte) balkenAusfahren(teile.dvKarte, true);
+  gpsKarteNachmessen();
+  popTon();
+  abschluss(mein);
+}
+
+/** Schritt 1 und 2. Wie bei jedem Schritt heißt `false`: Der Lauf wurde
+ * unterwegs beendet, es kommt nichts mehr.
+ * @param {Enthuellung} mein
+ * @param {Enthuellungsteile} teile
+ * @returns {Promise<boolean>} */
+async function fotodatenUndKategorien(mein, teile) {
+  const [privacy, gps] = teile.boxen;
+  /* 1) Foto-Daten + Standort. */
+  if (!(await warte(700, mein))) return false;
+  boxZeigen(privacy);
+  if (!(await warte(1100, mein))) return false;
+  boxZeigen(gps);
+  gpsKarteNachmessen();
+  if (!(await warte(1400, mein))) return false;
+
+  /* 2) Die Kategorien: Gruppenkopf gemächlich, seine Karten im Stakkato. */
+  for (const kind of teile.faktenKinder) {
+    const istKopf = kind.classList.contains("cat-group-head");
+    if (!(await warte(istKopf ? 650 : 280, mein))) return false;
+    boxZeigen(kind);
+  }
+  return true;
+}
+
+/** Schritt 3.
+ * @param {Enthuellung} mein
+ * @param {Enthuellungsteile} teile
+ * @param {boolean} nurNeueBoxen
+ * @returns {Promise<boolean>} */
+async function werbungBisQuiz(mein, teile, nurNeueBoxen) {
+  const [, , adsKarte, triggerKarte, rcKarte] = teile.boxen;
+  /* 3) Werbung + Manipulation — nur noch ganze, fertige Boxen.
+
+     Standen die Kategorien schon waehrend der Analyse da, wird der Takt
+     gestrafft: Der Blick hat den Bildschirm dann laengst erfasst, und die
+     vollen Pausen wirken wie Warten ohne Grund. */
+  const takt = (/** @type {number} */ voll) => (nurNeueBoxen ? Math.round(voll * 0.45) : voll);
+  if (!(await warte(takt(600), mein))) return false;
+  boxZeigen(adsKarte);
+  if (!(await warte(takt(1200), mein))) return false;
+  boxZeigen(triggerKarte);
+  if (!(await warte(takt(1200), mein))) return false;
+
+  /* 3b) Realitäts-Check (v3.1): direkt nach der Manipulations-Box und VOR
+     dem Datenwert — mit demselben Pop wie alle anderen Boxen. */
+  if (!rcKarte) return true;
+  boxZeigen(rcKarte);
+  return warte(takt(1200), mein);
+}
+
+/** Schritt 4: Box komplett, nur der Betrag zählt hoch, Balken fahren aus.
+ * @param {Enthuellung} mein
+ * @param {Enthuellungsteile} teile
+ * @returns {Promise<boolean>} */
+async function datenwertZeigen(mein, { dvKarte, dvZahl }) {
+  boxZeigen(dvKarte);
+  if (dvKarte) balkenAusfahren(dvKarte, false);
+  return dvZahl ? betragHochzaehlen(dvZahl, 1200, mein) : true;
+}
+
+/** @param {Enthuellung} mein
+ * @param {Enthuellungsteile} teile
+ * @param {boolean} nurNeueBoxen */
+async function gestaffeltEnthuellen(mein, teile, nurNeueBoxen) {
+  /* Für bereits Sichtbares entfällt auch die Pause: Sonst wartet der
+     Bildschirm auf ein Erscheinen, das gar nicht mehr kommt. */
+  if (nurNeueBoxen) gpsKarteNachmessen();
+  else if (!(await fotodatenUndKategorien(mein, teile))) return;
+  if (!(await werbungBisQuiz(mein, teile, nurNeueBoxen))) return;
+  if (!(await datenwertZeigen(mein, teile))) return;
+  /* 5) Zum Schluss: PDF-Knopf + die eine Screenreader-Ankündigung. */
+  abschluss(mein);
+}
+
 /**
  * Fährt die gestaffelte Enthüllung über das bereits fertig gerenderte
  * Ergebnis. MUSS synchron unmittelbar nach renderCurrentMode laufen: Das
@@ -1226,17 +1362,8 @@ export function starteEnthuellung() {
   if (elements.srAnnounce) elements.srAnnounce.textContent = "";
 
   /* Alles verdecken — synchron, bevor der Browser zeichnet. */
-  const privacy = elements.privacy;
-  const gps = elements.gpsMap;
-  const faktenKinder = elements.facts ? Array.from(elements.facts.children) : [];
-  const adsKarte = elements.targeting ? elements.targeting.querySelector(".target-card:not(.warn)") : null;
-  const triggerKarte = elements.targeting ? elements.targeting.querySelector(".target-card.warn") : null;
-  /* v3.1: Der Realitäts-Check reiht sich zwischen Manipulations- und
-     Datenwert-Box ein — aber nur, wenn er für dieses Ergebnis überhaupt
-     erscheint (realitaets-check.js hat ihn dann bereits sichtbar gemacht). */
-  const rcKarte = elements.realCheck && !elements.realCheck.hidden ? elements.realCheck : null;
-  const dvKarte = elements.dataValue ? elements.dataValue.querySelector(".dv-card") : null;
-  const boxen = [privacy, gps, adsKarte, triggerKarte, rcKarte, dvKarte];
+  const teile = teileEinsammeln();
+  mein.einheiten = teile;
   /* Was während des Laufs schon sichtbar war, bleibt sichtbar. Sonst
      verschwindet es kurz und wird im alten Takt neu aufgedeckt — das Aufblitzen,
      das der Nutzer am 29.08. beschrieben hat. Die Enthüllung deckt dann nur
@@ -1247,88 +1374,13 @@ export function starteEnthuellung() {
      dabei auf Pausen fuer Boxen, die laengst standen. Dann wird nur noch
      gezeigt, was wirklich neu ist: Werbung, Manipulation, Quiz, Werbewert. */
   const nurNeueBoxen = fruehGezeigt.fakten || fruehGezeigt.daten;
-  if (nurNeueBoxen) {
-    [adsKarte, triggerKarte, rcKarte, dvKarte].forEach((el) => el && el.classList.add("lv-verdeckt"));
-  } else {
-    boxen.forEach((el) => el && el.classList.add("lv-verdeckt"));
-    faktenKinder.forEach((el) => el.classList.add("lv-verdeckt"));
-  }
+  verdecken(nurNeueBoxen ? teile.boxen.slice(2) : [...teile.boxen, ...teile.faktenKinder]);
   /* Der PDF-Knopf kommt erst NACH der Enthüllung wieder. */
   if (elements.exportPdf) elements.exportPdf.classList.add("export-btn--hidden");
-  const dvZahl = dvKarte ? dvKarte.querySelector(".dv-hero-value") : null;
-  if (dvKarte) balkenVorbereiten(dvKarte);
-  /* Alles Eingesammelte am Lauf festhalten — enthuellungAbkuerzen() muss beim
-     Beast-Umschalter GENAU diese Elemente sofort sichtbar machen können. */
-  mein.einheiten = { boxen, faktenKinder, dvKarte, dvZahl, dvEndText: dvZahl ? dvZahl.textContent : null };
+  if (teile.dvKarte) balkenVorbereiten(teile.dvKarte);
 
-  if (reduziert()) {
-    /* Barrierefreiheit: die Enthüllung ohne jede Verzögerung — alles sofort,
-       Betrag und Balken auf Endstand. Ein einzelner Pop statt zwanzig auf
-       einmal (Klang bleibt, nur der Stapel entfällt). */
-    boxen.forEach((el) => el && el.classList.remove("lv-verdeckt"));
-    faktenKinder.forEach((el) => el.classList.remove("lv-verdeckt"));
-    if (dvKarte) balkenAusfahren(dvKarte, true);
-    gpsKarteNachmessen();
-    popTon();
-    abschluss(mein);
-    return;
-  }
-
-  (async () => {
-    /* 1) Foto-Daten + Standort — nur, wenn sie nicht längst stehen. Für bereits
-       Sichtbares entfällt auch die Pause: Sonst wartet der Bildschirm auf ein
-       Erscheinen, das gar nicht mehr kommt. */
-    if (!nurNeueBoxen) {
-      if (!(await warte(700, mein))) return;
-      boxZeigen(privacy);
-      if (!(await warte(1100, mein))) return;
-      boxZeigen(gps);
-      gpsKarteNachmessen();
-      if (!(await warte(1400, mein))) return;
-    } else {
-      gpsKarteNachmessen();
-    }
-
-    /* 2) Die Kategorien: Gruppenkopf gemächlich, seine Karten im Stakkato.
-       Standen sie schon während der Analyse da, gibt es hier nichts mehr
-       aufzudecken. */
-    if (!nurNeueBoxen) {
-      for (const kind of faktenKinder) {
-        const istKopf = kind.classList.contains("cat-group-head");
-        if (!(await warte(istKopf ? 650 : 280, mein))) return;
-        boxZeigen(kind);
-      }
-    }
-
-    /* 3) Werbung + Manipulation — nur noch ganze, fertige Boxen.
-
-       Standen die Kategorien schon waehrend der Analyse da, wird der Takt
-       gestrafft: Der Blick hat den Bildschirm dann laengst erfasst, und die
-       vollen Pausen wirken wie Warten ohne Grund. */
-    const takt = (/** @type {number} */ voll) => (nurNeueBoxen ? Math.round(voll * 0.45) : voll);
-    if (!(await warte(takt(600), mein))) return;
-    boxZeigen(adsKarte);
-    if (!(await warte(takt(1200), mein))) return;
-    boxZeigen(triggerKarte);
-    if (!(await warte(takt(1200), mein))) return;
-
-    /* 3b) Realitäts-Check (v3.1): direkt nach der Manipulations-Box und VOR
-       dem Datenwert — mit demselben Pop wie alle anderen Boxen. */
-    if (rcKarte) {
-      boxZeigen(rcKarte);
-      if (!(await warte(takt(1200), mein))) return;
-    }
-
-    /* 4) Datenwert: Box komplett, nur der Betrag zählt hoch, Balken fahren aus. */
-    boxZeigen(dvKarte);
-    if (dvKarte) {
-      balkenAusfahren(dvKarte, false);
-      if (dvZahl && !(await betragHochzaehlen(dvZahl, 1200, mein))) return;
-    }
-
-    /* 5) Zum Schluss: PDF-Knopf + die eine Screenreader-Ankündigung. */
-    abschluss(mein);
-  })();
+  if (reduziert()) sofortEnthuellen(mein, teile);
+  else gestaffeltEnthuellen(mein, teile, nurNeueBoxen);
 }
 
 /**
@@ -1346,8 +1398,8 @@ export function enthuellungAbkuerzen() {
   enthuellung = null;
   /** @type {Partial<Enthuellungsteile>} */
   const e = mein.einheiten || {};
-  (e.boxen || []).forEach((el) => el && el.classList.remove("lv-verdeckt"));
-  (e.faktenKinder || []).forEach((el) => el.classList.remove("lv-verdeckt"));
+  aufdecken(e.boxen || []);
+  aufdecken(e.faktenKinder || []);
   if (e.dvKarte) balkenAusfahren(e.dvKarte, true);
   if (e.dvZahl && typeof e.dvEndText === "string") e.dvZahl.textContent = e.dvEndText;
   gpsKarteNachmessen();

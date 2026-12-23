@@ -41,4 +41,20 @@ const WIENER_ZEIT = new Intl.DateTimeFormat("de-AT", {
  * @param {number} ms */
 const wienerZeit = (ms) => WIENER_ZEIT.format(new Date(ms)).replace(",", "");
 
-module.exports = { mitZeitgrenze, wienerZeit };
+/** Eine Pruefung des taeglichen Laufs (index.js, laufzeitWache): mit eigener
+   Zeitgrenze, ihr Ergebnis im Protokoll. Sie wirft nie, damit die naechste
+   drankommt. Liefert sie nichts, hat sie ihre Zeile schon geschrieben.
+   @param {string} step
+   @param {number} hoechstensMs
+   @param {() => Promise<object|null>} pruefung */
+async function tagespruefung(step, hoechstensMs, pruefung) {
+  try {
+    const ergebnis = await mitZeitgrenze(pruefung(), hoechstensMs);
+    if (ergebnis) console.log(JSON.stringify({ step, ...ergebnis }));
+  } catch (fehler) {
+    const grund = String(/** @type {Fehler} */ (fehler).message);
+    console.error(JSON.stringify({ step, status: "fehler", grund }));
+  }
+}
+
+module.exports = { mitZeitgrenze, tagespruefung, wienerZeit };

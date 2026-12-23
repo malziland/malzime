@@ -5,7 +5,6 @@ import { gelesenesFoto } from "./foto-auswahl.js";
 import { startGeocoding } from "./geocoding.js";
 import { setStatus, textSetzen, startScanAnim, stopScanAnim, resetQueueWaiting } from "./ui.js";
 import * as liveAnzeige from "./live-anzeige.js";
-import * as realitaetsCheck from "./realitaets-check.js";
 import { t, getLanguage } from "./i18n.js";
 import { logClientError } from "./error-logger.js";
 import { generateTraceId } from "./client-context.js";
@@ -15,7 +14,7 @@ import { reiheEin } from "./einreichen.js";
 import { pollJob, JOB_STATUS_URL, MAX_POLL_DURATION_MS } from "./auftrag-abfrage.js";
 import { vorschauAusErgebnisFallsNoetig, showPhotoDeletedNotice } from "./foto-vorschau.js";
 import { meldeFotoFehler } from "./foto-fehler.js";
-import { meldeSichtbarenFehler, liveAbbrechenWegenFehler } from "./sichtbare-fehler.js";
+import { meldeSichtbarenFehler, liveAbbrechenWegenFehler, profilWegraeumen } from "./sichtbare-fehler.js";
 import { zeigeAblehnung } from "./einreih-ablehnung.js";
 import { renderQueueResult } from "./ergebnis-zeigen.js";
 import { acquireWakeLock, releaseWakeLock, wakeLockStatus } from "./wake-lock.js";
@@ -72,16 +71,7 @@ function vorigenDurchgangAbloesen() {
   /* v3.0: Reste eines vorigen Live-Erlebnisses (Karte, Verdeckungen) räumen —
      dieser Durchgang beginnt sauber, gelaufen ist für ihn noch nichts. */
   liveAnzeige.zuruecksetzen();
-  /* v3.1: Neues Foto = der Realitäts-Check des vorigen Ergebnisses ist
-     hinfällig — Antworten, Sperre, Ergebnis und Karte vollständig zurück. */
-  realitaetsCheck.zuruecksetzen();
-  elements.facts.innerHTML = "";
-  elements.privacy.innerHTML = "";
-  elements.gpsMap.innerHTML = "";
-  elements.targeting.innerHTML = "";
-  elements.dataValue.innerHTML = "";
-  elements.simulation.innerHTML = "";
-  elements.exportPdf.classList.add("export-btn--hidden");
+  profilWegraeumen();
 }
 
 /* v3.0.0: Das frühere Hinweis-Pop-up vor der Analyse ist ersatzlos entfernt
@@ -112,7 +102,12 @@ export async function analyzeImage() {
   if (state.statsReady) await state.statsReady;
   /* Laedt gerade die andere Sprache, erst sie abwarten: Sonst kaeme das Profil
      in der alten Sprache auf eine Seite in der neuen (S1-K04). */
-  if (state.sprachwechsel) await state.sprachwechsel;
+  /* Beginnt waehrend des Wartens ein weiterer Wechsel, auch auf den. */
+  let erwartet = null;
+  while (state.sprachwechsel && state.sprachwechsel !== erwartet) {
+    erwartet = state.sprachwechsel;
+    await erwartet;
+  }
   if (state.isAnalyzing || meinStart !== analyseStart) return;
   return analyzeImageQueued();
 }
@@ -252,6 +247,16 @@ const EINGEFROREN_MS = 35000;
 const UEBERGABE_PAUSE_MS = 3 * 60 * 1000;
 let seitWannVerborgen = 0;
 
+/** Die Seite wartete auf die Verbindung, und abgeholt wird nichts mehr:
+   Zusage weg. Was zu tun ist, sagt die Meldung des Aufrufers. */
+function wartenAufgeben() {
+  state.wartetAufVerbindung = false;
+  verbindungsPruefungStoppen();
+  liveAbbrechenWegenFehler();
+  stopScanAnim(true);
+  textSetzen(elements.scanText, "");
+}
+
 export function initHintergrundWiederaufnahme() {
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState !== "visible") {
@@ -276,11 +281,7 @@ export function initHintergrundWiederaufnahme() {
          weitergereicht, der Naechste soll das Profil nicht sehen). Die Zusage
          darf dann nicht stehen bleiben: Die Meldung sagt, was zu tun ist. */
       if (state.wartetAufVerbindung) {
-        state.wartetAufVerbindung = false;
-        verbindungsPruefungStoppen();
-        liveAbbrechenWegenFehler();
-        stopScanAnim(true);
-        textSetzen(elements.scanText, "");
+        wartenAufgeben();
         setStatus(t("error.queueAbandoned"), undefined, "error.queueAbandoned");
         meldeSichtbarenFehler("error.queueAbandoned", "uebergabe-pause");
       }
@@ -760,6 +761,14 @@ export async function resumeQueueJob({ force = false } = {}) {
      weitergereicht, die nächste Person startet sauber. */
   if (ergebnisFristAbgelaufen()) {
     clearStoredJobId();
+    /* Lief die Frist ab, waehrend die Seite auf die Verbindung wartete, gilt
+       auch die Zusage „erscheint automatisch“ nicht mehr (Schluss-Audit
+       22.12.2026, S1-K03). */
+    if (state.wartetAufVerbindung) {
+      wartenAufgeben();
+      setStatus(t("error.queueAbandoned"), undefined, "error.queueAbandoned");
+      meldeSichtbarenFehler("error.queueAbandoned", "zustellfrist");
+    }
     return;
   }
   /* Normalerweise nicht dazwischenfunken, wenn gerade eine Analyse laeuft.
@@ -797,13 +806,17 @@ export async function resumeQueueJob({ force = false } = {}) {
     const abfrage = () => pollJob(jobId, myId, resultToken, true, setztLiveTextFort);
     const outcome = await alsAuftragDesTabs(jobId, resultToken, abfrage);
     if (state.requestId !== myId) return;
-    await behandleAusgangDerWiederaufnahme(outcome, lauf, { nachAbriss, force });
+    await behandleAusgangDerWiederaufnahme(outcome, lauf, { nachAbriss, force, setztLiveTextFort });
   } catch (err) {
     if (state.requestId !== myId) return;
     clearStoredJobId();
+    liveAbbrechenWegenFehler();
     stopScanAnim(true);
     textSetzen(elements.scanText, "");
-    setStatus(""); /* stiller Fehler beim Seitenstart — kein Banner */
+    /* Beim Seitenstart still, kein Banner. Hat das Kind eben noch gewartet
+       (Verbindung abgerissen oder App gewechselt), bekommt es eine Antwort. */
+    if (nachAbriss || force) setStatus(t("error.queueFailed"), traceId, "error.queueFailed");
+    else setStatus("");
     logClientError(/** @type {Error} */ (err), { phase: "queue-resume", requestId: String(myId), traceId });
   } finally {
     /* Gibt auch den Bildschirm-Wachhalter frei, wenn diese Wiederaufnahme der
@@ -874,10 +887,11 @@ function wartefigurFuersAbholen() {
 
 /** Womit die Abfrage einer Wiederaufnahme endete. Anders als beim frischen
    Upload (behandleAusgang) endet sie beim Seitenstart im Zweifel still.
-   `anlass`: woher sie kam — { nachAbriss, force }.
+   `anlass`: woher sie kam — { nachAbriss, force } — und ob ein angehaltener
+   Live-Text weiterlief: Dann tippt er wie sonst zu Ende.
    @param {Ausgang|null} outcome
    @param {Durchgang} lauf
-   @param {{ nachAbriss: boolean, force: boolean }} anlass */
+   @param {{ nachAbriss: boolean, force: boolean, setztLiveTextFort: boolean }} anlass */
 async function behandleAusgangDerWiederaufnahme(outcome, lauf, anlass) {
   wartefigurBeenden(outcome);
   if (outcome && outcome.error && outcome.transient) {
@@ -904,7 +918,7 @@ async function behandleAusgangDerWiederaufnahme(outcome, lauf, anlass) {
   lauf.timings.totalMs = Date.now() - lauf.beginn;
   /* Die Wiederaufnahme hat keine eigene Aufbereitung. Lief die Seite durch,
      steht die des Fotos noch im Zustand; nach einem Neuladen ist er leer. */
-  await renderQueueResult(outcome.result, lauf, state.lastPrepared);
+  await renderQueueResult(outcome.result, lauf, state.lastPrepared, anlass.setztLiveTextFort);
 }
 
 /** BUG-2026-08-17-03: Ein ABGERISSENER Versuch darf die Job-Nummer nicht

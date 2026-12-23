@@ -281,7 +281,7 @@ async function profilErgebnis(mistral, profiles, lang, lauf, { subject, privacyR
 }
 
 /** Kein Profil. "zu sensibel" steht nur da, wenn die KI wirklich
-   abgelehnt hat (istAbsage, mistral-nachfrage.js); eine leere oder kaputte
+   abgelehnt hat (istAbsage, mistral-absage.js); eine leere oder kaputte
    Antwort ist ein Fehler (P3-K05).
    @param {string|null} sperrgrund
    @param {KiErgebnis} profiles

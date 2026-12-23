@@ -269,7 +269,8 @@ Für Google Cloud Tasks gibt es keinen Emulator. Im Lokal-Modus (`QUEUE_LOCAL=1`
 | `mistral-antwort.js` | Auswertung der KI-Antwort: Live-Text, fehlende Karten, Maskierung (`escapeXml`) |
 | `mistral-ergebnis.js` | Aus der gelesenen Antwort das Ergebnis bauen: Alter bestimmen (lesbar oder nicht), verbindliche Angaben auf die Karten schreiben, beide Profile zusammensetzen |
 | `mistral-fehler.js` | Fehlerantworten von Mistral in einen Fehler übersetzen, auch mit HTTP 200 oder mitten im Strom; nur Status und Fehlercode, nie Antworttext |
-| `mistral-nachfrage.js` | Fehlende Teile einer Antwort erkennen und aus der Nachfrage nachtragen (eine Regel für „fehlt“); ob die KI abgelehnt hat (`istAbsage`) |
+| `mistral-nachfrage.js` | Fehlende Teile einer Antwort erkennen und aus der Nachfrage nachtragen (eine Regel für „fehlt“); von zwei Versuchen den vollständigeren nehmen |
+| `mistral-absage.js` | Hat die KI abgelehnt, ganz (`istAbsage`) oder im Fazit, auf einer Karte, bei den Hebeln? |
 | `kurzauftrag.js` | Auftrag und festes Antwortschema für Mistral 5 Nano (vorbereitet, nicht in Betrieb), aus dem normalen Auftrag abgeleitet; Unterschiede in `locales/*/kurzauftrag.js` |
 | `sicherheit.js` | Wie sicher sich die KI bei einer Karte ist: Wort oder Zahl, für die Anzeige immer Zahl |
 | `auftrag-wechsel.js` | Was am Analyse-Auftrag je Analyse wechselt: die Marken-Sperre hinter dem Bild und die Formvorlage am Ende |
@@ -283,6 +284,7 @@ Für Google Cloud Tasks gibt es keinen Emulator. Im Lokal-Modus (`QUEUE_LOCAL=1`
 | `minor-safety-woerter.js` | Wortlisten des Kinderschutz-Filters: je Thema deutsch und englisch, „nur als Werbe-Eintrag“, harmlose Wendungen (reine Daten, angewandt von `minor-safety.js`) |
 | `alters-lesbarkeit.js` | Erkennung nicht lesbarer Altersangaben: erster Satz einer Karte, Altersversuch (Filter, Alterskarte, Live-Anzeige) |
 | `alters-auslese.js` | Altersauslese aus dem KI-Text: Zahlwörter, Kategorien, untere und obere Altersgrenze (weitergereicht von `alters-lesbarkeit.js`) |
+| `alters-obergrenze.js` | Kann die Person 13 oder jünger sein (`kindBis13`)? Bei 14 bis 18 zählt nur eine Angabe aus bekannten klaren Wörtern, sonst gilt Kind |
 | `alters-lesbarkeit-woerter.js` | Wörter, Kategorien und Abkürzungen der Altersauslese (reine Daten, angewandt von `alters-auslese.js` und `alters-lesbarkeit.js`) |
 | `betriebsprofil.js` | Betriebswerte aus Firestore (`config/betriebsprofil`): Felder und Bereiche, Cache; ist der Satz nur gerade nicht lesbar, gilt der zuletzt gültig gelesene weiter |
 | `analyse-ausgang.js` | Welche Fehlermeldung ein Endzustand eines Auftrags zeigt, und die eine Fehlerzeile dazu („ein Alarm je gescheiterter Analyse“) |

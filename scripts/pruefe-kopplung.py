@@ -87,10 +87,10 @@ ZEILEN_GRENZEN = {
     # das soll sie.
     "functions/src/locales/de/muster.js": 470,
     "functions/src/locales/en/muster.js": 445,
-    "public/js/exif.js": 445,  # neu 22.12.2026, vorher knapp unter 400 Zeilen
+    "public/js/exif.js": 470,  # 22.12.2026 von 445: benannte Schritte samt Koepfen, keine neue Logik
     "functions/src/minor-safety.js": 450,  # neu 22.12.2026, vorher 395 Zeilen; dazu kamen nur Typangaben als Kommentare
     "public/js/realitaets-check.js": 505,
-    "public/js/sprachumschalter.js": 685,  # 22.12.2026 von 680: Der laufende Wechsel steht in state.sprachwechsel
+    "public/js/sprachumschalter.js": 700,  # 22.12.2026 von 680: laufender Wechsel in state.sprachwechsel; Texte nachreichen
     # BEFUND 31.08.2026 (Runde 3): Diese vier standen in KEINER Grenze und
     # waren damit von der Sperrklinke nicht erfasst. Die Grenzen sind der
     # gemessene Stand plus rund 5 Prozent Luft — wie bei allen anderen auch.
@@ -132,6 +132,8 @@ ZEILEN_GRENZEN = {
     # mistral-ergebnis.js, der Datenstrom wird in mistral-strom.js gelesen.
     "functions/src/mistral.js": 660,
     "functions/src/mistral-ergebnis.js": 235,
+    "functions/src/mistral-nachfrage.js": 125,  # 22.12.2026: Absagen in mistral-absage.js
+    "functions/src/mistral-absage.js": 180,
     # Abgetrennt 13.10.2026: was am Auftrag je Analyse wechselt (Marken-Sperre,
     # Formvorlage). mistral.js waere mit der Vorlagenwahl auf 814 gewachsen.
     "functions/src/auftrag-wechsel.js": 95,
@@ -163,7 +165,9 @@ ZEILEN_GRENZEN = {
     # standen noch in mistral.js und liegen jetzt bei ihren Funktionen.
     "functions/src/mistral-antwort.js": 455,
     # 1410 seit 01.11.2026: Der Schlusstext fuer Large 4 gehoert zur Tipp-Schleife.
-    "public/js/live-anzeige.js": 1500,
+    # 22.12.2026 von 1500 (gemessen 1506): Enthuellung und Welle in benannten
+    # Schritten samt Koepfen, keine neue Logik.
+    "public/js/live-anzeige.js": 1580,
     # Der Netzzugriff des Frontends. 10.09.2026: Wake-Lock und
     # Auftragsgedaechtnis ausgelagert (js/wake-lock.js, js/auftrag-speicher.js),
     # 1079 -> 952 Zeilen; die Grenze sinkt mit, sonst waechst die Datei
@@ -197,7 +201,10 @@ ZEILEN_GRENZEN = {
     # diese Dateien heute, weil sie viel erklaeren.
     "public/app.js": 475,  # 22.12.2026, vorher 455: Neuzeichnen, wenn die Sprachdatei spaet kommt
     "public/styles.css": 4960,
-    "public/index.html": 620,
+    "public/js/i18n.js": 440,  # 22.12.2026: Texte vor dem Profil nachholen (texteAbwarten)
+    # 22.12.2026 von 620: die deutschen Ersatztexte, die ohne Sprachdatei stehen muessen;
+    # sie in ein Modul zu legen hiesse deutsche Texte im Programm.
+    "public/index.html": 700,
     "scripts/deploy.sh": 1410,
     # 16.10.2026: 1480 -> 1600 (gemessen 1520 + rund 5 %). Neu: der Vertrag der Teil-Jobs
     # (verteilte Browser-Tests) — er liest dieselben Job-Bloecke mit denselben Helfern.
@@ -253,6 +260,7 @@ ZEILEN_GRENZEN = {
     # Loeschen, Sammler der oeffentlichen Schnittstellen). Gemessen 563 plus
     # rund 5 Prozent; die Haelfte sind Begruendungen der Abwaegungen.
     "functions/src/statistik.js": 660,
+    "functions/src/werbe-wache.js": 420,  # neu 22.12.2026, vorher 382: benannte Schritte samt Koepfen, keine neue Logik
 }
 
 # Wo nach Dateien OHNE Grenze gesucht wird (TEST-2026-10-03-44): Ordner,

@@ -70,7 +70,7 @@ const SCHUTZ_BIS = VOLLJAEHRIG_AB + PUFFER_JAHRE + 1;
 /* BLEIBT IM CODE — Kinderschutz-Regel wie der Puffer. Beginnt die Spanne bei 13
    oder darunter, fliegt auch Dating aus der Werbung (P3-K04): 13-15 ja, 14-16
    nein. Dieselbe Grenze waehlt den Werbe-Auftrag fuer Kinder (mistral.js). */
-const { kindBis13, KIND_BIS } = require("./alters-auslese");
+const { kindBis13, KIND_BIS } = require("./alters-obergrenze");
 
 /* Nicht lesbares Alter und Altersauslese: alters-lesbarkeit.js (seit
    17.09.2026 eigene Datei — reine Textpruefung, die auch mistral.js und die

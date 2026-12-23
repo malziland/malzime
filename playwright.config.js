@@ -23,6 +23,9 @@ export default defineConfig({
      reihenweise Tests ihre Zeitgrenze (Lauf nach 25 Minuten abgebrochen). Mit
      vier: 6,7 Minuten neben einer testenden Sitzung. */
   workers: 4,
+  /* Ein vergessenes `test.only` schaltete alle uebrigen Tests ab, und der
+     Pflicht-Check blieb gruen (Schluss-Audit 22.12.2026, S5-K01). */
+  forbidOnly: true,
   /* BEFUND 31.08.2026 (Runde 4, F-8): Hier stand nichts zu `retries` —
      Playwright nimmt dann 0. Das Ergebnis war richtig, aber es war keine
      Entscheidung, sondern eine Vorgabe, die niemand geprueft hatte.

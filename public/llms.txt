@@ -2,7 +2,7 @@
 
 > malziME (https://malzi.me) ist ein kostenloses Lern-Tool für Medienkompetenz und Datenschutz-Sensibilisierung. Nutzer laden ein Foto hoch und sehen, was KI-Algorithmen aus einem einzigen Bild über sie behaupten könnten: Alter, Einkommen, Interessen, Werbeprofil. Die Profile sind geraten: Eine echte KI analysiert das Foto wirklich und leitet daraus Behauptungen ab — sie zeigen, was Algorithmen behaupten KÖNNTEN, nichts davon ist wahr oder bewiesen.
 
-Betreiber: malziland - learning | training | consulting e.U., Inhaber Christoph Krieger, Neuhofen an der Krems, Österreich.
+Anbieter: malziland - learning | training | consulting e.U., Inhaber Christoph Krieger, Neuhofen an der Krems, Österreich.
 
 Zielgruppe: Workshops mit Kindern, Jugendlichen und Erwachsenen zu Datenschutz, Algorithmen-Bias und Profiling (Safer Internet, Schule, Erwachsenenbildung).
 
@@ -14,7 +14,7 @@ Sprachen: Deutsch (Standard) und Englisch (umschaltbar auf der Seite).
 
 - [Startseite / Analyse-Tool](https://malzi.me/): Foto hochladen, KI-Profil ansehen (seriöser Modus und „Beast Mode" mit maximaler Überspitzung)
 - [Auslastung](https://malzi.me/stats): aktuelle Nutzungsstatistik
-- [Impressum](https://malzi.me/impressum): Betreiber- und Kontaktdaten
+- [Impressum](https://malzi.me/impressum): Anbieter- und Kontaktdaten
 - [Datenschutzerklärung](https://malzi.me/datenschutz): was mit Fotos und Daten passiert
 - [Nutzungsbedingungen](https://malzi.me/nutzungsbedingungen)
 

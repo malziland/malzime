@@ -78,12 +78,12 @@ describe("Gemessene Analysedauer", () => {
   });
 
   test("die Ansage ueberschaetzt bewusst (80-Perzentil statt Median)", async () => {
-    /* Median waere 130. Wer weniger wartet als angesagt, ist zufrieden; wer
+    /* Der Median waere 140 oder 150. Wer weniger wartet als angesagt, ist zufrieden; wer
        laenger wartet, verliert das Vertrauen. */
     werteSetzen([100, 110, 120, 130, 140, 150, 160, 170, 180, 190]);
     const ergebnis = await gemesseneDauer();
 
-    expect(ergebnis.sekunden).toBeGreaterThan(130);
+    expect(ergebnis.sekunden).toBe(170);
   });
 
   test("alte Messwerte gelten als nicht mehr frisch", async () => {

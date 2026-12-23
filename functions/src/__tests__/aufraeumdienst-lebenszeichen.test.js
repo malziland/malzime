@@ -68,6 +68,28 @@ describe("eine Abfrage haengt", () => {
     expect(console.warn).toHaveBeenCalledWith(expect.stringContaining("reap-query-zeitgrenze:abandoned"));
   });
 
+  test("endet eine der fuenf Aufraeum-Abfragen mit einem Fehler: kein Lebenszeichen", async () => {
+    await lauf();
+    const wieViele = speicher.protokoll.filter((z) => z.art === "abfrage").length;
+    expect(wieViele).toBe(8);
+    const trotzdem = [];
+    for (let stelle = 1; stelle <= wieViele; stelle += 1) {
+      speicher.leeren();
+      let nr = 0;
+      speicher.vor(({ art }) => {
+        if (art !== "abfrage") return;
+        nr += 1;
+        if (nr === stelle) throw new Error("gestoert");
+      });
+      jest.setSystemTime(Date.now() + 11 * MIN); /* Schreibpause des Lebenszeichens */
+      await lauf();
+      if (speicher.lies(DOKUMENT)) trotzdem.push(stelle);
+    }
+    /* 4: Werbe-Wache, 7 und 8: Wartezeit-Wache. Sie melden sich selbst und
+       sagen nichts darueber, ob aufgeraeumt wurde. */
+    expect(trotzdem).toEqual([4, 7, 8]);
+  });
+
   test("alle haengen: Der Lauf endet rechtzeitig; nach fuenf Laeufen kommt der Alarm", async () => {
     haengt(() => true);
     for (let i = 0; i < 4; i += 1) await lauf();
@@ -150,6 +172,35 @@ describe("etwas laesst sich nicht loeschen", () => {
     expect(speicher.lies(DOKUMENT)).toBeUndefined();
   });
 
+  test("langsames Loeschen, eine Sekunde je Foto: Es bleibt etwas liegen, also kein Lebenszeichen", async () => {
+    viele();
+    deleteImage.mockImplementation(() => new Promise((fertig) => setTimeout(() => fertig(true), 1000)));
+    await lauf();
+    expect(uebrig()).toBeGreaterThan(0);
+    expect(speicher.lies(DOKUMENT)).toBeUndefined();
+  });
+
+  /* Schluss-Audit 22.12.2026, S5-K03 */
+  test("die Zeit des Abschnitts ist um, ohne dass etwas haengt: kein Lebenszeichen", async () => {
+    viele();
+    deleteImage.mockImplementation(async () => {
+      jest.setSystemTime(Date.now() + 13 * 1000);
+      return true;
+    });
+    await lauf();
+    expect(uebrig()).toBe(29);
+    expect(console.log).not.toHaveBeenCalledWith(expect.stringContaining("failed"));
+    expect(speicher.lies(DOKUMENT)).toBeUndefined();
+  });
+
+  test("ein Loeschen, das sechs Sekunden braucht, gilt nicht als Haenger", async () => {
+    speicher.lege("jobs/alt", { ...speicher.lies("jobs/alt"), imagePath: "uploads/alt" });
+    deleteImage.mockImplementation(() => new Promise((fertig) => setTimeout(() => fertig(true), 6000)));
+    await lauf();
+    expect(speicher.lies("jobs/alt")).toBeUndefined();
+    expect(speicher.lies(DOKUMENT)).toBeDefined();
+  });
+
   test("das Loeschen wirft: kein Lebenszeichen, nach fuenf Laeufen Alarm, ein gesunder Lauf setzt zurueck", async () => {
     viele();
     let gestoert = true;
@@ -179,6 +230,20 @@ describe("etwas laesst sich nicht loeschen", () => {
     expect(uebrig()).toBe(30);
     expect(fehler()).toEqual([]);
   });
+
+  /* Schluss-Audit 22.12.2026, S4-K02: Die Grenze steht in index.js, die Fristen
+     in aufraeum-abfragen.js; hier werden sie gegeneinander gehalten. */
+  test("die ganze Datenbank haengt: Der Lauf endet mit 30 Sekunden Abstand zur echten Laufzeitgrenze", async () => {
+    const quelle = require("fs").readFileSync(require("path").join(__dirname, "..", "index.js"), "utf8");
+    const grenze = Number(/exports\.reapJobs = onSchedule\([\s\S]*?timeoutSeconds: (\d+)/.exec(quelle)[1]) * 1000;
+    speicher.vor(() => new Promise(() => {}));
+    deleteImage.mockImplementation(() => new Promise(() => {}));
+    let fertig = false;
+    const versprechen = reapJobs().then(() => (fertig = true));
+    await jest.advanceTimersByTimeAsync(grenze - 30000);
+    expect(fertig).toBe(true);
+    await versprechen;
+  });
 });
 
 test("das Lebenszeichen wird hoechstens alle zehn Minuten geschrieben", async () => {
@@ -192,7 +257,35 @@ test("das Lebenszeichen wird hoechstens alle zehn Minuten geschrieben", async ()
   expect(speicher.lies(DOKUMENT).letzterLauf).toBe(erstes + 10 * MIN);
 });
 
+test("scheitert das Schreiben des Lebenszeichens, versucht es der naechste Lauf", async () => {
+  let gestoert = true;
+  speicher.vor(({ art, pfad }) => {
+    if (gestoert && art === "set" && pfad === DOKUMENT) throw new Error("gestoert");
+  });
+  await lauf();
+  expect(speicher.lies(DOKUMENT)).toBeUndefined();
+  gestoert = false;
+  await lauf();
+  expect(speicher.lies(DOKUMENT)).toBeDefined();
+});
+
+test("geht die Uhr zurueck, schweigt der Dienst nicht", async () => {
+  await lauf();
+  jest.setSystemTime(JETZT - 5 * 60 * MIN);
+  await lauf();
+  expect(speicher.lies(DOKUMENT).letzterLauf).toBeLessThan(JETZT);
+});
+
 describe("die taegliche Wache sieht nach dem Aufraeumdienst", () => {
+  test("ein einzelner Lesefehler ist kein Ausfall: Es wird ein zweites Mal gelesen", async () => {
+    speicher.lege(DOKUMENT, { letzterLauf: JETZT });
+    let nr = 0;
+    speicher.vor(({ art }) => {
+      if (art === "get" && ++nr === 1) throw new Error("gestoert");
+    });
+    expect(await pruefeAufraeumdienst({ melder: jest.fn() })).toEqual({ auffaellig: false });
+  });
+
   test.each([
     ["60 Minuten alt", 60 * MIN, false],
     ["61 Minuten alt", 61 * MIN, true],

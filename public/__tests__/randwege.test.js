@@ -88,7 +88,7 @@ describe("Die Texte kommen erst nach dem Profil", () => {
     seite = await laden;
     (await import("../js/auftrag-speicher.js")).storeJobId("ALT", "ticket");
     (await import("../js/api.js")).resumeQueueJob();
-    await vor(500);
+    await vor(2000); /* vorher holt die Seite die Texte noch zweimal */
     expect(document.querySelector(".verdict-text").textContent).toContain("PROFIL");
     expect(kuerzel()).toContain("verdict.title");
     lage = "da";
@@ -320,4 +320,395 @@ describe("Stilles Nachpruefen der Verbindung (S1-K06)", () => {
     window.dispatchEvent(new Event("online"));
     expect(seite.state.requestId).toBe(durchgang);
   });
+});
+
+/* Nachpruefung der 5.10.1 (22.12.2026) */
+describe("Nachpruefung: Sprachdatei", () => {
+  const starte = async (sprachdatei) => {
+    uhrStellen();
+    const laden = ladeSeite((u) => (u.includes("/locales/en") ? sprachdatei() : undefined));
+    let da = false;
+    laden.then(() => (da = true));
+    while (!da) await vor(200);
+    seite = await laden;
+  };
+
+  it("der erste Abruf haengt fuer immer: ein weiterer bringt die Texte", async () => {
+    let nr = 0;
+    await starte(() => (++nr === 1 ? new Promise(() => {}) : undefined));
+    await vor(70000);
+    expect(document.documentElement.lang).toBe("en");
+  });
+
+  it("der erste Abruf kommt verspaetet doch noch: Er gilt sofort", async () => {
+    let nr = 0;
+    let liefere;
+    await starte(() => (++nr === 1 ? new Promise((r) => (liefere = r)) : antwort({}, 404)));
+    liefere(antwort(TEXTE.en));
+    await vor(20);
+    expect(document.documentElement.lang).toBe("en");
+  });
+
+  it("viele App-Wechsel ohne Netz verbrauchen die Versuche nicht", async () => {
+    let netz = false;
+    await starte(() => (netz ? undefined : antwort({}, 404)));
+    for (let i = 0; i < 12; i++) {
+      sichtbar("visible");
+      await vor(100);
+    }
+    netz = true;
+    await vor(70000);
+    expect(document.documentElement.lang).toBe("en");
+  });
+
+  it("alle Versuche verbraucht: „wieder online“ holt die Texte trotzdem", async () => {
+    let netz = false;
+    let abrufe = 0;
+    await starte(() => (abrufe++, netz ? undefined : antwort({}, 404)));
+    await vor(600000);
+    const vorher = abrufe;
+    await vor(600000);
+    expect(abrufe).toBe(vorher); /* endet von selbst */
+    /* Die Seite steht auf Deutsch und bleibt es, auch wenn Englisch wieder ginge. */
+    document.querySelector('.sprach-knopf[data-lang="de"]').click(); /* die stehende Sprache: aendert nichts */
+    netz = true;
+    seite.waehle(foto("x"));
+    await vor(500);
+    const geholt = vi.spyOn(globalThis, "fetch");
+    window.dispatchEvent(new Event("online"));
+    await vor(70000);
+    expect(geholt.mock.calls.map(([u]) => String(u)).filter((u) => u.includes("/locales/de.json"))).toHaveLength(1);
+    expect(JSON.parse(seite.uploads()[0].optionen.body).lang).toBe("de");
+    expect(document.documentElement.lang).toBe("de");
+    expect(seite.$("scanText").textContent).not.toMatch(SCHLUESSEL);
+  });
+
+  it("Texte kommen waehrend des Live-Texts: kein Kuerzel bleibt stehen", async () => {
+    await starte(() => antwort({}, 404));
+    seite.$("liveWarten").textContent = "live.nochNichtFertig";
+    seite.$("facts").innerHTML = "<h3>groups.identity</h3><p>facts.pendingText</p><p>Du bist z.B. gern draussen.</p>";
+    window.dispatchEvent(new Event("online"));
+    globalThis.fetch = vi.fn(async () => antwort(TEXTE.en));
+    await vor(70000);
+    expect(seite.$("liveWarten").textContent).toBe(TEXTE.en["live.nochNichtFertig"]);
+    expect(seite.$("facts").textContent).toBe(
+      TEXTE.en["groups.identity"] + TEXTE.en["facts.pendingText"] + "Du bist z.B. gern draussen."
+    );
+  });
+});
+
+/* Schluss-Audit 22.12.2026, S1-K05: Der Schutz wirkte, aber kein Test hielt ihn fest. */
+it("weitergereichtes Geraet: Der halbe Text und die Karten des vorigen Kindes sind weg", async () => {
+  let netz = true;
+  const stand = {
+    status: "processing",
+    liveText: "Hallo du, privater Text des ersten Kindes.",
+    tippAnlaufMs: 0,
+    liveKartenStandard: [{ schluessel: "interessen", bezeichnung: "Interessen", wert: "Geheimes Hobby" }],
+  };
+  seite = await ladeSeite((u) => {
+    if (!u.includes("/api/job-status")) return undefined;
+    return netz ? antwort(stand) : Promise.reject(new TypeError("Failed to fetch"));
+  });
+  window.matchMedia = () => ({ matches: false, addEventListener() {} });
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  seite.waehle(foto("x"));
+  await vi.advanceTimersByTimeAsync(9000);
+  netz = false;
+  for (let i = 0; i < 60 && !seite.state.wartetAufVerbindung; i++) await vi.advanceTimersByTimeAsync(2000);
+  expect(seite.$("liveTextFest").textContent).toContain("privater Text"); /* Kontrolle */
+  expect(seite.$("facts").textContent).toContain("Geheimes Hobby");
+
+  let sicht = "hidden";
+  Object.defineProperty(document, "visibilityState", { configurable: true, get: () => sicht });
+  try {
+    document.dispatchEvent(new Event("visibilitychange"));
+    await vi.advanceTimersByTimeAsync(4 * 60 * 1000);
+    sicht = "visible";
+    document.dispatchEvent(new Event("visibilitychange"));
+    await vi.advanceTimersByTimeAsync(20000);
+  } finally {
+    delete document.visibilityState;
+  }
+  expect(document.body.textContent).not.toContain("privater Text");
+  expect(document.body.textContent).not.toContain("Geheimes Hobby");
+});
+
+describe("Nachpruefung: Ablegen", () => {
+  const lege = (name, typ) => {
+    const ereignis = new Event("drop", { bubbles: true, cancelable: true });
+    ereignis.dataTransfer = { files: [new File(["x"], name, { type: typ })] };
+    document.querySelector(".file-drop").dispatchEvent(ereignis);
+  };
+  const warte = () => new Promise((r) => setTimeout(r, 80));
+
+  test.each([
+    ["notiz.pages", ""],
+    ["daten.bin", "application/octet-stream"],
+  ])("%s waehrend einer Analyse: Sie laeuft ungestoert weiter", async (name, typ) => {
+    seite = await ladeSeite();
+    seite.waehle(foto("x"));
+    await vi.waitFor(() => expect(seite.uploads()).toHaveLength(1), FRIST);
+    const durchgang = seite.state.requestId;
+    lege(name, typ);
+    await warte();
+    expect([seite.state.requestId, seite.$("status").textContent]).toEqual([durchgang, ""]);
+  });
+
+  test.each([
+    ["IMG_2.HEIC", ""],
+    ["IMG_2.jpg", "application/octet-stream"],
+  ])("%s ohne genauen Typ loest die laufende Analyse ab", async (name, typ) => {
+    seite = await ladeSeite();
+    seite.waehle(foto("x"));
+    await vi.waitFor(() => expect(seite.uploads()).toHaveLength(1), FRIST);
+    lege(name, typ);
+    await vi.waitFor(() => expect(seite.uploads()).toHaveLength(2), FRIST);
+  });
+
+  test.each(["uploadLaeuft", "wartetAufVerbindung"])("PDF bei %s: Die Meldung ueberschreibt nichts", async (lage) => {
+    seite = await ladeSeite();
+    seite.state[lage] = true;
+    seite.$("status").textContent = "erscheint automatisch";
+    lege("a.pdf", "application/pdf");
+    await warte();
+    expect(seite.$("status").textContent).toBe("erscheint automatisch");
+  });
+
+  it("PDF vor der Sprachdatei: Die Meldung kommt mit Text, nie als Kuerzel", async () => {
+    seite = await ladeSeite();
+    const mod = await import("../js/foto-auswahl.js");
+    let bereit;
+    const datei = new File(["x"], "a.pdf", { type: "application/pdf" });
+    mod.fotoAusAblage({ files: [datei] }, new Promise((r) => (bereit = r)));
+    await warte();
+    expect(seite.$("status").textContent).toBe("");
+    bereit();
+    await warte();
+    expect(seite.$("status").textContent).toContain(TEXTE.en["error.invalidFormat"]);
+  });
+});
+
+describe("Nachpruefung: Sprachwechsel und wartendes Foto", () => {
+  const knopf = (s) => document.querySelector(`.sprach-knopf[data-lang="${s}"]`);
+
+  it("Wechsel nach der Fotowahl abgebrochen: Das Foto geht gleich hinaus", async () => {
+    seite = await ladeSeite((u) => (u.includes("/locales/de") ? new Promise(() => {}) : undefined));
+    knopf("de").click();
+    seite.waehle(foto("x"));
+    await new Promise((r) => setTimeout(r, 200));
+    expect(seite.uploads()).toHaveLength(0);
+    knopf("en").click();
+    await vi.waitFor(() => expect(seite.uploads()).toHaveLength(1), { timeout: 3000 });
+    expect(JSON.parse(seite.uploads()[0].optionen.body).lang).toBe("en");
+  });
+
+  it("ein zweiter Wechsel waehrend des Wartens: Das Foto wartet auch auf ihn", async () => {
+    seite = await ladeSeite();
+    let ersterFertig, zweiterFertig;
+    seite.state.sprachwechsel = new Promise((r) => (ersterFertig = r));
+    seite.waehle(foto("x"));
+    await new Promise((r) => setTimeout(r, 200));
+    seite.state.sprachwechsel = new Promise((r) => (zweiterFertig = r));
+    ersterFertig();
+    await new Promise((r) => setTimeout(r, 300));
+    expect(seite.uploads()).toHaveLength(0);
+    zweiterFertig();
+    await vi.waitFor(() => expect(seite.uploads()).toHaveLength(1), FRIST);
+  });
+});
+
+it("Nachpruefung: fertig waehrend des App-Wechsels, der Live-Text tippt zu Ende", async () => {
+  const anfang = "Hallo du, das ist der lange Text der KI. ";
+  let fertig = false;
+  seite = await ladeSeite((u) => {
+    if (!u.includes("/api/job-status")) return undefined;
+    if (fertig) return antwort({ status: "done", result: ergebnis(anfang + "Und das ist der Schluss.") });
+    return antwort({ status: "processing", liveText: anfang, tippAnlaufMs: 0 });
+  });
+  const live = () => document.getElementById("liveTextFest").textContent;
+  seite.waehle(foto("x"));
+  await vi.waitFor(() => expect(live().length).toBeGreaterThan(10), FRIST);
+  const gesehen = [];
+  const beobachter = new MutationObserver(() => gesehen.push(live()));
+  beobachter.observe(document.body, { subtree: true, childList: true, characterData: true });
+  sichtbar("hidden");
+  seite.state.lastPollOk = Date.now() - 20000;
+  fertig = true;
+  sichtbar("visible");
+  await vi.waitFor(() => expect(gesehen.some((s) => s.includes("der Schluss"))).toBe(true), FRIST);
+  beobachter.disconnect();
+});
+
+describe("Abnahme des Umbaus (22.12.2026)", () => {
+  it("Realitaets-Check vor der Sprachdatei abgeschickt: Danach stehen dort echte Texte", async () => {
+    let da = false;
+    uhrStellen();
+    const laden = ladeSeite((u) => {
+      if (u.includes("/locales/en") && !da) return antwort({}, 404);
+      if (u.includes("/api/stats")) return antwort({ realitaetsCheck: { eingaben: 5000, mittelProzent: 61 } });
+      if (u.includes("/api/job-status")) return antwort({ status: "done", result: ergebnis("PROFIL") });
+      return undefined;
+    });
+    let bereit = false;
+    laden.then(() => (bereit = true));
+    while (!bereit) await vor(50);
+    seite = await laden;
+    (await import("../js/auftrag-speicher.js")).storeJobId("ALT", "ticket");
+    (await import("../js/api.js")).resumeQueueJob();
+    await vor(2000); /* vorher holt die Seite die Texte noch zweimal */
+    document
+      .querySelectorAll("#rcZeilen .rc-optionen, #rcZeilen .rc-zeile")
+      .forEach((z) => z.querySelector("button")?.click());
+    seite.$("rcAbsenden").click();
+    expect(seite.$("rcAntwort").textContent).toContain("rc.antwort.perfekt");
+    da = true;
+    await vor(70000);
+    expect(seite.$("rcAntwort").innerHTML).toBe(TEXTE.en["rc.antwort.perfekt"]);
+    expect(document.getElementById("realCheck").textContent).not.toMatch(/\{\{|<strong|rc\.[a-z]/);
+  });
+
+  it("die Vorschau bekommt ihren Alternativtext nach", async () => {
+    let da = false;
+    uhrStellen();
+    const laden = ladeSeite((u) => (u.includes("/locales/en") && !da ? antwort({}, 404) : undefined));
+    let bereit = false;
+    laden.then(() => (bereit = true));
+    while (!bereit) await vor(50);
+    seite = await laden;
+    const bild = document.createElement("img");
+    bild.alt = "preview.alt";
+    seite.$("imagePreview").append(bild);
+    seite.$("facts").innerHTML = "<p>rc.duWert</p>"; /* Text mit Platzhalter: nie roh zeigen */
+    da = true;
+    await vor(70000);
+    expect(bild.alt).toBe(TEXTE.en["preview.alt"]);
+    expect(seite.$("facts").textContent).not.toContain("{{");
+  });
+
+  it("ohne Sprachdatei bleibt der deutsche Text mit Auszeichnung im HTML stehen", async () => {
+    document.body.innerHTML = '<p data-i18n-html="gibt.es.nicht">Text aus dem <strong>HTML</strong></p>';
+    (await import("../js/i18n.js")).applyTranslations();
+    expect(document.querySelector("p").textContent).toBe("Text aus dem HTML");
+  });
+
+  it("das Demo-Bild behaelt beim Sprachwechsel seine Cache-Kennung", async () => {
+    seite = await ladeSeite();
+    const bild = document.querySelector("[data-i18n-src]");
+    const kennung = bild.getAttribute("src").split("?")[1];
+    expect(kennung).toMatch(/^v=\d{10}$/);
+    document.querySelector('.sprach-knopf[data-lang="de"]').click();
+    await vi.waitFor(() => expect(document.documentElement.lang).toBe("de"), FRIST);
+    expect(bild.getAttribute("src")).toBe(`${TEXTE.de[bild.dataset.i18nSrc]}?${kennung}`);
+  });
+
+  it("scheitert das Zeichnen spaet, bleibt kein halbes Profil neben der Meldung", async () => {
+    const kaputt = ergebnis("PROFIL");
+    for (const p of Object.values(kaputt.profiles)) p.manipulation_triggers = [{ toString: null, valueOf: null }];
+    seite = await ladeSeite((u) =>
+      u.includes("/api/job-status") ? antwort({ status: "done", result: kaputt }) : undefined
+    );
+    seite.waehle(foto("x"));
+    await vi.waitFor(() => expect(seite.$("status").textContent.length).toBeGreaterThan(5), FRIST);
+    for (const id of ["facts", "privacy", "gpsMap", "targeting", "dataValue", "simulation"]) {
+      expect([id, seite.$(id)?.innerHTML]).toEqual([id, ""]);
+    }
+    expect(seite.state.lastData).toBeNull();
+  });
+});
+
+/* Schluss-Audit 22.12.2026, S1-K02 bis S1-K04. */
+describe("Wartendes wird mit seinem Anlass verworfen", () => {
+  const weg = () => Promise.reject(new TypeError("Failed to fetch"));
+  const bisGewartetWird = async () => {
+    for (let i = 0; i < 40 && !seite.state.wartetAufVerbindung; i++) await vor(2000);
+    expect(seite.state.wartetAufVerbindung).toBe(true);
+  };
+
+  it("neues Foto waehrend der Ortsabfrage: der Ort des vorigen erscheint nie", async () => {
+    let gezeichnet = 0;
+    const karte = { remove() {}, setView: () => karte, attributionControl: { setPrefix() {} } };
+    seite = await ladeSeite((u, o) => {
+      if (u.includes("nominatim"))
+        return new Promise((_f, nein) => {
+          o.signal?.addEventListener("abort", () => nein(new DOMException("x", "AbortError")));
+        });
+      if (u.includes("/api/job-status") && u.includes("AUFTRAG-1"))
+        return antwort({ status: "done", result: ergebnis("ERSTES") });
+    });
+    globalThis.L = {
+      map: () => karte,
+      tileLayer: () => ({ addTo: () => (gezeichnet += 1) }),
+      divIcon: () => 1,
+      marker: () => ({ addTo() {} }),
+    };
+    const exif = await import("../js/exif.js");
+    const gps = { latitude: 48.2, longitude: 16.37 };
+    exif.prepareImage.mockImplementationOnce(async () => ({
+      imageBase64: "QQ==",
+      exif: {},
+      gps,
+      mimeType: "image/jpeg",
+    }));
+    seite.waehle(foto("a"));
+    await vi.waitFor(() => expect(document.querySelector(".verdict-text")).toBeTruthy(), FRIST);
+    seite.waehle(foto("b"));
+    await new Promise((f) => setTimeout(f, 400));
+    expect([gezeichnet, seite.$("gpsMap").textContent.trim()]).toEqual([0, ""]);
+  });
+
+  it("die Zustellfrist laeuft ab, waehrend die Seite auf die Verbindung wartet: Meldung statt Zusage", async () => {
+    let netz = false;
+    seite = await ladeSeite((u) => {
+      if (u.includes("/api/job-status")) return netz ? antwort({ status: "done", result: ergebnis("ALT") }) : weg();
+    });
+    const speicher = await import("../js/auftrag-speicher.js");
+    const { resumeQueueJob } = await import("../js/api.js");
+    uhrStellen();
+    speicher.storeJobId("ALT", "ticket");
+    speicher.markiereErgebnisZustellung();
+    await vor(14 * 60000);
+    resumeQueueJob();
+    await bisGewartetWird();
+    await vor(3 * 60000);
+    netz = true;
+    await vor(30000);
+    expect(seite.state.wartetAufVerbindung).toBe(false);
+    expect(seite.$("scanAnim").classList.contains("active")).toBe(false);
+    expect(seite.$("status").textContent).toContain(TEXTE.en["error.queueAbandoned"]);
+    expect(document.querySelector(".verdict-text")).toBeNull();
+    expect(seite.meldungen().filter((m) => m.includes("zustellfrist"))).toHaveLength(1);
+  });
+
+  it.each([[false], [true]])(
+    "Beast-Umschalter in der Verbindungspause (%s): kein Auge, danach wechselnde Zeilen",
+    async (um) => {
+      let netz = true;
+      seite = await ladeSeite((u) => {
+        if (!u.includes("/api/job-status")) return undefined;
+        return netz ? antwort({ status: "processing", liveText: "Hallo du, kurzer Text.", tippAnlaufMs: 0 }) : weg();
+      });
+      window.matchMedia = () => ({ matches: false, addEventListener() {} });
+      uhrStellen();
+      seite.waehle(foto("x"));
+      await vor(6000);
+      netz = false;
+      await bisGewartetWird();
+      const schalter = seite.$("biasSwitch");
+      for (const an of um ? [true, false] : []) {
+        schalter.checked = an;
+        schalter.dispatchEvent(new Event("change"));
+        await vor(3000);
+        expect(seite.$("scanAnim").classList.contains("active")).toBe(false);
+      }
+      netz = true;
+      await vor(14000);
+      const zeilen = new Set();
+      for (let i = 0; i < 8; i++) {
+        await vor(2600);
+        zeilen.add(seite.$("scanText").textContent);
+      }
+      expect(zeilen.size).toBeGreaterThan(2);
+    }
+  );
 });

@@ -19,9 +19,6 @@ const { modellEinstellungen, wirksameZeitgrenzeMs } = require("./config");
 const { kurzauftragFuer, WERBE_SCHEMA } = require("./kurzauftrag");
 const { loadPrompts } = require("./i18n");
 const { parseSafely } = require("./json-repair");
-/* AUFGETEILT 31.08.2026: Das Auseinandernehmen der Antworten steht jetzt in
-   einer eigenen Datei — reine Funktionen, kein Netz, kein Zustand. */
-
 /* DRITTER SCHNITT 31.08.2026: Der Netzzugriff liegt in einer eigenen Datei.
    Sie ruft nichts von hier auf — die Richtung stimmt. */
 const {
@@ -44,10 +41,11 @@ const {
 const { meldungOhneInhalt } = require("./protokoll-ohne-inhalt");
 
 const { extrahiereLiveText, escapeXml, ohneWerbeAbsagen } = require("./mistral-antwort");
-const { fehlendeTeile, ergaenze, istAbsage, ohneAbsageFazit } = require("./mistral-nachfrage");
+const { dasVollstaendigere, fehlendeTeile, ergaenze } = require("./mistral-nachfrage");
+const { istAbsage, ohneAbsageFazit } = require("./mistral-absage");
 const { baueErgebnis } = require("./mistral-ergebnis");
 const { WERBE_ANFORDERUNG } = require("./minor-safety");
-const { kindBis13 } = require("./alters-auslese");
+const { kindBis13 } = require("./alters-obergrenze");
 
 /** Fuer den Werbe-Auftrag: Beginnt die Altersspanne bei 13 oder darunter?
    Gelesen wird der Altersanker, nie die Karte: Dort steht auch der Beleg-Satz
@@ -170,7 +168,7 @@ async function frageMitNeuversuch(frage, onLiveText, remainingBudget) {
   try {
     const parsed = await mitEinemNeuversuchBeiAbbruch(ersterVersuch, zweiterVersuch);
     if (!zweiterVersuchLief && neuversuchNachLeererAntwort(parsed, remainingBudget)) return await zweiterVersuch();
-    return parsed || aufgehoben;
+    return dasVollstaendigere(aufgehoben, parsed);
   } catch (err) {
     if (aufgehoben) return aufgehoben;
     throw err;
@@ -209,6 +207,10 @@ async function ergaenzeFehlendeKarten(parsed, prompts, frage) {
     if (!nachgeliefert) return;
     ohneAbsageFazit(nachgeliefert);
     ergaenze(parsed, nachgeliefert);
+    /* Was jetzt noch fehlt, bleibt leer: ins Protokoll, nur die Namen (S3-K04). */
+    const nochImmer = fehlendeTeile(parsed);
+    if (nochImmer.standard.length + nochImmer.beast.length === 0) return;
+    meldeNachfrage("incomplete-final", { missingStandard: nochImmer.standard, missingBeast: nochImmer.beast });
   } catch (err) {
     meldeNachfrage("incomplete-retry-failed", { error: meldungOhneInhalt(/** @type {Fehler} */ (err)) });
   }

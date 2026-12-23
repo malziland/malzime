@@ -20,6 +20,7 @@ const holeJson = (adresse) => mitFrist(hole(adresse), SPRACHDATEI_FRIST_MS);
    Sichtbarwerden wecken vorher (waitForNextPoll). Vorher zeigte die Seite bis
    zum Neuladen technische Schluessel statt Texten. */
 const ZWEITER_VERSUCH_NACH_MS = 1000;
+const ERGEBNIS_WARTET_MS = 5000;
 const WEITERE_VERSUCHE_NACH_MS = [3000, 5000, 10000, 20000, 30000, 60000, 60000, 60000];
 /** @param {string} adresse */
 const holeMitZweitemVersuch = (adresse) =>
@@ -31,7 +32,28 @@ export const SPRACHDATEI_SPAET = "malzime-sprachdatei-spaet";
 let strings = {};
 let lang = "de";
 let texteDa = false; /* eine Sprachdatei ist geladen */
+/* Solange keine da ist: die deutschen Texte bis zum Profil aus der Seite
+   (index.html, #ersatzTexte). Ohne sie stand im Netzausfall ein Kuerzel wie
+   „error.networkError“ da (Schluss-Audit 22.12.2026, S1-K01). */
+/** Lange Saetze sind in der Seite umbrochen; gezeigt werden sie in einer Zeile.
+ * @param {HTMLElement} el */
+const einzeilig = (el) => (el.textContent ?? "").trim().replace(/\s+/g, " ");
+const ersatztexte = () => {
+  const vorlage = /** @type {HTMLTemplateElement|null} */ (document.getElementById("ersatzTexte"));
+  return /** @type {HTMLElement[]} */ (vorlage ? [...vorlage.content.children] : []);
+};
+/** @param {string} key */
+const ersatzText = (key) => {
+  const el = ersatztexte().find((e) => e.dataset.ersatz === key);
+  return el && einzeilig(el);
+};
+/** Zu welchem Schluessel gehoert dieser Ersatztext? Damit er uebersetzt wird,
+ * sobald die Sprachdatei da ist (sprachumschalter.js).
+ * @param {string} text */
+export const schluesselZuErsatztext = (text) => ersatztexte().find((el) => einzeilig(el) === text)?.dataset.ersatz;
 let wahlNr = 0; /* zaehlt jede Sprachwahl, siehe setLanguage */
+/** Beendet das Warten einer ueberholten Wahl sofort. */
+let wahlBeenden = () => {};
 
 /**
  * Initialisiert das i18n-System.
@@ -61,6 +83,7 @@ export async function initI18n() {
 
     laden = holeMitZweitemVersuch(`/locales/${lang}.json`);
     strings = await mitFrist(laden, SPRACHDATEI_FRIST_MS);
+    texteDa = true;
   } catch (err) {
     /* Manifest oder Locale nicht ladbar — App läuft mit HTML-Fallback-Texten weiter */
     console.warn("[i18n] Failed to load locale, using HTML fallback");
@@ -81,22 +104,50 @@ export async function initI18n() {
 /** @param {Promise<Record<string, string|string[]>>} laden der noch offene oder gescheiterte erste Abruf
  * @param {string} fuer */
 async function reicheTexteNach(laden, fuer) {
-  let geladen = await laden.catch(() => null);
-  for (const pause of WEITERE_VERSUCHE_NACH_MS) {
-    if (geladen || texteDa || lang !== fuer) break;
-    await waitForNextPoll(pause);
-    geladen = await holeJson(`/locales/${fuer}.json`).catch(() => null);
+  /* Haengt der erste Abruf nur, laufen die weiteren trotzdem; kommt er doch
+     noch, gilt er sofort. Scheitert er, entscheidet er nichts. */
+  const erster = laden.catch(() => new Promise(() => {}));
+  const url = `/locales/${fuer}.json`;
+  let geladen = null;
+  for (let nr = 0; nr < WEITERE_VERSUCHE_NACH_MS.length && !geladen && !texteDa && lang === fuer;) {
+    const pause = WEITERE_VERSUCHE_NACH_MS[nr];
+    const beginn = Date.now();
+    geladen = await Promise.race([erster, waitForNextPoll(pause).then(() => null)]);
+    /* Vorzeitig geweckt (App-Wechsel, wieder online): zaehlt nicht als Versuch. */
+    if (Date.now() - beginn >= pause - 50) nr++;
+    geladen = geladen || (await Promise.race([erster, holeJson(url).catch(() => null)]));
   }
   if (texteDa || lang !== fuer) return; /* inzwischen umgeschaltet, auch hin und zurueck */
   if (!geladen) {
-    lang = "de"; /* kommt nicht mehr: Die Seite steht auf Deutsch */
+    /* Kommt vorerst nicht: Die Seite steht auf Deutsch und bleibt es, denn ein
+       Foto kann inzwischen auf Deutsch hinausgegangen sein. */
+    lang = "de";
+    const nochEinmal = () => {
+      if (!texteDa) reicheTexteNach(hole("/locales/de.json"), "de");
+    };
+    window.addEventListener("online", nochEinmal, { once: true });
     return;
   }
+  spaetUebernehmen(geladen);
+}
+
+/** @param {Record<string, string|string[]>} geladen */
+function spaetUebernehmen(geladen) {
   strings = geladen;
   texteDa = true;
   document.documentElement.lang = lang;
   applyTranslations();
   document.dispatchEvent(new Event(SPRACHDATEI_SPAET));
+}
+
+/** Vor dem fertigen Profil: Fehlt die Sprachdatei noch, wird sie jetzt geholt,
+ * denn das Netz ist gerade da. Sonst staenden dort Dutzende Kuerzel (N2-K01).
+ * Wartet hoechstens ERGEBNIS_WARTET_MS; wirft nie. */
+export async function texteAbwarten() {
+  if (texteDa) return;
+  const fuer = lang;
+  const geladen = await mitFrist(holeMitZweitemVersuch(`/locales/${fuer}.json`), ERGEBNIS_WARTET_MS).catch(() => null);
+  if (geladen && !texteDa && lang === fuer) spaetUebernehmen(geladen);
 }
 
 /**
@@ -116,16 +167,19 @@ export async function setLanguage(neu) {
   /* Es gilt die zuletzt GEKLICKTE Sprache, nicht die zuletzt geladene. Auch die
      Wahl der stehenden Sprache zaehlt: Sie beendet einen offenen Wechsel. */
   const meineWahl = ++wahlNr;
+  wahlBeenden();
   if (!neu || neu === lang) return false;
   let geladen;
   try {
-    geladen = await holeJson(`/locales/${neu}.json`);
+    /** @type {Promise<null>} */
+    const ueberholt = new Promise((fertig) => (wahlBeenden = () => fertig(null)));
+    geladen = await Promise.race([holeJson(`/locales/${neu}.json`), ueberholt]);
   } catch (_err) {
     if (meineWahl !== wahlNr) return null;
     console.warn("[i18n] Sprachdatei nicht ladbar, bleibe bei", lang);
     return false;
   }
-  if (meineWahl !== wahlNr) return null;
+  if (meineWahl !== wahlNr || !geladen) return null;
   strings = geladen;
   texteDa = true;
   lang = neu;
@@ -141,6 +195,7 @@ export async function setLanguage(neu) {
  * t("footer.copy", { year: 2026 })   → "© 2026 malziME • powered by malziland"
  * t("scan.messages")                 → ["Gesicht erkannt…", ...]
  * t("nicht.vorhanden")               → "nicht.vorhanden" (Key als Fallback)
+ * Ohne Sprachdatei: der deutsche Ersatztext aus der Seite, wenn es ihn gibt.
  *
  * Zwei Schluessel sind Listen, alle anderen ein Text.
  *
@@ -160,7 +215,7 @@ export async function setLanguage(neu) {
  * @returns {string|string[]}
  */
 export function t(key, params) {
-  const value = strings[key];
+  const value = strings[key] ?? (texteDa ? undefined : ersatzText(key));
   if (value === undefined) return key;
   if (Array.isArray(value)) return value;
 
@@ -219,8 +274,9 @@ export function applyTranslations() {
     const key = /** @type {string} */ (el.getAttribute("data-i18n-src"));
     const pfad = t(key);
     if (pfad !== key) {
-      const buster = (el.getAttribute("src") || "").split("?")[1];
-      el.setAttribute("src", buster ? `${pfad}?${buster}` : pfad);
+      /* Die Cache-Kennung ist eine Zahl; nur als solche geht sie weiter. */
+      const buster = Number((el.getAttribute("src") || "").split("?v=")[1]);
+      el.setAttribute("src", buster ? `${pfad}?v=${buster}` : /** @type {string} */ (pfad));
     }
   });
 
@@ -251,8 +307,9 @@ export function applyTranslations() {
      Safe because strings come from our own locale files, not user input. */
   document.querySelectorAll("[data-i18n-html]").forEach((el) => {
     const key = /** @type {string} */ (el.getAttribute("data-i18n-html"));
-    const text = t(key);
-    if (text !== key) el.innerHTML = text;
+    /* Direkt aus der Sprachdatei, nie der Schluessel aus der Seite. */
+    const text = strings[key];
+    if (typeof text === "string") el.innerHTML = text;
   });
 
   /* ZULETZT — die Reihenfolge ist wesentlich. Der Block darüber ersetzt ganze

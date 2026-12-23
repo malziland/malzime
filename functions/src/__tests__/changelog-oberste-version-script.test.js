@@ -17,7 +17,7 @@
 const { spawnSync } = require("child_process");
 const path = require("path");
 
-const SKRIPT = path.join(__dirname, "..", "..", "..", "scripts", "changelog-oberste-version.sh");
+const SKRIPTE = path.join(__dirname, "..", "..", "..", "scripts");
 
 /* Ein CHANGELOG, der deutlich groesser ist als ein Pipe-Puffer (64 KB). */
 function grosserChangelog(oberste) {
@@ -31,7 +31,8 @@ function grosserChangelog(oberste) {
    Ende. Auf dem Mac beendet das Signal den Schreiber lautlos — ohne `trap` bliebe
    der Fehler hier unsichtbar (Rueckbauprobe 08.09.2026: erst mit trap rot). */
 function lauf(eingabe, args = []) {
-  return spawnSync("sh", ["-c", 'trap "" PIPE; exec sh "$0" "$@"', SKRIPT, ...args], {
+  return spawnSync("sh", ["-c", 'trap "" PIPE; exec sh ./changelog-oberste-version.sh "$@"', "sh", ...args], {
+    cwd: SKRIPTE,
     input: eingabe,
     encoding: "utf8",
     maxBuffer: 16 * 1024 * 1024,

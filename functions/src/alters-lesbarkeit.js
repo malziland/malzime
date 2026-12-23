@@ -81,6 +81,14 @@ const PLATZHALTER_NACKT =
 const ALTERSWORT =
   /(?<!\p{L})(?:jahre|jahren|years?|yrs|spanne|range|under-?age)(?!\p{L})|(?<!\p{L})minors?(?=\s*(?:[.,;:!?)]|$))|(?<!\p{L})(?:geboren|jahrgang|born)(?!\p{L})[^.!?\d]{0,12}(?:19|20)\d\d(?!\d)|(?<!\p{L})(?:geb|jg|jhg|jahrg)\.\s*(?:19|20)\d\d(?!\d)|j\u00e4hrig/iu;
 
+/* Das Wort fuer "Jahre" in anderen Sprachen ("treize ans", "trece a\u00f1os"): Die
+   Zahlwoerter dazu kennt die Auslese nicht. Damit ist es ein Altersversuch ohne
+   lesbares Alter, und der Schutz greift (Schluss-Audit 22.12.2026, S3-K05).
+   Kurze Woerter, die es auch auf Deutsch oder Englisch gibt ("ans", "let"),
+   zaehlen nur am Ende eines Satzteils, vor einer Klammer oder einem Zusatz wie "environ". */
+const JAHRE_FREMD =
+  /(?<!\p{L})(?:a\u00f1os|anos|jaar|godina|vuotta|\u00e9ves|ya\u015f\p{L}*|\u043b\u0435\u0442|\u0433\u043e\u0434\p{L}*|\u0440\u043e\u043a\p{L}*|\u03b5\u03c4\u03ce\u03bd|\u03c7\u03c1\u03bf\u03bd\u03ce\u03bd|(?:ans|anni|ani|let|lat|\u00e5r)(?=\s*(?:[.,;:!?()]|$)|\s+(?:environ|et\s+demi|gammal|gammel)(?!\p{L})))(?!\p{L})|\u5c81|\u6b73|\uc0b4|\u0633\u0646\u0629/iu;
+
 /** @param {unknown} text
  * @returns {string} */
 function pruefText(text) {
@@ -102,7 +110,7 @@ function hatAltersPlatzhalter(text) {
    @param {unknown} text */
 function istAlterUnlesbar(text) {
   const s = pruefText(text);
-  return hatAltersPlatzhalter(s) || (ALTERSWORT.test(s) && untereAltersgrenze(s) === null);
+  return hatAltersPlatzhalter(s) || ((ALTERSWORT.test(s) || JAHRE_FREMD.test(s)) && untereAltersgrenze(s) === null);
 }
 
 /** Hat der Text ein lesbares Alter? Dieselbe Auslese wie der Filter — "lesbar"
@@ -152,8 +160,8 @@ function hatKleineZahl(s) {
    @param {unknown} text */
 function hatAltersversuch(text) {
   const s = pruefText(text);
-  if (hatAltersPlatzhalter(s) || ALTERSWORT.test(s) || ALTERSWORT_KURZ.test(s) || kategorieAlter(s) !== null)
-    return true;
+  if (hatAltersPlatzhalter(s) || ALTERSWORT.test(s) || ALTERSWORT_KURZ.test(s)) return true;
+  if (JAHRE_FREMD.test(s) || kategorieAlter(s) !== null) return true;
   return hatKleineZahl(s) || VERSUCHSWOERTER.some((re) => re.test(s));
 }
 

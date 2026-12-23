@@ -125,7 +125,7 @@ PRUEFJOBS_NACHTS = {
 VERTRAG_SUMMEN = {
     "sicherheit-nachts.yml": "1268ed27f9e16cf0",
     "libheif-bau.yml": "39f0db0be0a0a3e0",
-    "ci.yml": "d732c3a5833df01c",
+    "ci.yml": "62eb762dbab8a0d3",
     "release.yml": "1fd803f6e5167738",
     "dependabot-automerge.yml": "df4eb0944834a25b",
     "dependabot.yml": "204892976a7df7e5",
@@ -448,15 +448,15 @@ JEST_EINSTELLUNG = {
 }
 EINSTELLUNG_SUMMEN = {
     "vitest.config.js": "1851f0fc6e40147a",
-    "playwright.config.js": "c16cec286c14a22d",
-    "eslint.config.mjs": "0157308a05872fd5",
-    "functions/eslint.config.js": "a9bb3c62bbde22e9",
+    "playwright.config.js": "8e3a7188b8ab48bd",
+    "eslint.config.mjs": "876c7d243a4091c0",
+    "functions/eslint.config.js": "53e0b59db1d02ea8",
     ".prettierignore": "ee7c566a5bcc22f7",
     # P6-K03 (21.12.2026): `"requirePragma": true` darin, und Prettier prueft
     # nichts mehr und meldet trotzdem "All matched files use Prettier code style!".
     ".prettierrc": "60c6d92e0206d2b9",
     "functions/.prettierrc": "60c6d92e0206d2b9",
-    "functions/jest.setup.js": "b938133bac01c11a",
+    "functions/jest.setup.js": "c5dd2d2cd3951ce3",
     # Typpruefung (22.12.2026): `"strict": false` oder ein `"exclude"` hier, und
     # sie meldet weiter 0 Funde.
     "scripts/typen/tsconfig.json": "5de056d276598afe",

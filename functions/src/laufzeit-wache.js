@@ -179,17 +179,10 @@ async function schreibeZustand(daten) {
   }
 }
 
-/**
- * Prueft die Laufzeit und meldet, wenn die Auffaelligkeit anhaelt.
- *
- * `melder` bekommt den fertigen Text — dieselbe Trennung wie in
- * `handle-erinnerung.js`: Die Wache entscheidet WAS gemeldet wird, nicht WIE.
- * @param {{ melder?: Melder|null, jetzt?: number }} [optionen]
- */
-async function pruefeLaufzeit({ melder, jetzt = Date.now() } = {}) {
-  let tage;
+/** Die Tageshistorie, oder null (mit Fehlerzeile), wenn sie nicht lesbar ist. */
+async function leseHistorie() {
   try {
-    tage = await mitZeitgrenze(tagesHistorie());
+    return await mitZeitgrenze(tagesHistorie());
   } catch (fehler) {
     /* P5-K03: Vorher kam hier still eine leere Liste an, und die Wache meldete
        "zu wenige Analysen" — wie in Ferien. */
@@ -202,8 +195,50 @@ async function pruefeLaufzeit({ melder, jetzt = Date.now() } = {}) {
         hinweis: "Ohne die Tageshistorie (stats/laufzeit-tage) sieht die Wache keine Verlangsamung.",
       })
     );
-    return { gemeldet: false, grund: "historie-unlesbar" };
+    return null;
   }
+}
+
+/** Liest den Zustand der Wache; `lesbar` false (mit Fehlerzeile), wenn es misslingt.
+   @returns {Promise<{ zustand: { auffaelligSeit?: string|null, gemeldetAm?: string|null }, lesbar: boolean }>} */
+async function leseZustand() {
+  try {
+    const snap = await datenbank().doc(ZUSTAND_DOKUMENT).get();
+    return { zustand: (snap.exists && snap.data()) || {}, lesbar: true };
+  } catch (fehler) {
+    /* BEFUND 01.09.2026 (Runde 7, K-10): Hier stand ein stummes catch mit dem
+       Kommentar "nur einmalig nicht gemeldet". Das stimmt fuer einen einzelnen
+       Fehlgriff. Bleibt das Dokument dauerhaft unlesbar — Rechte, ein
+       geloeschtes Dokument, ein Namenswechsel —, faengt der Zaehler JEDEN Tag
+       wieder bei 1 an und erreicht ANHALTEND_TAGE nie: Die Wache schweigt
+       fuer immer, ohne dass irgendwo etwas rot wird. Genau die Fehlerform, vor
+       der diese Wache schuetzen soll. Jetzt wird der Ausfall gemeldet. */
+    console.error(
+      JSON.stringify({
+        severity: "ERROR",
+        step: "laufzeit-wache",
+        grund: "zustand-unlesbar",
+        dokument: ZUSTAND_DOKUMENT,
+        fehler: /** @type {Fehler} */ (fehler)?.message || String(fehler),
+        hinweis:
+          "Ohne Zustand weiss die Wache nicht, ob sie einen Einbruch schon gemeldet hat — " +
+          "sie meldet ihn dann taeglich.",
+      })
+    );
+    return { zustand: {}, lesbar: false };
+  }
+}
+
+/**
+ * Prueft die Laufzeit und meldet, wenn die Auffaelligkeit anhaelt.
+ *
+ * `melder` bekommt den fertigen Text — dieselbe Trennung wie in
+ * `handle-erinnerung.js`: Die Wache entscheidet WAS gemeldet wird, nicht WIE.
+ * @param {{ melder?: Melder|null, jetzt?: number }} [optionen]
+ */
+async function pruefeLaufzeit({ melder, jetzt = Date.now() } = {}) {
+  const tage = await leseHistorie();
+  if (!tage) return { gemeldet: false, grund: "historie-unlesbar" };
   /* Die Zeitgrenze kommt aus dem Einstellungssatz. Ohne Satz kann die Wache
      nicht bewerten — sie meldet das, statt gegen eine erfundene Grenze zu
      messen. */
@@ -219,34 +254,7 @@ async function pruefeLaufzeit({ melder, jetzt = Date.now() } = {}) {
   const befund = bewerte(tage, wirksameZeitgrenzeMs(werte.singleLargeTimeoutMs, modell || MISTRAL_MODEL), abDatum);
   const heute = new Date(jetzt).toISOString().slice(0, 10);
 
-  /** @type {{ auffaelligSeit?: string|null, gemeldetAm?: string|null }} */
-  let zustand = {};
-  let zustandLesbar = true;
-  try {
-    const snap = await datenbank().doc(ZUSTAND_DOKUMENT).get();
-    if (snap.exists) zustand = snap.data() || {};
-  } catch (fehler) {
-    /* BEFUND 01.09.2026 (Runde 7, K-10): Hier stand ein stummes catch mit dem
-       Kommentar "nur einmalig nicht gemeldet". Das stimmt fuer einen einzelnen
-       Fehlgriff. Bleibt das Dokument dauerhaft unlesbar — Rechte, ein
-       geloeschtes Dokument, ein Namenswechsel —, faengt der Zaehler JEDEN Tag
-       wieder bei 1 an und erreicht ANHALTEND_TAGE nie: Die Wache schweigt
-       fuer immer, ohne dass irgendwo etwas rot wird. Genau die Fehlerform, vor
-       der diese Wache schuetzen soll. Jetzt wird der Ausfall gemeldet. */
-    zustandLesbar = false;
-    console.error(
-      JSON.stringify({
-        severity: "ERROR",
-        step: "laufzeit-wache",
-        grund: "zustand-unlesbar",
-        dokument: ZUSTAND_DOKUMENT,
-        fehler: /** @type {Fehler} */ (fehler)?.message || String(fehler),
-        hinweis:
-          "Ohne Zustand weiss die Wache nicht, ob sie einen Einbruch schon gemeldet hat — " +
-          "sie meldet ihn dann taeglich.",
-      })
-    );
-  }
+  const { zustand, lesbar } = await leseZustand();
 
   if (!befund.auffaellig) {
     /* Erholung: Zaehler zuruecksetzen, damit ein spaeterer Einbruch wieder
@@ -270,10 +278,17 @@ async function pruefeLaufzeit({ melder, jetzt = Date.now() } = {}) {
     return { gemeldet: false, grund: "schon-gemeldet", zahlen: befund.zahlen };
   }
 
+  return meldeEinbruch(befund, { melder, heute, seit: zustand.auffaelligSeit || heute, lesbar });
+}
+
+/** Einen anhaltenden Einbruch festhalten, melden und als gemeldet vermerken.
+   @param {ReturnType<typeof bewerte>} befund
+   @param {{ melder?: Melder|null, heute: string, seit: string, lesbar: boolean }} lage
+     lesbar: der Zustand der Wache liess sich lesen */
+async function meldeEinbruch(befund, { melder, heute, seit, lesbar }) {
   /* 07.10.2026: Laesst sich der Einbruch nicht FESTHALTEN, gilt das wie ein
      unlesbarer Zustand: gemeldet wird trotzdem, mit dem Ausfall im Grund. */
-  const seit = zustand.auffaelligSeit || heute;
-  if (!(await schreibeZustand({ auffaelligSeit: seit }))) zustandLesbar = false;
+  const festgehalten = await schreibeZustand({ auffaelligSeit: seit });
 
   const text = baueMeldung(befund);
   if (!(await zugestellt(melder, text))) {
@@ -281,7 +296,7 @@ async function pruefeLaufzeit({ melder, jetzt = Date.now() } = {}) {
        wieder. Die Fehlerzeile dazu schreibt notify.js. */
     return { gemeldet: false, grund: "nicht-zugestellt", zahlen: befund.zahlen };
   }
-  if (!zustandLesbar) return { gemeldet: true, grund: "zustand-unlesbar", text, zahlen: befund.zahlen };
+  if (!lesbar || !festgehalten) return { gemeldet: true, grund: "zustand-unlesbar", text, zahlen: befund.zahlen };
   await schreibeZustand({ auffaelligSeit: seit, gemeldetAm: heute });
   return { gemeldet: true, grund: befund.grund, text, zahlen: befund.zahlen };
 }

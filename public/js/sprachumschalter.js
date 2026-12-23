@@ -17,7 +17,7 @@
  * Prüfung, Transaktion und Missbrauchsdeckel.
  */
 
-import { t, getLanguage, setLanguage, SPRACHDATEI_SPAET } from "./i18n.js";
+import { t, getLanguage, schluesselZuErsatztext, setLanguage, SPRACHDATEI_SPAET } from "./i18n.js";
 import { state } from "./state.js";
 import { statusNeuSchreiben, setStatus } from "./ui.js";
 
@@ -469,10 +469,22 @@ function texteNachgereicht() {
   beschriften();
   if (typeof neuZeichnen === "function") neuZeichnen();
   statusNeuSchreiben();
-  for (const id of ["scanText", "srAnnounce"]) {
-    const feld = document.getElementById(id);
-    if (feld) feld.textContent = t(/** @type {string} */ (feld.textContent));
+  /* Alles Uebrige, etwa die Live-Karte: jeder Text, der nur aus einem Schluessel besteht. */
+  const gang = document.createTreeWalker(document.body, window.NodeFilter.SHOW_TEXT);
+  while (gang.nextNode()) {
+    const knoten = /** @type {Text} */ (gang.currentNode);
+    knoten.data = nachgereicht(knoten.data);
   }
+  for (const bild of document.images) bild.alt = nachgereicht(bild.alt);
+}
+
+/** Der Text zu einem stehen gebliebenen Schluessel oder Ersatztext. Texte mit Auszeichnung oder
+ * Platzhalter setzt nur, wer die Werte kennt (realitaets-check.js).
+ * @param {string} alt */
+function nachgereicht(alt) {
+  const schluessel = schluesselZuErsatztext(alt.trim()) || alt.trim();
+  const text = schluessel.includes(".") ? t(schluessel) : null;
+  return typeof text !== "string" || text === alt.trim() || /<|\{\{/.test(text) ? alt : text;
 }
 
 /** @param {string} ziel

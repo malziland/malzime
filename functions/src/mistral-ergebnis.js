@@ -10,6 +10,7 @@
 
 const { STRING_BOUND_CATEGORY } = require("./json-repair");
 const { ohneWerbeAbsagen } = require("./mistral-antwort");
+const { ohneTriggerAbsagen } = require("./mistral-absage");
 const {
   hatAltersPlatzhalter,
   istAlterUnlesbar,
@@ -153,10 +154,6 @@ function schreibeAngabenAufKarten(karten, herkunft, alter, prompts) {
   if (herkunft && karten.herkunft) karten.herkunft.value = mitAnkerVoran(herkunft, karten.herkunft.value);
 }
 
-/** @param {unknown} wert
- * @returns {string[]} */
-const alsListe = (wert) => (Array.isArray(wert) ? wert : []);
-
 /** v2.7: ad_targeting kommt jetzt PRO MODUS aus dem Modell — Standard zeigt
    den passenden Lebensstil, Beast beutet die benannte Schwachstelle aus.
    Vorher landete eine einzige Liste in beiden Modi, was den Beast-Modus
@@ -185,7 +182,7 @@ function baueProfil(src, { herkunft, alter, ads, triggers }, prompts) {
     categories: src.categories,
     profileText: src.profileText || "",
     ad_targeting: eigeneOderObere(ohneWerbeAbsagen(src.ad_targeting), ads),
-    manipulation_triggers: eigeneOderObere(alsListe(src.manipulation_triggers), triggers),
+    manipulation_triggers: eigeneOderObere(ohneTriggerAbsagen(src.manipulation_triggers), triggers),
   };
 }
 
@@ -204,7 +201,7 @@ function baueErgebnis(parsed, absage, prompts) {
     herkunft: parsed.hard_facts?.herkunft,
     alter,
     ads: ohneWerbeAbsagen(parsed.ad_targeting),
-    triggers: alsListe(parsed.manipulation_triggers),
+    triggers: ohneTriggerAbsagen(parsed.manipulation_triggers),
   };
   return {
     normal: baueProfil(parsed.standard, gemeinsam, prompts),

@@ -56,13 +56,12 @@ export default [
         },
       ],
       "no-console": "off",
-      /* SPERRKLINKE JE FUNKTION (TEST-2026-10-03-44). Die Zahlen sind der Stand
-         vom 22.12.2026: die verzweigteste (sniffFormat) und die laengste
-         Funktion im Browser (renderGpsMap). Neue Funktionen haben hoechstens 15
-         Wege (funktionen-hoechstens-15-wege.test.js). Keine Zielwerte — sie verhindern
-         nur, dass es mehr wird. Wer eine der beiden kleiner macht, zieht die
-         Zahl nach. Gilt nur fuer das Programm, nicht fuer die Tests. */
-      complexity: ["error", 21],
+      /* SPERRKLINKE JE FUNKTION (TEST-2026-10-03-44). Hoechstens 15 Wege, seit
+         22.12.2026 ohne Ausnahme (dazu funktionen-hoechstens-15-wege.test.js). Die
+         Laenge ist der Stand der laengsten Funktion im Browser (initEchtheitspruefung):
+         kein Zielwert, sie verhindert nur, dass es mehr wird. Wer sie kleiner
+         macht, zieht die Zahl nach. Gilt nur fuer das Programm, nicht fuer die Tests. */
+      complexity: ["error", 15],
       "max-lines-per-function": ["error", { max: 131, skipBlankLines: false, skipComments: false }],
     },
   },

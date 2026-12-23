@@ -247,6 +247,215 @@ async function zaehlerNachtragen(stempel) {
   return false;
 }
 
+/** NACHLAUF: Das Zeitlimit ist abgelaufen, das Netz hat entschieden.
+   Wurde der Auftrag abgewiesen oder freigegeben, oder liegt der Start
+   laenger als NACHLAUF_HOECHSTENS_MS zurueck, traegt diese
+   Transaktion nichts mehr ein (sie bricht hier ab). Ein eingelassener Auftrag
+   zaehlt dann ueber den Nachtrag des Workers.
+   @param {Zaehllauf} lauf */
+function nachlaufPruefen(lauf) {
+  if (lauf.zeitlimit && (lauf.verzichtet || Date.now() - lauf.start > NACHLAUF_HOECHSTENS_MS)) {
+    const verzicht = /** @type {Fehler} */ (new Error("Nachlauf des Stundenzaehlers traegt nicht mehr ein"));
+    verzicht.nachlaufVerzichtet = true;
+    throw verzicht;
+  }
+}
+
+/** Traegt den Einlass ein — der EINE Schreibvorgang innerhalb der laufenden
+   Transaktion (zaehleInTransaktion).
+   @param {import("firebase-admin/firestore").Transaction} tx
+   @param {Verweis} ref
+   @param {{ vorhanden: boolean, recent: number[], limitMeldung: LimitMeldung|null, boostVerfallen: boolean, grundlimit: number }} einlass
+     limitMeldung: die Reservierung der Nachricht, oder null, wenn keine faellig ist */
+function einlassEintragen(tx, ref, { vorhanden, recent, limitMeldung, boostVerfallen, grundlimit }) {
+  if (!vorhanden) {
+    tx.set(ref, limitMeldung ? { recentAnalyses: recent, limitMeldung } : { recentAnalyses: recent });
+    return;
+  }
+  /* BIZ-2026-08-20-28: Ist der Boost verfallen, wird der Deckel in
+     derselben Transaktion zurueckgeschrieben — sonst wuerde er bei jedem
+     Aufruf neu "verfallen", ohne je im Dokument anzukommen, und /stats
+     zeigte weiter den erhoehten Wert. */
+  const aenderung = boostVerfallen
+    ? { recentAnalyses: recent, limit: null, limitBis: null }
+    : { recentAnalyses: recent };
+  if (limitMeldung) /** @type {Zaehlerstand} */ (aenderung).limitMeldung = limitMeldung;
+  if (boostVerfallen) {
+    console.log(
+      JSON.stringify({
+        step: "boost-verfallen",
+        zurueckAuf: grundlimit,
+        imFenster: recent.length,
+        hinweis: "Der zeitlich befristete Boost ist abgelaufen und wurde gerade nicht gebraucht.",
+      })
+    );
+  }
+  tx.update(ref, aenderung);
+}
+
+/** Ein Durchlauf der Zaehler-Transaktion: lesen, entscheiden, eintragen. Alles
+   hier laeuft INNERHALB der Transaktion; die Bibliothek darf es wiederholen.
+   @param {import("firebase-admin/firestore").Transaction} tx
+   @param {Verweis} ref
+   @param {Betriebswerte} satzwerte
+   @param {number} stempel
+   @param {Zaehllauf} lauf */
+async function zaehleInTransaktion(tx, ref, satzwerte, stempel, lauf) {
+  const snap = /** @type {Stand<Zaehlerstand>} */ (await tx.get(ref));
+  const data = snap.exists ? snap.data() : {};
+
+  nachlaufPruefen(lauf);
+
+  /* EINE QUELLE: Zeitfenster und Grundlimit kommen aus dem
+     Einstellungssatz; im Dokument steht nur ein laufender Boost. */
+  const windowMs = satzwerte.stundenfensterMinuten * 60 * 1000;
+  const now = Date.now();
+
+  /* Rollendes Fenster: nur Analysen der letzten Stunde */
+  const recent = filterRecent(data.recentAnalyses, now, windowMs);
+
+  /* Hat der Worker die Marke schon nachgetragen, ist der Auftrag
+     gezaehlt. Gefragt wird nur im Nachlauf und wenn ein frueherer
+     Durchlauf schon eingetragen hat (P2-K02: Ging nur die Bestaetigung
+     verloren, wiederholt die Bibliothek den ganzen Durchlauf). Im
+     ersten Durchlauf kann die eigene Marke nicht drinstehen, und ein
+     zufaellig gleicher Wert eines anderen Auftrags wuerde diesen sonst
+     verschlucken. */
+  const schonDrin = (lauf.zeitlimit || lauf.eingetragen) && recent.includes(stempel);
+
+  /* BIZ-2026-08-20-28: Ein abgelaufener Boost faellt hier zurueck — aber nur,
+     wenn er gerade nicht gebraucht wird (siehe wirksamesLimit). Der
+     Rueckfall wird gleich mitgeschrieben, damit /stats und der naechste
+     Aufruf dasselbe sehen. */
+  const { limit, verfallen: boostVerfallen } = wirksamesLimit(data, recent.length, satzwerte.stundenlimit);
+
+  /* Muss dieser Einlass "Stundenlimit erreicht" melden? Dann reserviert er
+     die Meldung im selben Schreibvorgang (limit-meldung.js). */
+  const melden = (/** @type {number} */ anzahl) =>
+    anzahl >= limit && meldungFaellig(data, limit, now, windowMs, stempel);
+  const limitMeldung = { limit, reserviertAm: now, gemeldetAm: null, marke: stempel };
+  const antwort = (/** @type {boolean} */ allowed, /** @type {boolean} */ justReached) => ({
+    allowed,
+    retryAfterSeconds: allowed ? 0 : calcRetrySeconds(recent, limit, now, windowMs),
+    count: recent.length,
+    limit,
+    hourlyTotal: recent.length,
+    justReached,
+  });
+
+  if (schonDrin) return antwort(true, melden(recent.length));
+
+  /* Limit erreicht → blockieren */
+  if (recent.length >= limit) {
+    const justReached = melden(recent.length);
+    if (justReached) tx.update(ref, { limitMeldung });
+    return antwort(false, justReached);
+  }
+
+  /* Unter dem Limit → Analyse erlauben */
+  /* Der Eintrag ist die Marke des Auftrags, nicht die Uhrzeit dieses
+     Durchlaufs — nur so finden Nachtrag und Freigabe genau ihn. */
+  recent.push(stempel);
+  lauf.eingetragen = true;
+  const justReached = melden(recent.length);
+  einlassEintragen(tx, ref, {
+    vorhanden: snap.exists,
+    recent,
+    limitMeldung: justReached ? limitMeldung : null,
+    boostVerfallen,
+    grundlimit: satzwerte.stundenlimit,
+  });
+  return antwort(true, justReached);
+}
+
+/** Ein Versuch des Zaehlers: die Transaktion im Rennen gegen ihr Zeitlimit.
+   Wirft, wenn sie scheitert oder zu lange braucht.
+   @param {Betriebswerte} satzwerte
+   @param {number} stempel
+   @param {Zaehllauf} lauf */
+async function zaehleMitZeitlimit(satzwerte, stempel, lauf) {
+  const ZAEHLER_ZEITLIMIT_MS = 2000;
+  const db = datenbank();
+  const ref = db.doc(CURRENT_DOC);
+
+  /* EIGENES ZEITLIMIT UM DIE TRANSAKTION (30.08.2026): Ohne das hingen
+     75 % der Anfragen 54 Sekunden, weil Firestore selbst lange auf die
+     Dokumentsperre wartet. Zwei Sekunden reichen fuer ein kleines
+     Dokument; danach uebernimmt das Netz. */
+  let uhr = /** @type {NodeJS.Timeout|null} */ (null);
+  /** @type {Promise<never>} */
+  const zeitlimit = new Promise((_, ab) => {
+    uhr = setTimeout(() => {
+      /* Ab jetzt entscheidet das Netz. Die Transaktion laeuft als Nachlauf
+         weiter und traegt nur noch unter Bedingungen ein. */
+      lauf.zeitlimit = true;
+      nachlaufMerken(stempel, lauf);
+      const f = /** @type {Fehler} */ (new Error(`Zeitlimit ${ZAEHLER_ZEITLIMIT_MS} ms fuer den Stundenzaehler`));
+      /* KEIN code = 10: die Transaktion schreibt nach dem race weiter — als ABORTED zaehlte sie doppelt. */
+      f.zeitlimit = true;
+      ab(f);
+    }, ZAEHLER_ZEITLIMIT_MS);
+    if (typeof uhr.unref === "function") uhr.unref();
+  });
+  const transaktion = db.runTransaction((tx) => zaehleInTransaktion(tx, ref, satzwerte, stempel, lauf));
+  /* Wer das Rennen verliert, laeuft weiter. Ist er zurueck, braucht es die
+     Uhr nicht mehr, und der Nachlauf ist erledigt. */
+  const erledigt = () => {
+    clearTimeout(uhr);
+    offeneNachlaeufe.delete(stempel);
+  };
+  Promise.resolve(transaktion).then(erledigt, erledigt);
+  return Promise.race([transaktion, zeitlimit]);
+}
+
+/** Der Zaehler ist ausgefallen: Das Netz entscheidet; reisst auch das, wird
+   eingelassen.
+   @param {Fehler} err
+   @param {string} reason
+   @param {Betriebswerte} satzwerte
+   @param {number} stempel
+   @param {Zaehllauf} lauf
+   @returns {Promise<Einlass>} */
+async function einlassOhneZaehler(err, reason, satzwerte, stempel, lauf) {
+  /* ZUERST DAS NETZ, DANN DIE MELDUNG: Der Zaehler ist ausgefallen, die
+     Kostenbremse darf es nicht sein. Ein ERROR an dieser Stelle meldete
+     frueher 169 Mal je Simulatorlauf einen Ausfall, den das Netz laengst
+     aufgefangen hatte — Fehlalarm, der den Ernstfall unauffindbar macht. */
+  const netz = await netzUeberZeitstempel(satzwerte);
+  if (netz) {
+    /* Abgewiesen zaehlt nicht — auch nicht ueber einen spaeten Nachlauf. */
+    if (!netz.allowed) lauf.verzichtet = true;
+    /* HINWEIS, kein Fehler: Die Bremse hat nur den zweiten Weg genommen. Die Ernstfaelle meldet
+       netzUeberZeitstempel selbst ("notbremse-gegriffen", "notbremse-fehlgeschlagen"). */
+    console.log(
+      JSON.stringify({
+        step: "kostenbremse",
+        status: "netz-hat-uebernommen",
+        grund: reason,
+        imFenster: netz.count,
+        limit: netz.limit,
+        entscheidung: netz.allowed ? "eingelassen" : "blockiert",
+      })
+    );
+    /* Eingelassen, aber nicht sicher gezaehlt: Der Worker traegt die Marke
+       nach (zaehlerNachtragen). */
+    return { ...netz, error: err.message, stempel, nachtragNoetig: netz.allowed };
+  }
+
+  /* Erst wenn AUCH das Netz reisst: fail-open, damit ein Datenbankproblem
+     den Workshop nicht stoppt. `limit: null` sagt ehrlich, dass hier keine
+     Grenze bekannt ist — eine erfundene Zahl waere schlechter als keine. */
+  return {
+    allowed: true,
+    retryAfterSeconds: 0,
+    count: -1,
+    limit: null,
+    error: err.message,
+    stempel,
+    nachtragNoetig: true,
+  };
+}
+
 /** @returns {Promise<Einlass>} */
 async function checkAndIncrement() {
   /* Bei Andrang kollidieren Transaktionen am selben Dokument (ABORTED; das
@@ -255,9 +464,7 @@ async function checkAndIncrement() {
      30.08.2026 unter Andrang so langsam, dass Verbindungen rissen (Messwerte
      in docs/SECURITY-MODEL.md). Alles darueber uebernimmt sofort das Netz
      (netzUeberZeitstempel, oben), das denselben Stand ohne Sperre liest. */
-  const ZAEHLER_ZEITLIMIT_MS = 2000;
   const ABORTED_RETRIES = 2;
-  let lastErr = null;
   /* Einstellungssatz EINMAL vor der Transaktionsschleife holen — innerhalb
      einer Firestore-Transaktion darf kein weiterer Lesevorgang laufen. */
   const { werte: satzwerte } = await geltendeWerte().catch(() => ({ werte: null }));
@@ -289,155 +496,15 @@ async function checkAndIncrement() {
      Zeitlimit ueberlebt (GENAU EINMAL IM FENSTER, oben). */
   const stempel = neuerZaehlerStempel();
   const lauf = { start: Date.now(), zeitlimit: false, verzichtet: false, eingetragen: false };
-  for (let attempt = 0; attempt <= ABORTED_RETRIES; attempt++) {
+  /* Endet immer mit return: Beim letzten Versuch gibt es kein continue mehr. */
+  for (let attempt = 0; ; attempt++) {
     try {
-      const db = datenbank();
-      const ref = db.doc(CURRENT_DOC);
-
-      /* EIGENES ZEITLIMIT UM DIE TRANSAKTION (30.08.2026): Ohne das hingen
-         75 % der Anfragen 54 Sekunden, weil Firestore selbst lange auf die
-         Dokumentsperre wartet. Zwei Sekunden reichen fuer ein kleines
-         Dokument; danach uebernimmt das Netz. */
-      let uhr = /** @type {NodeJS.Timeout|null} */ (null);
-      const zeitlimit = new Promise((_, ab) => {
-        uhr = setTimeout(() => {
-          /* Ab jetzt entscheidet das Netz. Die Transaktion laeuft als Nachlauf
-             weiter und traegt nur noch unter Bedingungen ein. */
-          lauf.zeitlimit = true;
-          nachlaufMerken(stempel, lauf);
-          const f = /** @type {Fehler} */ (new Error(`Zeitlimit ${ZAEHLER_ZEITLIMIT_MS} ms fuer den Stundenzaehler`));
-          /* KEIN code = 10: die Transaktion schreibt nach dem race weiter — als ABORTED zaehlte sie doppelt. */
-          f.zeitlimit = true;
-          ab(f);
-        }, ZAEHLER_ZEITLIMIT_MS);
-        if (typeof uhr.unref === "function") uhr.unref();
-      });
-      const transaktion = db.runTransaction(async (tx) => {
-        const snap = /** @type {Stand<Zaehlerstand>} */ (await tx.get(ref));
-        const data = snap.exists ? snap.data() : {};
-
-        /* NACHLAUF: Das Zeitlimit ist abgelaufen, das Netz hat entschieden.
-             Wurde der Auftrag abgewiesen oder freigegeben, oder liegt der Start
-             laenger als NACHLAUF_HOECHSTENS_MS zurueck, traegt diese
-             Transaktion nichts mehr ein. Ein eingelassener Auftrag zaehlt dann
-             ueber den Nachtrag des Workers. */
-        if (lauf.zeitlimit && (lauf.verzichtet || Date.now() - lauf.start > NACHLAUF_HOECHSTENS_MS)) {
-          const verzicht = /** @type {Fehler} */ (new Error("Nachlauf des Stundenzaehlers traegt nicht mehr ein"));
-          verzicht.nachlaufVerzichtet = true;
-          throw verzicht;
-        }
-
-        /* EINE QUELLE: Zeitfenster und Grundlimit kommen aus dem
-           Einstellungssatz; im Dokument steht nur ein laufender Boost. */
-        const wm = satzwerte.stundenfensterMinuten;
-        const windowMs = wm * 60 * 1000;
-        const now = Date.now();
-
-        /* Rollendes Fenster: nur Analysen der letzten Stunde */
-        const recent = filterRecent(data.recentAnalyses, now, windowMs);
-
-        /* Hat der Worker die Marke schon nachgetragen, ist der Auftrag
-             gezaehlt. Gefragt wird nur im Nachlauf und wenn ein frueherer
-             Durchlauf schon eingetragen hat (P2-K02: Ging nur die Bestaetigung
-             verloren, wiederholt die Bibliothek den ganzen Durchlauf). Im
-             ersten Durchlauf kann die eigene Marke nicht drinstehen, und ein
-             zufaellig gleicher Wert eines anderen Auftrags wuerde diesen sonst
-             verschlucken. */
-        const schonDrin = (lauf.zeitlimit || lauf.eingetragen) && recent.includes(stempel);
-
-        /* BIZ-2026-08-20-28: Ein abgelaufener Boost faellt hier zurueck — aber nur,
-           wenn er gerade nicht gebraucht wird (siehe wirksamesLimit). Der
-           Rueckfall wird gleich mitgeschrieben, damit /stats und der naechste
-           Aufruf dasselbe sehen. */
-        const { limit, verfallen: boostVerfallen } = wirksamesLimit(data, recent.length, satzwerte?.stundenlimit);
-
-        /* Muss dieser Einlass "Stundenlimit erreicht" melden? Dann reserviert er
-           die Meldung im selben Schreibvorgang (limit-meldung.js). */
-        const melden = (/** @type {number} */ anzahl) =>
-          anzahl >= limit && meldungFaellig(data, limit, now, windowMs, stempel);
-        const limitMeldung = { limit, reserviertAm: now, gemeldetAm: null, marke: stempel };
-
-        if (schonDrin) {
-          return {
-            allowed: true,
-            retryAfterSeconds: 0,
-            count: recent.length,
-            limit,
-            hourlyTotal: recent.length,
-            justReached: melden(recent.length),
-          };
-        }
-
-        /* Limit erreicht → blockieren */
-        if (recent.length >= limit) {
-          const retryAfterSeconds = calcRetrySeconds(recent, limit, now, windowMs);
-          const justReached = melden(recent.length);
-          if (justReached) tx.update(ref, { limitMeldung });
-          return {
-            allowed: false,
-            retryAfterSeconds,
-            count: recent.length,
-            limit,
-            hourlyTotal: recent.length,
-            justReached,
-          };
-        }
-
-        /* Unter dem Limit → Analyse erlauben */
-        /* Der Eintrag ist die Marke des Auftrags, nicht die Uhrzeit dieses
-             Durchlaufs — nur so finden Nachtrag und Freigabe genau ihn. */
-        recent.push(stempel);
-        lauf.eingetragen = true;
-        const justReached = melden(recent.length);
-
-        if (snap.exists) {
-          /* BIZ-2026-08-20-28: Ist der Boost verfallen, wird der Deckel in
-             derselben Transaktion zurueckgeschrieben — sonst wuerde er bei jedem
-             Aufruf neu "verfallen", ohne je im Dokument anzukommen, und /stats
-             zeigte weiter den erhoehten Wert. */
-          const aenderung = boostVerfallen
-            ? { recentAnalyses: recent, limit: null, limitBis: null }
-            : { recentAnalyses: recent };
-          if (justReached) /** @type {Zaehlerstand} */ (aenderung).limitMeldung = limitMeldung;
-          if (boostVerfallen) {
-            console.log(
-              JSON.stringify({
-                step: "boost-verfallen",
-                zurueckAuf: satzwerte.stundenlimit,
-                imFenster: recent.length,
-                hinweis: "Der zeitlich befristete Boost ist abgelaufen und wurde gerade nicht gebraucht.",
-              })
-            );
-          }
-          tx.update(ref, aenderung);
-        } else {
-          tx.set(ref, justReached ? { recentAnalyses: recent, limitMeldung } : { recentAnalyses: recent });
-        }
-
-        return {
-          allowed: true,
-          retryAfterSeconds: 0,
-          count: recent.length,
-          limit,
-          hourlyTotal: recent.length,
-          justReached,
-        };
-      });
-      /* Wer das Rennen verliert, laeuft weiter. Ist er zurueck, braucht es die
-         Uhr nicht mehr, und der Nachlauf ist erledigt. */
-      const erledigt = () => {
-        clearTimeout(uhr);
-        offeneNachlaeufe.delete(stempel);
-      };
-      Promise.resolve(transaktion).then(erledigt, erledigt);
-      const result = await Promise.race([transaktion, zeitlimit]);
-
+      const result = await zaehleMitZeitlimit(satzwerte, stempel, lauf);
       return { ...result, stempel };
-    } catch (err) {
-      lastErr = err;
-      const isAborted =
-        /** @type {Fehler} */ (err).code === 10 || /ABORTED/i.test(/** @type {Fehler} */ (err).message || "");
-      if (!(/** @type {Fehler} */ (err).zeitlimit) && isAborted && attempt < ABORTED_RETRIES) {
+    } catch (f) {
+      const err = /** @type {Fehler} */ (f);
+      const isAborted = err.code === 10 || /ABORTED/i.test(err.message || "");
+      if (!err.zeitlimit && isAborted && attempt < ABORTED_RETRIES) {
         /* Kurz: 80 und 160 ms, plus bis zu 80 ms Zufall. Genug fuer eine zufaellige Kollision,
            zu kurz, um den Einlass aufzuhalten. Bei echtem Andrang uebernimmt das Netz. */
         const backoff = 80 * (attempt + 1) + Math.random() * 80;
@@ -445,61 +512,11 @@ async function checkAndIncrement() {
         continue;
       }
       let reason = "firestore-error";
-      if (/** @type {Fehler} */ (err).zeitlimit) reason = "zeitlimit-kein-retry";
+      if (err.zeitlimit) reason = "zeitlimit-kein-retry";
       else if (isAborted) reason = "aborted-retries-exhausted";
-
-      /* ZUERST DAS NETZ, DANN DIE MELDUNG: Der Zaehler ist ausgefallen, die
-         Kostenbremse darf es nicht sein. Ein ERROR an dieser Stelle meldete
-         frueher 169 Mal je Simulatorlauf einen Ausfall, den das Netz laengst
-         aufgefangen hatte — Fehlalarm, der den Ernstfall unauffindbar macht. */
-      if (satzwerte) {
-        const netz = await netzUeberZeitstempel(satzwerte);
-        if (netz) {
-          /* Abgewiesen zaehlt nicht — auch nicht ueber einen spaeten Nachlauf. */
-          if (!netz.allowed) lauf.verzichtet = true;
-          /* HINWEIS, kein Fehler: Die Bremse hat nur den zweiten Weg genommen. Die Ernstfaelle meldet
-             netzUeberZeitstempel selbst ("notbremse-gegriffen", "notbremse-fehlgeschlagen"). */
-          console.log(
-            JSON.stringify({
-              step: "kostenbremse",
-              status: "netz-hat-uebernommen",
-              grund: reason,
-              imFenster: netz.count,
-              limit: netz.limit,
-              entscheidung: netz.allowed ? "eingelassen" : "blockiert",
-            })
-          );
-          /* Eingelassen, aber nicht sicher gezaehlt: Der Worker traegt die Marke
-             nach (zaehlerNachtragen). */
-          return { ...netz, error: /** @type {Fehler} */ (err).message, stempel, nachtragNoetig: netz.allowed };
-        }
-      }
-
-      /* Erst wenn AUCH das Netz reisst: fail-open, damit ein Datenbankproblem
-         den Workshop nicht stoppt. `limit: null` sagt ehrlich, dass hier keine
-         Grenze bekannt ist — eine erfundene Zahl waere schlechter als keine. */
-      return {
-        allowed: true,
-        retryAfterSeconds: 0,
-        count: -1,
-        limit: null,
-        error: /** @type {Fehler} */ (err).message,
-        stempel,
-        nachtragNoetig: true,
-      };
+      return einlassOhneZaehler(err, reason, satzwerte, stempel, lauf);
     }
   }
-  /* Unerreichbar — der Loop kommt aus jedem Iteration entweder mit return
-     oder via continue heraus. Sicherheitshalber fail-open. */
-  return {
-    allowed: true,
-    retryAfterSeconds: 0,
-    count: -1,
-    limit: null,
-    error: /** @type {string|null} */ (lastErr && /** @type {Fehler} */ (lastErr).message),
-    stempel,
-    nachtragNoetig: true,
-  };
 }
 
 /**
@@ -603,6 +620,20 @@ async function incrementTotals() {
   }
 }
 
+/** Live-Reset: Wenn der gespeicherte Datums-Key nicht mehr zum aktuellen
+   Wiener Datum passt, zeigen wir 0 statt den gestrigen/letztwöchigen Wert.
+   @param {Summenstand} totals */
+function geltendeSummen(totals) {
+  const keys = getDateKeys();
+  return {
+    today: totals.todayDate === keys.todayDate ? totals.today || 0 : 0,
+    week: totals.weekStart === keys.weekStart ? totals.week || 0 : 0,
+    month: totals.monthKey === keys.monthKey ? totals.month || 0 : 0,
+    year: totals.yearKey === keys.yearKey ? totals.year || 0 : 0,
+    allTime: totals.allTime || 0,
+  };
+}
+
 /**
  * Liest die aktuellen Stats für den öffentlichen API-Endpunkt.
  * Alles basiert auf dem rollenden Fenster (recentAnalyses).
@@ -632,10 +663,6 @@ async function getStats() {
 
     /* BUG-002: Kein Cleanup-Write auf dem Read-Pfad — Cleanup passiert in checkAndIncrement(). */
 
-    /* Live-Reset: Wenn der gespeicherte Datums-Key nicht mehr zum aktuellen
-       Wiener Datum passt, zeigen wir 0 statt den gestrigen/letztwöchigen Wert. */
-    const keys = getDateKeys();
-
     return {
       current: {
         count: recentCount,
@@ -644,13 +671,7 @@ async function getStats() {
         retryAfterSeconds,
         hourlyTotal: recentCount,
       },
-      totals: {
-        today: totals.todayDate === keys.todayDate ? totals.today || 0 : 0,
-        week: totals.weekStart === keys.weekStart ? totals.week || 0 : 0,
-        month: totals.monthKey === keys.monthKey ? totals.month || 0 : 0,
-        year: totals.yearKey === keys.yearKey ? totals.year || 0 : 0,
-        allTime: totals.allTime || 0,
-      },
+      totals: geltendeSummen(totals),
     };
   } catch (err) {
     console.log(JSON.stringify({ warning: "stats-read-error", error: /** @type {Fehler} */ (err).message }));

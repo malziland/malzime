@@ -223,68 +223,15 @@ test.describe("Kopfbereich", () => {
     expect(ohneWert, `mit Skript ${mit} px, ohne ${ohneWert} px — der Abstand hängt am Skript`).toBe(mit);
   });
 
-  test("das Tab-Zeichen wird im Beast-Modus schwarz und kehrt zurück", async ({ page }) => {
-    /* Auch hier hatte ich zuerst nur das Attribut gelesen und „belegt" gemeldet.
-       Geprüft wird deshalb, was der Browser tatsächlich laden WÜRDE: die Datei
-       über die gesetzte Adresse abrufen und ihre Farben lesen. */
+  test("das Tab-Zeichen bleibt in beiden Modi dasselbe und wird ausgeliefert", async ({ page }) => {
     await statsStellen(page);
     await page.goto("/index.html");
-
-    const zeichen = () =>
-      page.evaluate(async () => {
-        const l = document.querySelector('link[rel="icon"][type="image/svg+xml"]');
-        const text = await (await fetch(l.href)).text();
-        return { adresse: new URL(l.href).pathname, inhalt: text };
-      });
-
+    const zeichen = () => page.locator("link[rel='icon']").evaluateAll((els) => els.map((e) => e.href));
     const vorher = await zeichen();
-    expect(vorher.adresse).toBe("/favicon.svg");
-    /* Positivkontrolle: Käme kein SVG zurück, sagten die Farbprüfungen nichts. */
-    expect(vorher.inhalt).toContain("<svg");
-
+    expect(vorher.length, "keine Zeichen verlinkt, der Vergleich prüft nichts").toBeGreaterThan(1);
+    for (const adresse of vorher) expect((await page.request.get(adresse)).status(), adresse).toBe(200);
     await page.locator("#biasSwitch").click({ force: true });
-    const beast = await zeichen();
-    expect(beast.adresse, "das Tab-Zeichen wechselt im Beast-Modus nicht").toBe("/favicon-beast.svg");
-
-    /* UND es darf kein zweites geben. BEFUND 2026-08-19: Die Seite nennt DREI
-       Zeichen (ico, svg, 192-px-png). Der Browser sucht sich EINES aus und
-       bevorzugt oft das .ico. Solange nur der SVG-Verweis getauscht wurde,
-       tauschten wir etwas, das gar nicht angezeigt wird — beim Nutzer blieb der
-       Tab unveraendert, in Safari wie in Brave. Im echten Chrome nachgemessen:
-       Erst als genau ein Verweis uebrig blieb, holte der Browser
-       favicon-beast.svg tatsaechlich (HTTP 200 im Netzwerk-Mitschnitt). */
-    const alleImBeast = await page
-      .locator("link[rel='icon']")
-      .evaluateAll((els) => els.map((e) => e.getAttribute("href")));
-    expect(alleImBeast, "im Beast-Modus darf nur EIN Zeichen angeboten werden").toHaveLength(1);
-
-    /* Und es muss WIRKLICH dunkel sein — nicht nur eine andere Datei. Die erste
-       Fassung war ein HELLER Kasten (die Vorlagen-Fassung für dunkle
-       Tab-Leisten); auf einer hellen Leiste blieb der Tab dadurch hell, und der
-       Nutzer sah keinen Unterschied. */
-    const kasten = /\.kasten\s*\{\s*fill:\s*(#[0-9a-f]{6})/i.exec(beast.inhalt);
-    expect(kasten, "keine Kastenfarbe in favicon-beast.svg gefunden").not.toBeNull();
-    const [r, g, b] = [1, 3, 5].map((i) => parseInt(kasten[1].slice(i, i + 2), 16));
-    const helligkeit = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
-    expect(helligkeit, `Beast-Kasten ist zu hell (${kasten[1]}) — im Tab nicht als Wechsel erkennbar`).toBeLessThan(
-      0.2
-    );
-
-    await page.locator("#biasSwitch").click({ force: true });
-    expect((await zeichen()).adresse, "kehrt nach dem Zurückschalten nicht zurück").toBe("/favicon.svg");
-    const alleZurueck = await page
-      .locator("link[rel='icon']")
-      .evaluateAll((els) => els.map((e) => e.getAttribute("href")));
-    expect(alleZurueck.length, "der urspruengliche Satz wird nicht wiederhergestellt").toBeGreaterThan(1);
-  });
-
-  test("beide Zeichen haben dieselbe Form — nur andere Farben", () => {
-    /* Sonst wäre es nicht dasselbe Logo, sondern ein zweites. */
-    const pfad = (d) => /<path class="zeichen" d="([^"]+)"/.exec(readFileSync(join(PUBLIC, d), "utf8"))[1];
-    const radius = (d) => /rx="([\d.]+)"/.exec(readFileSync(join(PUBLIC, d), "utf8"))[1];
-    expect(pfad("favicon-beast.svg")).toBe(pfad("favicon.svg"));
-    expect(radius("favicon-beast.svg")).toBe(radius("favicon.svg"));
-    /* Positivkontrolle für die Messung selbst. */
-    expect(pfad("favicon.svg").length).toBeGreaterThan(100);
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    expect(await zeichen()).toEqual(vorher);
   });
 });

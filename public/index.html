@@ -4,10 +4,10 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#f9f7f4" />
-    <title>malziME &mdash; Was KI aus deinem Foto liest | Workshop-Tool f&uuml;r Medienkompetenz</title>
+    <title>malziME: Was KI aus deinem Foto liest | Workshop-Tool</title>
     <meta
       name="description"
-      content="Lade ein Foto hoch und sieh, was Algorithmen aus einem einzigen Bild &uuml;ber dich herauslesen: Alter, Einkommen, Interessen, Werbeprofil. Kostenloses Lern-Tool f&uuml;r Workshops zu Datenschutz und Medienkompetenz."
+      content="Kostenloses Workshop-Tool f&uuml;r Medienkompetenz: Foto hochladen und sehen, was KI &uuml;ber Alter, Einkommen und Interessen behauptet. Ohne Anmeldung, ohne Tracking."
     />
     <meta
       name="keywords"
@@ -89,10 +89,11 @@
         },
         "audience": {
           "@type": "EducationalAudience",
-          "educationalRole": "student",
+          "educationalRole": ["student", "teacher"],
           "suggestedMinAge": 10
         },
-        "inLanguage": "de",
+        "inLanguage": ["de", "en"],
+        "isAccessibleForFree": true,
         "keywords": "Medienkompetenz, Datenschutz, KI, Algorithmus, Bias, Profiling, Workshop, Safer Internet",
         "image": "https://malzi.me/og-image.png"
       }
@@ -179,13 +180,7 @@
 
     <header class="kopfleiste">
       <div class="seiten-kopfzeile">
-        <!-- Wortmarke aus der Vorlage (Claude Design, "malziME Wortmarke",
-             Abschnitt "Im Seitenkopf von malzi.me"). Kein Bild: dieselbe
-             Schrift, die die Seite ohnehin laedt, mit den Werten der Vorlage.
-             Ein Screenreader liest "malziME" als ein Wort — `malzi` und der
-             Kasten stehen ohne Leerzeichen nebeneinander, der Abstand kommt
-             aus `gap`. -->
-        <span class="wortmarke">malzi<span class="wortmarke-me">ME</span></span>
+        <span class="wortmarke">malziME</span>
       </div>
     </header>
 
@@ -196,6 +191,24 @@
         KI-Profile sind geraten und zeigen nur, was Algorithmen behaupten k&ouml;nnten &ndash; nichts davon ist wahr
         oder bewiesen.
       </div>
+
+      <!-- Fuer Menschen, die Workshops leiten. Am Handy ausgeblendet: Dort sitzen
+           die Teilnehmenden, und die sollen nicht um Geld gebeten werden. -->
+      <aside class="spenden-zeile">
+        <p>
+          <strong data-i18n="support.headline">Du setzt malziME in deinen Workshops ein?</strong>
+          <span data-i18n="support.text">Mit einer kleinen Spende hilfst du, dass es f&uuml;r alle kostenlos bleibt.</span>
+        </p>
+        <a
+          href="https://buymeacoffee.com/malzime"
+          target="_blank"
+          rel="noopener"
+          class="support-btn"
+          tabindex="0"
+          data-i18n="support.button"
+          >Spenden</a
+        >
+      </aside>
 
       <div class="hero">
         <h1 data-i18n="hero.title">Wir sehen mehr als dein Foto.</h1>
@@ -505,19 +518,6 @@
         </a>
       </div>
 
-      <div class="support-box">
-        <p class="support-headline" data-i18n="support.headline">Keine Paywall. Kein Bullshit.</p>
-        <p class="support-text" data-i18n="support.text">Und du h&auml;ltst es am Laufen.</p>
-        <a
-          href="https://buymeacoffee.com/malzime"
-          target="_blank"
-          rel="noopener"
-          class="support-btn"
-          tabindex="0"
-          data-i18n="support.button"
-          >Jetzt Projekt unterst&uuml;tzen</a
-        >
-      </div>
     </aside>
 
     <footer class="site-footer">

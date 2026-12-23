@@ -353,82 +353,52 @@ body {
   margin-bottom: 32px;
 }
 
-/* ── Wortmarke (Startseite und Unterseiten) ───────────────────────────────────────────────
-   Werte woertlich aus der Vorlage (Claude Design, "malziME Wortmarke"):
-   Poppins 400 fuer `malzi`, 700 fuer `ME`, Schriftgrad 22 px, Laufweite
-   -0,028 em, Abstand zum Kasten 5 px, Kasten-Innenabstand 2/5/3 px, Radius
-   4 px. Nichts davon ist geschaetzt oder gerundet.
-
-   Die Farben stehen als eigene Werte statt als Marken-Token, weil die Vorlage
-   fuer den dunklen Grund ausdruecklich andere nennt (#e6e9e9 statt der
-   Textfarbe des dunklen Themas). Wer sie spaeter angleicht, weicht von der
-   Vorlage ab — deshalb hier sichtbar und nicht versteckt. */
+/* ── Wortmarke, auf allen Seiten gleich und wie bei malziMAIL: ein Wort, eine
+   Farbe. Den Abstand nach unten gibt die Zeile (.seiten-kopfzeile): Ein eigener
+   Rand wuerde beim mittigen Ausrichten mitgerechnet und das Logo verschieben. */
 .wortmarke {
-  --wm-schrift: var(--ml-teal);
-  --wm-kasten: var(--ml-teal);
-  --wm-kasten-schrift: #f9f7f4;
-
-  /* BLOCKBILDEND, nicht inline-flex: Das SYSTEM-AKTIV-Abzeichen darunter ist
-     selbst inline-flex — beide landeten sonst auf derselben Zeile, und der
-     untere Abstand wirkte nicht (an einem inline-Element tut er das nicht).
-     Gemessen: -24 px statt 14. `width: max-content` haelt die Breite trotzdem
-     am Inhalt, damit der Kasten nicht ueber die Zeile zieht. */
-  display: flex;
-  width: max-content;
-  max-width: 100%;
-  /* Eine Marke bricht nicht um. Ohne das zerfiel sie bei 320 px in "ma/lzi"
-     und "M/E" — gemessen, nicht befuerchtet. */
-  flex-wrap: nowrap;
-  white-space: nowrap;
-  align-items: center;
-  gap: 5px;
-  /* KEIN eigener unterer Abstand: Die Marke steht in einer mittig
-     ausgerichteten Zeile (.seiten-kopfzeile). Ein Rand wird dort MITGEMITTELT
-     und schob sie um die halbe Randhoehe nach oben — gemessen 7 px Versatz
-     gegenueber dem Sprachumschalter, genau die Haelfte der frueheren 14 px.
-     Der Abstand nach unten gehoert der Zeile. */
-  font-family: "Poppins", "Poppins Ersatz Arial", "Poppins Ersatz Roboto", system-ui, sans-serif;
-  font-weight: 400;
-  font-size: 22px;
+  color: var(--teal-text);
+  font-size: 1.875rem;
+  font-weight: 700;
   line-height: 1;
-  letter-spacing: -0.028em;
-  color: var(--wm-schrift);
+  letter-spacing: -0.5px;
+  white-space: nowrap;
 }
-
-/* Auf den Unterseiten ist sie der Weg zurueck zur Startseite. Als Link darf
-   sie weder unterstrichen sein noch die Linkfarbe erben — sie ist eine Marke,
-   kein Fliesstext. Der Fokusring bleibt, sonst waere sie mit der Tastatur
-   unsichtbar erreichbar. */
 a.wortmarke {
   text-decoration: none;
-  color: var(--wm-schrift);
-}
-a.wortmarke:hover .wortmarke-me {
-  opacity: 0.88;
 }
 a.wortmarke:focus-visible {
   outline: 2px solid var(--fokus-ring, var(--ml-teal));
   outline-offset: 3px;
   border-radius: 3px;
 }
-
-.wortmarke-me {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 2px 5px 3px;
-  border-radius: 4px;
-  background: var(--wm-kasten);
-  color: var(--wm-kasten-schrift);
-  font-weight: 700;
-  letter-spacing: -0.04em;
+@media (max-width: 640px) {
+  .wortmarke {
+    font-size: 1.6rem;
+  }
 }
 
-/* Beast Mode: die Vorlage kehrt um — heller Kasten, dunkles ME. */
-:root[data-theme="dark"] .wortmarke {
-  --wm-schrift: #e6e9e9;
-  --wm-kasten: #e6e9e9;
-  --wm-kasten-schrift: #171d1f;
+/* ── Spendenzeile der Startseite, erst ab Tablet-Breite (Grund: index.html) ── */
+.spenden-zeile {
+  display: none;
+}
+@media (min-width: 768px) {
+  .spenden-zeile {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    margin-bottom: 28px;
+    padding: 16px 18px;
+    border-radius: var(--radius-lg);
+    background: var(--tint-teal);
+    font-size: 0.938rem;
+  }
+}
+.spenden-zeile p {
+  flex: 1;
+}
+.spenden-zeile .support-btn {
+  flex: 0 0 auto;
 }
 
 /* Statuspunkt statisch — das Design-System verzichtet auf Endlos-Animationen */
@@ -927,6 +897,12 @@ html {
 
 .bias-toggle.bias-lockruf .bias-lockruf-fuellung {
   animation: biasLockrufFuellen 2s cubic-bezier(0.65, 0, 0.35, 1) 0.4s 3;
+}
+
+/* Liest jemand gerade eine Info-Box, bleibt die Pille liegen: Eine bewegte Pille
+   waere fuer die Box der neue Bezugsrahmen, und sie spraenge vom Punkt weg. */
+.bias-toggle.bias-lockruf:has(.info-icon:hover, .info-icon.tooltip-open) {
+  animation: none;
 }
 
 /* Reduzierte Bewegung: kein Heben, kein Wachsen — die Fuellung ist sofort in
@@ -2415,6 +2391,9 @@ html {
 }
 .legal-page:has(.legal-raster-seite) {
   max-width: var(--rahmen-breite);
+  /* Dieselbe Kante wie Logo und Fusszeile. */
+  padding-left: var(--rahmen-rand);
+  padding-right: var(--rahmen-rand);
 }
 .legal-page--schmal {
   max-width: 816px;
@@ -2632,7 +2611,8 @@ html {
 
 @media (max-width: 899px) {
   .legal-text h1 {
-    font-size: 1.75rem;
+    /* „Nutzungsbedingungen“ muss auch auf 320 px in eine Zeile passen. */
+    font-size: clamp(1.4rem, 7vw, 1.75rem);
   }
   .legal-raster-seite {
     grid-template-columns: minmax(0, 1fr);
@@ -3689,6 +3669,12 @@ html[lang="en"] .rc-zitat::after {
    ═══════════════════════════════════════════════ */
 
 @media print {
+  /* Die Uebersicht entfaellt im Druck. Ohne das rutschte der Text im Querformat
+     in ihre schmale Spalte. */
+  .legal-raster-seite {
+    display: block;
+  }
+
   /* Druck immer im hellen Marken-Look — unabhängig vom Beast Mode */
   :root,
   :root[data-theme="dark"] {
@@ -3776,6 +3762,7 @@ html[lang="en"] .rc-zitat::after {
   .disclaimer,
   .opensource-box,
   .support-box,
+  .spenden-zeile,
   .site-footer,
   .modal-overlay,
   .hp-field,

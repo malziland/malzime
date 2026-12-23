@@ -59,3 +59,15 @@ for (const nr of [0, 1]) {
     await amPunkt(icon);
   });
 }
+
+test("Info-Box: bleibt am Punkt, während der Schalter auf sich aufmerksam macht", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 700 });
+  await page.goto("/");
+  await page.locator(".bias-toggle").evaluate((el) => el.classList.add("bias-lockruf"));
+  await page.waitForTimeout(1300); /* mitten in der ersten Hebung */
+  const bewegt = await page.locator(".bias-toggle").evaluate((el) => getComputedStyle(el).transform);
+  expect(bewegt, "die Pille bewegt sich nicht, der Test prüft nichts").not.toBe("none");
+  const icon = page.locator(".bias-toggle .info-icon").first();
+  await icon.hover({ force: true });
+  await amPunkt(icon);
+});

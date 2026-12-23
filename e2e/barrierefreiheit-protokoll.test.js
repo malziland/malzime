@@ -1346,7 +1346,7 @@ test.describe("Prüfprotokoll WCAG 2.2 AA", () => {
        reduzierte Bewegung kuerzte eine Stil-Animation auf einen Wimpernschlag. */
     const einblendungStarten = () =>
       page.evaluate(() => {
-        const bereich = document.querySelector(".support-box");
+        const bereich = document.querySelector(".spenden-zeile");
         for (const alte of bereich.getAnimations()) alte.cancel();
         bereich.animate([{ opacity: 0.05 }, { opacity: 1 }], { duration: 3000, easing: "linear", fill: "both" });
         /* Die Animation laeuft ab dem naechsten Bild. */

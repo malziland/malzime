@@ -31,7 +31,6 @@ const start = lies("index.html");
 /* Was es geben MUSS, mit Grund. Ändert sich die Marke, ändern sich alle. */
 const DATEIEN = [
   ["favicon.svg", "Tab-Zeichen, skaliert auf jede Größe"],
-  ["favicon-beast.svg", "Tab-Zeichen im Beast-Modus"],
   ["favicon.ico", "Rückfall für ältere Browser"],
   ["favicon-192x192.png", "Android-Startbildschirm und große Favicon-Größe"],
   ["favicon-512x512.png", "Android-Startbild und Logo für Suchmaschinen"],
@@ -154,11 +153,11 @@ describe("Die Marke kommt überall an", () => {
     expect(fehlen).toEqual([]);
   });
 
-  it("beide Tab-Zeichen tragen dieselbe Form", () => {
-    /* Sonst wäre es nicht dasselbe Logo, sondern ein zweites. */
-    const pfad = (d) => /<path class="zeichen" d="([^"]+)"/.exec(lies(d))[1];
-    expect(pfad("favicon-beast.svg")).toBe(pfad("favicon.svg"));
-    expect(pfad("favicon.svg").length).toBeGreaterThan(100);
+  it("das Tab-Zeichen ist das dunkle „me“ mit dem Original-m", () => {
+    const zeichen = lies("favicon.svg");
+    expect(zeichen).toMatch(/class="kasten"[^>]*fill="#171d1f"/);
+    expect(zeichen, "das m von malziland fehlt").toMatch(/<image [^>]*href="data:image\/png;base64,[^"]{1000,}"/);
+    expect(zeichen, "das e fehlt").toMatch(/<path class="zeichen"/);
   });
 
   it("jede Seite trägt die Wortmarke", () => {

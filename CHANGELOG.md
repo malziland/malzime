@@ -17,6 +17,14 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 - **Die Seite trägt das malziland Design System 2027:** ruhige Flächen statt Rahmen und Farbkanten,
   deckende Farbtöne, Überschriften in normaler Schreibweise. Rost steht in der seriösen Analyse nur
   noch bei Warnungen; die Zusammenfassung ist dort Teal, im Beast-Modus bleibt sie Rost.
+- **Das Logo ist ein Wort in einer Farbe,** wie bei malziMAIL, auch im Vorschaubild beim Teilen.
+- **Neues Zeichen im Browser-Tab und am Startbildschirm:** „me“ auf dunklem Grund, mit dem m von
+  malziland. Es ist in beiden Modi gleich.
+- **Die Bitte um eine Spende richtet sich an Menschen, die Workshops leiten.** Sie steht oben auf der
+  Startseite, am Handy ist sie ausgeblendet. Die Spendenbox am Seitenende ist auf allen Seiten
+  entfallen, auf den Rechtsseiten auch der Verweis auf den Quellcode.
+- **Suchmaschinen und KI-Dienste finden bessere Angaben:** klarerer Titel, Vorschaubild auf jeder
+  Seite, vollständige Seitenliste auf Deutsch und Englisch.
 
 ### Behoben
 

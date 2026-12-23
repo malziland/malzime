@@ -120,15 +120,6 @@ function umschalterEinsetzen(el) {
     return true;
   }
 
-  /* Ohne Wortmarke: die Rubrik, wie bisher. */
-  const rubrik = document.querySelector(".page-eyebrow");
-  if (rubrik && rubrik.parentNode) {
-    const zeile = document.createElement("div");
-    zeile.className = "seiten-kopfzeile";
-    rubrik.parentNode.insertBefore(zeile, rubrik);
-    zeile.append(rubrik, el);
-    return true;
-  }
   const hero = document.querySelector(".hero");
   if (hero) {
     hero.insertBefore(el, hero.firstChild);

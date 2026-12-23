@@ -65,3 +65,39 @@ test("Inhaltsübersicht: auf dem Ausdruck steht nur der Text", async ({ page }) 
   for (const wo of [".kopfleiste", ".zurueck", ".inhalt", ".site-footer"]) await expect(page.locator(wo)).toBeHidden();
   await expect(page.locator(".legal-text h1")).toBeVisible();
 });
+
+test("Rechtstext: im Querformat gedruckt nutzt er die Seite", async ({ page }) => {
+  await page.setViewportSize({ width: 1045, height: 700 });
+  await page.goto("/datenschutz.html");
+  await page.emulateMedia({ media: "print" });
+  expect((await page.locator(".legal-text").boundingBox()).width).toBeGreaterThan(500);
+});
+
+test("Rechtsseiten: Logo und Text stehen auf derselben Kante", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  for (const pfad of SEITEN) {
+    await page.goto(pfad);
+    const [logo, zurueck] = await Promise.all([
+      page.locator(".wortmarke").boundingBox(),
+      page.locator(".zurueck").boundingBox(),
+    ]);
+    expect(Math.abs(logo.x - zurueck.x), pfad).toBeLessThanOrEqual(1);
+  }
+});
+
+for (const breite of [320, 360]) {
+  test(`Rechtsseiten: bei ${breite} px bricht keine Überschrift mitten im Wort`, async ({ page }) => {
+    await page.setViewportSize({ width: breite, height: 700 });
+    for (const pfad of SEITEN) {
+      await page.goto(pfad);
+      await page.evaluate(() => document.fonts.ready);
+      const [breitestesWort, platz] = await page.locator("h1").evaluate((h) => {
+        const platz = h.getBoundingClientRect().width;
+        h.style.width = "min-content";
+        h.style.overflowWrap = "normal";
+        return [h.getBoundingClientRect().width, platz];
+      });
+      expect(breitestesWort, pfad).toBeLessThanOrEqual(platz);
+    }
+  });
+}

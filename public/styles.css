@@ -378,7 +378,8 @@ a.wortmarke:focus-visible {
   }
 }
 
-/* ── Spendenzeile der Startseite: der Knopf steht auf jedem Geraet neben dem Text ── */
+/* ── Spendenzeile der Startseite: am Handy steht der Knopf in voller Breite
+   unter dem Text, auf groesseren Anzeigen daneben ── */
 .spenden-zeile {
   display: flex;
   align-items: center;
@@ -397,28 +398,22 @@ a.wortmarke:focus-visible {
 }
 @media (max-width: 599px) {
   .spenden-zeile {
-    gap: 14px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
     margin-bottom: 24px;
-    padding: 12px 14px;
+    padding: 14px;
     font-size: 0.844rem;
     line-height: 1.5;
   }
+  .spenden-zeile p {
+    flex: none;
+  }
   .spenden-zeile .support-btn {
-    display: inline-flex;
+    display: flex;
     align-items: center;
+    justify-content: center;
     padding: 0 16px;
-    font-size: 0.844rem;
-  }
-}
-@media (max-width: 359px) {
-  .spenden-zeile {
-    gap: 10px;
-    padding: 12px;
-    font-size: 0.781rem;
-  }
-  .spenden-zeile .support-btn {
-    padding: 0 12px;
-    font-size: 0.781rem;
   }
 }
 

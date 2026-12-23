@@ -11,7 +11,7 @@ Browser-Zeichen haben ein gemeinsames neues Aussehen.
 
 ### Geändert
 
-- **Impressum, Datenschutz, AGB und Barrierefreiheit sind aufgebaut wie auf malzimail.at,** deutsch
+- **Impressum, Datenschutz, AGB und Barrierefreiheit sind an das Design System angepasst,** deutsch
   und englisch: oben der Weg zurück zur Startseite, links eine Übersicht aller Abschnitte zum
   Anklicken, rechts der Text. Auf dem Handy lässt sich die Übersicht aufklappen. Am Inhalt der
   Rechtstexte hat sich nichts geändert; das Impressum führt die Angaben jetzt als Liste.
@@ -20,7 +20,7 @@ Browser-Zeichen haben ein gemeinsames neues Aussehen.
 - **Die Seite trägt das malziland Design System 2027:** ruhige Flächen statt Rahmen und Farbkanten,
   deckende Farbtöne, Überschriften in normaler Schreibweise. Rost steht in der seriösen Analyse nur
   noch bei Warnungen; die Zusammenfassung ist dort Teal, im Beast-Modus bleibt sie Rost.
-- **Das Logo ist ein Wort in einer Farbe,** wie bei malziMAIL, auch im Vorschaubild beim Teilen.
+- **Das Logo ist ein Wort in einer Farbe,** auch im Vorschaubild beim Teilen.
 - **Neues Zeichen im Browser-Tab und am Startbildschirm:** „me“ auf dunklem Grund, mit dem m von
   malziland. Es ist in beiden Modi gleich.
 - **Die Bitte um eine Spende richtet sich an Menschen, die Workshops leiten.** Sie steht oben auf der

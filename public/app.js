@@ -399,6 +399,27 @@ document.querySelectorAll(".bias-opt").forEach((opt) => {
   });
 });
 
+/** Setzt die Box eines Info-Icons direkt an den Punkt: darueber, bei zu wenig
+ * Platz darunter, seitlich immer ganz im Fenster. Der Pfeil zeigt auf den Punkt.
+ * @param {Element} icon */
+function tooltipAnlegen(icon) {
+  const tip = /** @type {HTMLElement|null} */ (icon.querySelector(".tooltip"));
+  /* Hoehe 0: gerade nicht sichtbar, dann gibt es nichts auszurichten. */
+  if (!tip || !tip.offsetHeight) return;
+  const ABSTAND = 8;
+  const RAND = 16;
+  const punkt = icon.getBoundingClientRect();
+  const mitte = punkt.left + punkt.width / 2;
+  const halb = tip.offsetWidth / 2;
+  const x = Math.max(RAND + halb, Math.min(mitte, document.documentElement.clientWidth - RAND - halb));
+  const oben = punkt.top - tip.offsetHeight - ABSTAND;
+  const below = oben < ABSTAND;
+  tip.style.left = x + "px";
+  tip.style.top = (below ? punkt.bottom + ABSTAND : oben) + "px";
+  tip.style.setProperty("--pfeil", mitte - x + halb + "px");
+  tip.classList.toggle("below", below);
+}
+
 /** Info-Icon Tooltip: Nur einer gleichzeitig, Position am Viewport ausrichten
  * @param {Element} icon
  * @param {Event} e */
@@ -409,28 +430,22 @@ function toggleTooltip(icon, e) {
   document.querySelectorAll(".info-icon.tooltip-open").forEach((el) => el.classList.remove("tooltip-open"));
   if (!wasOpen) {
     icon.classList.add("tooltip-open");
-    /* Tooltip vertikal positionieren */
-    const tip = /** @type {HTMLElement|null} */ (icon.querySelector(".tooltip"));
-    if (tip) {
-      tip.style.top = "0px";
-      void tip.offsetHeight; /* Reflow erzwingen damit offsetHeight stimmt */
-      const rect = icon.getBoundingClientRect();
-      const tipH = tip.offsetHeight;
-      let top = rect.top - tipH - 12;
-      const below = top < 8;
-      /* Falls Tooltip oben rausfällt → unter dem Icon anzeigen */
-      if (below) top = rect.bottom + 12;
-      tip.style.top = top + "px";
-      tip.classList.toggle("below", below);
-    }
+    tooltipAnlegen(icon);
   }
   /* Desktop: Hover auf dem anderen Icon unterdrücken solange einer offen ist */
   document.querySelectorAll(".info-icon").forEach((el) => {
     el.classList.toggle("tooltip-suppress", el !== icon && !wasOpen);
   });
 }
+/* Die Box steht fest im Fenster, der Punkt wandert beim Scrollen mit. */
+for (const art of ["scroll", "resize"]) {
+  window.addEventListener(art, () => document.querySelectorAll(".info-icon").forEach(tooltipAnlegen), {
+    passive: true,
+  });
+}
 document.querySelectorAll(".info-icon").forEach((icon) => {
   icon.addEventListener("click", (e) => toggleTooltip(icon, e));
+  icon.addEventListener("mouseenter", () => tooltipAnlegen(icon));
   icon.addEventListener("keydown", (e) => {
     if (/** @type {KeyboardEvent} */ (e).key === "Enter" || /** @type {KeyboardEvent} */ (e).key === " ") {
       e.preventDefault();

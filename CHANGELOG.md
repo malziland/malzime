@@ -18,6 +18,11 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
   deckende Farbtöne, Überschriften in normaler Schreibweise. Rost steht in der seriösen Analyse nur
   noch bei Warnungen; die Zusammenfassung ist dort Teal, im Beast-Modus bleibt sie Rost.
 
+### Behoben
+
+- **Die Info-Boxen bei „Seriöse Analyse“ und „Beast Mode“ stehen direkt am Info-Zeichen.** Beim
+  Drüberfahren mit der Maus erschienen sie bisher mitten im Fenster.
+
 ## [5.10.2] — 2026-12-23
 
 ### Behoben

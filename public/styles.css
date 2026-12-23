@@ -765,7 +765,7 @@ html {
   content: "";
   position: absolute;
   top: 100%;
-  left: 50%;
+  left: var(--pfeil, 50%);
   transform: translateX(-50%);
   border: 6px solid transparent;
   border-top-color: var(--border);

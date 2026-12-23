@@ -84,8 +84,8 @@ for (const breite of [320, 340, 360, 375, 380, 389, 390, 412, 429, 430]) {
         const p = pille.getBoundingClientRect();
         return {
           breite: p.width,
-          /* Ein sichtbarer Scrollbalken nimmt rund 15 px weg (Auslieferung 5.11.0:
-             auf GitHub brach die Beschriftung deshalb um, hier nicht). */
+          /* Dieselbe Schrift läuft auf Linux rund 18 px breiter als auf dem Mac
+             (gemessen 23.12.2026: 300 statt 282 px). */
           reserve: (() => {
             const rahmen = getComputedStyle(pille.parentElement);
             const platz =
@@ -104,8 +104,9 @@ for (const breite of [320, 340, 360, 375, 380, 389, 390, 412, 429, 430]) {
       /* allSettled: Eine abgelöste Bewegung meldet sich als Abbruch, nicht als Ende. */
       await pille.evaluate((el) => Promise.allSettled(el.getAnimations().map((a) => a.finished)));
       const geklebt = await pille.evaluate(messen);
-      expect(frei.reserve, `${sprache}: kein Platz für einen Scrollbalken`).toBeGreaterThanOrEqual(
-        page.viewportSize().width - (await page.evaluate(() => document.documentElement.clientWidth)) > 0 ? 0 : 16
+      /* Auf dem Mac so viel Reserve verlangen, dass es auch auf Linux passt. */
+      expect(frei.reserve, `${sprache}: zu wenig Platz für breiter laufende Schrift`).toBeGreaterThanOrEqual(
+        process.platform === "linux" ? 0 : 16
       );
       for (const [wo, m] of Object.entries({ frei, geklebt })) {
         expect(Math.max(...m.hoehen), `${sprache}, ${wo}: Beschriftung bricht um`).toBeLessThan(30);

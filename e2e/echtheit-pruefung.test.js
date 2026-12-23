@@ -8,7 +8,7 @@
  */
 
 import { test, expect } from "@playwright/test";
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 
@@ -31,6 +31,12 @@ test.beforeAll(() => {
   urzustand = readFileSync(FINGERABDRUCK, "utf8");
   const daten = JSON.parse(urzustand);
   for (const pfad of Object.keys(daten.dateien)) {
+    /* Seit der letzten Auslieferung geloescht: Den Fingerabdruck erzeugt erst
+       die naechste Auslieferung neu, und zwar aus dem Ordner. */
+    if (!existsSync(join(OEFFENTLICH, pfad))) {
+      delete daten.dateien[pfad];
+      continue;
+    }
     daten.dateien[pfad] =
       "sha256:" +
       createHash("sha256")

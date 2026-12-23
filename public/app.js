@@ -254,66 +254,6 @@ document.addEventListener("drop", (e) => e.preventDefault());
    überlebt Neuladen und Tab-Wechsel, endet aber mit dem Tab. Im Workshop
    startet damit jede neue Person und jedes weitergereichte Gerät wieder
    seriös und erlebt den Kontrast selbst (siehe js/modus-speicher.js). */
-/** Das Tab-Zeichen dem Modus folgen lassen.
- *
- * WARUM ALLE VERWEISE UND NICHT NUR DER SVG-VERWEIS (Befund 2026-08-19):
- * Die Seite nennt DREI Zeichen — favicon.ico (Rueckfall fuer alte Browser),
- * favicon.svg (skalierbar) und favicon-192x192.png (fuer Suchmaschinen). Der
- * Browser sucht sich EINES davon aus, und viele bevorzugen das .ico oder das
- * grosse PNG. Wer nur den SVG-Verweis tauscht, tauscht dann etwas, das gar
- * nicht angezeigt wird — beim Nutzer blieb der Tab unveraendert, in Safari wie
- * in Brave.
- *
- * Im Beast-Modus bleibt deshalb GENAU EIN Verweis uebrig, damit es nichts
- * auszuwaehlen gibt. Beim Zurueckschalten wird der urspruengliche Satz
- * wiederhergestellt — er wird beim ersten Aufruf gemerkt, nicht nachgebaut.
- *
- * WAS SICH NICHT PRUEFEN LAESST: Ob der Browser das Zeichen daraufhin neu
- * zeichnet. Die Tab-Leiste ist Browser-Oberflaeche; Playwright fotografiert sie
- * nicht, und headless-Browser fordern Favicons gar nicht erst an. Automatisch
- * belegbar ist allein, WELCHE Verweise im Dokument stehen.
- *
- * SAFARI KANN DAS NICHT, und das ist keine Nachlaessigkeit, sondern eine Grenze
- * des Browsers: Safari merkt sich das Zeichen pro Adresse und sieht die
- * Verweise nach dem Laden kein zweites Mal an. Weder das Austauschen des
- * Verweises noch eine Kennung am Ende der Adresse bewegt ihn dazu — beides ist
- * hier gebaut, beides wirkt nur in Chromium und Firefox. Am 2026-08-19 vom
- * Nutzer in Safari, Chrome und Brave gegengeprueft: Chrome und Brave tauschen,
- * Safari nicht. NICHT erneut als Fehler aufnehmen.
- * @type {string[]|null} */
-let zeichenUrsprung = null;
-
-/** @param {boolean} boost */
-function tabZeichenSetzen(boost) {
-  const kopf = document.head;
-  if (!kopf) return;
-
-  if (zeichenUrsprung === null) {
-    zeichenUrsprung = Array.from(kopf.querySelectorAll('link[rel="icon"]')).map((el) => el.outerHTML);
-  }
-  /* Ohne gemerkten Satz gibt es nichts zu tauschen — dann lieber nichts tun,
-     als einen erfundenen Satz zu schreiben. */
-  if (!zeichenUrsprung.length) return;
-
-  const vorhanden = /** @type {HTMLLinkElement[]} */ (Array.from(kopf.querySelectorAll('link[rel="icon"]')));
-  const kennung = vorhanden.length ? new URL(vorhanden[0].href, location.href).search : "";
-  const istBeast = vorhanden.length === 1 && vorhanden[0].getAttribute("href")?.includes("favicon-beast");
-  if (boost === istBeast) return;
-
-  vorhanden.forEach((el) => el.remove());
-
-  if (boost) {
-    const neu = document.createElement("link");
-    neu.rel = "icon";
-    neu.type = "image/svg+xml";
-    neu.href = "/favicon-beast.svg" + kennung;
-    kopf.appendChild(neu);
-  } else {
-    for (const html of zeichenUrsprung) {
-      kopf.insertAdjacentHTML("beforeend", html);
-    }
-  }
-}
 
 function applyModeTheme() {
   const boost = elements.biasSwitch.checked;
@@ -322,24 +262,6 @@ function applyModeTheme() {
   /* Browser-Farbleiste (mobile Adressleiste) folgt dem Modus */
   const themeMeta = document.querySelector('meta[name="theme-color"]');
   if (themeMeta) themeMeta.setAttribute("content", boost ? "#171d1f" : "#f9f7f4");
-
-  /* Und das Tab-Zeichen. Die Vorlage (Claude Design, "malziME Wortmarke")
-     trennt hier zwei Dinge, die leicht verwechselt werden:
-
-       favicon.svg        folgt dem SYSTEMTHEMA, ganz ohne unser Zutun — beide
-                          Farbfassungen liegen in der Datei, eine Medienabfrage
-                          schaltet. Das gilt auf allen Seiten.
-       favicon-beast.svg  folgt dem MODUS DIESER SEITE. Davon weiss der Browser
-                          nichts; die Adresse muss getauscht werden.
-
-     Die Vorlage nennt das einen starken Effekt und empfiehlt, ihn bewusst zu
-     entscheiden statt mitzunehmen. Der Nutzer hat ihn am 2026-08-19 ausdruecklich
-     gewuenscht: Der Beast-Modus soll sichtbar sein, und der Tab ist das
-     staerkste Signal, das eine Website dafuer hat.
-
-     Es entsteht dabei KEIN neuer Tab und kein Neuladen — getauscht wird nur
-     das `href` des vorhandenen Elements. */
-  tabZeichenSetzen(boost);
 }
 /* Gemerkte Wahl wiederherstellen, BEVOR das Theme angewendet wird — sonst
    blitzt kurz der falsche Look auf. `null` heisst „nie gewählt": dann bleibt
@@ -399,6 +321,27 @@ document.querySelectorAll(".bias-opt").forEach((opt) => {
   });
 });
 
+/** Setzt die Box eines Info-Icons direkt an den Punkt: darueber, bei zu wenig
+ * Platz darunter, seitlich immer ganz im Fenster. Der Pfeil zeigt auf den Punkt.
+ * @param {Element} icon */
+function tooltipAnlegen(icon) {
+  const tip = /** @type {HTMLElement|null} */ (icon.querySelector(".tooltip"));
+  /* Hoehe 0: gerade nicht sichtbar, dann gibt es nichts auszurichten. */
+  if (!tip || !tip.offsetHeight) return;
+  const ABSTAND = 8;
+  const RAND = 16;
+  const punkt = icon.getBoundingClientRect();
+  const mitte = punkt.left + punkt.width / 2;
+  const halb = tip.offsetWidth / 2;
+  const x = Math.max(RAND + halb, Math.min(mitte, document.documentElement.clientWidth - RAND - halb));
+  const oben = punkt.top - tip.offsetHeight - ABSTAND;
+  const below = oben < ABSTAND;
+  tip.style.left = x + "px";
+  tip.style.top = (below ? punkt.bottom + ABSTAND : oben) + "px";
+  tip.style.setProperty("--pfeil", mitte - x + halb + "px");
+  tip.classList.toggle("below", below);
+}
+
 /** Info-Icon Tooltip: Nur einer gleichzeitig, Position am Viewport ausrichten
  * @param {Element} icon
  * @param {Event} e */
@@ -409,28 +352,22 @@ function toggleTooltip(icon, e) {
   document.querySelectorAll(".info-icon.tooltip-open").forEach((el) => el.classList.remove("tooltip-open"));
   if (!wasOpen) {
     icon.classList.add("tooltip-open");
-    /* Tooltip vertikal positionieren */
-    const tip = /** @type {HTMLElement|null} */ (icon.querySelector(".tooltip"));
-    if (tip) {
-      tip.style.top = "0px";
-      void tip.offsetHeight; /* Reflow erzwingen damit offsetHeight stimmt */
-      const rect = icon.getBoundingClientRect();
-      const tipH = tip.offsetHeight;
-      let top = rect.top - tipH - 12;
-      const below = top < 8;
-      /* Falls Tooltip oben rausfällt → unter dem Icon anzeigen */
-      if (below) top = rect.bottom + 12;
-      tip.style.top = top + "px";
-      tip.classList.toggle("below", below);
-    }
+    tooltipAnlegen(icon);
   }
   /* Desktop: Hover auf dem anderen Icon unterdrücken solange einer offen ist */
   document.querySelectorAll(".info-icon").forEach((el) => {
     el.classList.toggle("tooltip-suppress", el !== icon && !wasOpen);
   });
 }
+/* Die Box steht fest im Fenster, der Punkt wandert beim Scrollen mit. Auch die
+   klebende Leiste verschiebt ihn: Sie wird beim Festkleben langsam flacher. */
+const alleTooltipsAnlegen = () => document.querySelectorAll(".info-icon").forEach(tooltipAnlegen);
+for (const art of ["scroll", "resize"]) window.addEventListener(art, alleTooltipsAnlegen, { passive: true });
+const umschalter = document.querySelector(".bias-toggle");
+if (umschalter && window.ResizeObserver) new window.ResizeObserver(alleTooltipsAnlegen).observe(umschalter);
 document.querySelectorAll(".info-icon").forEach((icon) => {
   icon.addEventListener("click", (e) => toggleTooltip(icon, e));
+  icon.addEventListener("mouseenter", () => tooltipAnlegen(icon));
   icon.addEventListener("keydown", (e) => {
     if (/** @type {KeyboardEvent} */ (e).key === "Enter" || /** @type {KeyboardEvent} */ (e).key === " ") {
       e.preventDefault();

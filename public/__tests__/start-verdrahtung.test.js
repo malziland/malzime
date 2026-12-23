@@ -186,15 +186,15 @@ describe("wo der Sprachumschalter sitzt", () => {
     expect(document.querySelectorAll(".seiten-kopfzeile")).toHaveLength(1);
   });
 
-  it.each([
-    ["Wortmarke", '<a class="wortmarke">malziME</a><h1>x</h1>', ".wortmarke"],
-    ["Rubrik", '<p class="page-eyebrow">Statistik</p><h1>x</h1>', ".page-eyebrow"],
-  ])("%s ohne Kopfzeile: beide in eine neue, vor der Ueberschrift", async (_name, html, neben) => {
-    const wahl = await baue(html);
-    const zeile = document.querySelector("#main > .seiten-kopfzeile");
-    expect([...zeile.children]).toEqual([document.querySelector(neben), wahl]);
-    expect(document.querySelector("#main").firstElementChild).toBe(zeile);
-  });
+  it.each([["Wortmarke", '<a class="wortmarke">malziME</a><h1>x</h1>', ".wortmarke"]])(
+    "%s ohne Kopfzeile: beide in eine neue, vor der Ueberschrift",
+    async (_name, html, neben) => {
+      const wahl = await baue(html);
+      const zeile = document.querySelector("#main > .seiten-kopfzeile");
+      expect([...zeile.children]).toEqual([document.querySelector(neben), wahl]);
+      expect(document.querySelector("#main").firstElementChild).toBe(zeile);
+    }
+  );
 
   it("Startseite: ganz vorn im Kopfbereich, als Knoepfe ohne Absenden", async () => {
     const wahl = await baue('<header class="hero"><h1>x</h1></header>');

@@ -4,6 +4,33 @@ Alle relevanten Aenderungen an malziME werden hier dokumentiert.
 
 Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [Unveröffentlicht]
+
+### Geändert
+
+- **Impressum, Datenschutz, AGB und Barrierefreiheit sind aufgebaut wie auf malzimail.at,** deutsch
+  und englisch: oben der Weg zurück zur Startseite, links eine Übersicht aller Abschnitte zum
+  Anklicken, rechts der Text. Auf dem Handy lässt sich die Übersicht aufklappen. Am Inhalt der
+  Rechtstexte hat sich nichts geändert; das Impressum führt die Angaben jetzt als Liste.
+- **Kopf- und Fußzeile sind auf allen Seiten gleich.** Die Fußzeile hat für Handy, Tablet und
+  Computer je eine feste Anordnung. „Open Source auf GitHub“ ist dort ein Zeichen statt eines Knopfs.
+- **Die Seite trägt das malziland Design System 2027:** ruhige Flächen statt Rahmen und Farbkanten,
+  deckende Farbtöne, Überschriften in normaler Schreibweise. Rost steht in der seriösen Analyse nur
+  noch bei Warnungen; die Zusammenfassung ist dort Teal, im Beast-Modus bleibt sie Rost.
+- **Das Logo ist ein Wort in einer Farbe,** wie bei malziMAIL, auch im Vorschaubild beim Teilen.
+- **Neues Zeichen im Browser-Tab und am Startbildschirm:** „me“ auf dunklem Grund, mit dem m von
+  malziland. Es ist in beiden Modi gleich.
+- **Die Bitte um eine Spende richtet sich an Menschen, die Workshops leiten.** Sie steht oben auf der
+  Startseite. Die Spendenbox am Seitenende ist auf allen Seiten entfallen.
+- **Suchmaschinen und KI-Dienste finden bessere Angaben:** klarerer Titel, Vorschaubild auf jeder
+  Seite, vollständige Seitenliste auf Deutsch und Englisch.
+
+### Behoben
+
+- **Die Info-Boxen bei „Seriöse Analyse“ und „Beast Mode“ stehen direkt am Info-Zeichen.** Beim
+  Drüberfahren mit der Maus erschienen sie bisher mitten im Fenster.
+- **Der Schalter bleibt auch auf schmalen Handys in einer Zeile.** Bisher brach „Seriöse Analyse“ um.
+
 ## [5.10.2] — 2026-12-23
 
 ### Behoben

@@ -21,6 +21,14 @@
       content="Gepr&uuml;ft nach WCAG 2.2 Stufe AA. Vollst&auml;ndiges Pr&uuml;fprotokoll, bekannte Einschr&auml;nkungen offen benannt."
     />
     <meta property="og:url" content="https://malzi.me/barrierefreiheit" />
+    <meta property="og:site_name" content="malziME" />
+    <meta property="og:locale" content="de_AT" />
+    <meta property="og:image" content="https://malzi.me/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:alt" content="malziME" />
+    <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="./favicon.ico?v=2026122301" sizes="32x32 16x16" />
     <link rel="icon" href="./favicon.svg?v=2026122301" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="./apple-touch-icon.png?v=2026122301" />
@@ -36,9 +44,9 @@
       <img class="wm-light" src="./img/brand/malziland-m-petrol.png" alt="" />
       <img class="wm-dark" src="./img/brand/malziland-m-white.png" alt="" />
     </div>
-    <main id="main" class="container legal-page">
+    <header class="kopfleiste">
       <div class="seiten-kopfzeile">
-        <a class="wortmarke seiten-wortmarke" href="/" tabindex="0">malzi<span class="wortmarke-me">ME</span></a>
+        <a class="wortmarke seiten-wortmarke" href="/" tabindex="0">malziME</a>
         <div class="sprachwahl">
           <div class="sprach-pille" role="group" aria-label="Sprache w&auml;hlen / Choose language">
             <span class="sprach-schieber" aria-hidden="true"></span>
@@ -56,14 +64,48 @@
           </div>
         </div>
       </div>
-      <span class="page-eyebrow">Rechtliches</span>
+    </header>
+    <main id="main" class="container legal-page">
+      <a class="zurueck" href="/" tabindex="0"
+        ><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7"></path><path d="M19 12H5"></path></svg>Zur Startseite</a
+      >
+      <div class="legal-raster-seite">
+        <!-- Zweimal dieselbe Liste: breit immer offen neben dem Text, schmal
+             zum Aufklappen darueber. Nur so geht es ohne Skript; sichtbar ist
+             stets genau eine (e2e/inhaltsuebersicht.test.js). -->
+        <nav class="inhalt" aria-label="Inhalt">
+          <div class="inhalt-breit">
+            <p class="inhalt-titel">Inhalt</p>
+            <ul>
+              <li><a href="#abschnitt-1" tabindex="0">1. Unser Anspruch</a></li>
+              <li><a href="#abschnitt-2" tabindex="0">2. Stand der Vereinbarkeit</a></li>
+              <li><a href="#abschnitt-3" tabindex="0">3. Was gepr&uuml;ft wurde &ndash; und wie</a></li>
+              <li><a href="#abschnitt-4" tabindex="0">4. Bekannte Einschr&auml;nkungen</a></li>
+              <li><a href="#abschnitt-5" tabindex="0">5. Was wir bewusst nicht einsetzen</a></li>
+              <li><a href="#abschnitt-6" tabindex="0">6. Etwas gefunden? Bitte melden.</a></li>
+              <li><a href="#abschnitt-7" tabindex="0">7. Diese Erkl&auml;rung</a></li>
+            </ul>
+          </div>
+          <details class="inhalt-schmal">
+            <summary tabindex="0">Inhalt</summary>
+            <ul>
+              <li><a href="#abschnitt-1" tabindex="0">1. Unser Anspruch</a></li>
+              <li><a href="#abschnitt-2" tabindex="0">2. Stand der Vereinbarkeit</a></li>
+              <li><a href="#abschnitt-3" tabindex="0">3. Was gepr&uuml;ft wurde &ndash; und wie</a></li>
+              <li><a href="#abschnitt-4" tabindex="0">4. Bekannte Einschr&auml;nkungen</a></li>
+              <li><a href="#abschnitt-5" tabindex="0">5. Was wir bewusst nicht einsetzen</a></li>
+              <li><a href="#abschnitt-6" tabindex="0">6. Etwas gefunden? Bitte melden.</a></li>
+              <li><a href="#abschnitt-7" tabindex="0">7. Diese Erkl&auml;rung</a></li>
+            </ul>
+          </details>
+        </nav>
+        <article class="legal-text">
       <h1>Barrierefreiheit</h1>
       <p class="legal-subtitle">Gepr&uuml;ft, nicht behauptet &middot; Stand: 23. August 2026</p>
-      <div class="page-rule"></div>
 
       <!-- 1. Anspruch -->
       <section class="legal-section">
-        <h2><span class="sec-num">01</span> Unser Anspruch</h2>
+        <h2 id="abschnitt-1">1. Unser Anspruch</h2>
         <p>
           malziME ist ein Lern-Tool f&uuml;r Medienkompetenz und richtet sich an Schulen. Wer &uuml;ber Datenschutz
           aufkl&auml;rt, muss auch bei der Bedienbarkeit sauber arbeiten. Wir haben malziME deshalb gegen den
@@ -84,7 +126,7 @@
 
       <!-- 2. Stand -->
       <section class="legal-section">
-        <h2><span class="sec-num">02</span> Stand der Vereinbarkeit</h2>
+        <h2 id="abschnitt-2">2. Stand der Vereinbarkeit</h2>
         <div class="legal-block legal-block--highlight">
           <p><strong>Diese Website ist weitgehend konform mit WCAG&nbsp;2.2 Stufe&nbsp;AA.</strong></p>
           <p>
@@ -104,14 +146,14 @@
           <p>
             Diesen Teil schlie&szlig;t man nicht allein am Schreibtisch. Wer t&auml;glich mit einem Hilfsmittel
             arbeitet, merkt in f&uuml;nf Minuten, wof&uuml;r wir Stunden messen. &Uuml;ber R&uuml;ckmeldungen freuen wir
-            uns deshalb besonders &ndash; wie das geht, steht in Abschnitt&nbsp;06.
+            uns deshalb besonders &ndash; wie das geht, steht in Abschnitt&nbsp;6.
           </p>
         </div>
       </section>
 
       <!-- 3. Prueffung -->
       <section class="legal-section">
-        <h2><span class="sec-num">03</span> Was gepr&uuml;ft wurde &ndash; und wie</h2>
+        <h2 id="abschnitt-3">3. Was gepr&uuml;ft wurde &ndash; und wie</h2>
         <p>
           Gepr&uuml;ft wurde nach
           <a href="https://www.w3.org/TR/WCAG-EM/" rel="noopener noreferrer" target="_blank" tabindex="0">WCAG-EM 2.0</a
@@ -176,7 +218,7 @@
 
       <!-- 4. Einschraenkungen -->
       <section class="legal-section">
-        <h2><span class="sec-num">04</span> Bekannte Einschr&auml;nkungen</h2>
+        <h2 id="abschnitt-4">4. Bekannte Einschr&auml;nkungen</h2>
         <p>Wir nennen sie, statt sie zu verschweigen.</p>
         <ul class="legal-list">
           <li>
@@ -198,7 +240,7 @@
           </li>
           <li>
             <strong>Nicht alle Hilfsmittel sind gepr&uuml;ft.</strong> Warum daraus die Aussage &bdquo;weitgehend
-            konform&ldquo; folgt, steht in Abschnitt&nbsp;02. Wenn Sie mit einem Hilfsmittel arbeiten: Ihre
+            konform&ldquo; folgt, steht in Abschnitt&nbsp;2. Wenn Sie mit einem Hilfsmittel arbeiten: Ihre
             R&uuml;ckmeldung ist f&uuml;r uns wertvoller als jede weitere Messung.
           </li>
           <li>
@@ -210,7 +252,7 @@
 
       <!-- 5. Nicht eingesetzt -->
       <section class="legal-section">
-        <h2><span class="sec-num">05</span> Was wir bewusst nicht einsetzen</h2>
+        <h2 id="abschnitt-5">5. Was wir bewusst nicht einsetzen</h2>
         <ul class="legal-list">
           <li>
             <strong>Kein Barrierefreiheits-Overlay.</strong> Werkzeuge, die Barrierefreiheit per Klick versprechen und
@@ -227,7 +269,7 @@
 
       <!-- 6. Meldeweg -->
       <section class="legal-section">
-        <h2><span class="sec-num">06</span> Etwas gefunden? Bitte melden.</h2>
+        <h2 id="abschnitt-6">6. Etwas gefunden? Bitte melden.</h2>
         <p>Wenn Sie auf eine Barriere sto&szlig;en, schreiben Sie uns:</p>
         <div class="legal-block">
           <p><a href="mailto:barrierefreiheit@malzi.me" tabindex="0">barrierefreiheit@malzi.me</a></p>
@@ -279,7 +321,7 @@
 
       <!-- 7. Diese Erklaerung -->
       <section class="legal-section">
-        <h2><span class="sec-num">07</span> Diese Erkl&auml;rung</h2>
+        <h2 id="abschnitt-7">7. Diese Erkl&auml;rung</h2>
         <div class="legal-block">
           <p>
             malziland - learning | training | consulting e.U.<br />
@@ -296,52 +338,39 @@
           halbj&auml;hrlich.
         </p>
       </section>
+        </article>
+      </div>
     </main>
-
-    <div class="opensource-box">
-      <a
-        href="https://github.com/malziland/malzime"
-        target="_blank"
-        rel="noopener"
-        class="opensource-link"
-        tabindex="0"
-      >
-        <svg viewBox="0 0 16 16">
-          <path
-            d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0016 8c0-4.42-3.58-8-8-8z"
-          />
-        </svg>
-        Open Source auf GitHub
-      </a>
-    </div>
-    <div class="support-box">
-      <p class="support-headline">Keine Paywall. Kein Bullshit.</p>
-      <p class="support-text">Und du h&auml;ltst es am Laufen.</p>
-      <a href="https://buymeacoffee.com/malzime" target="_blank" rel="noopener" class="support-btn" tabindex="0"
-        >Jetzt Projekt unterst&uuml;tzen</a
-      >
-    </div>
 
     <footer class="site-footer">
       <div class="footer-inner">
-        <span class="footer-copy">&copy; 2026 malziME &bull; powered by</span>
-        <a class="footer-marke" href="https://malziland.at" target="_blank" rel="noopener noreferrer" tabindex="0"
-          >malziland</a
+        <span class="footer-marke-zeile"
+          ><span class="footer-copy">&copy; 2027 malziME, powered by</span>
+          <a class="footer-marke" href="https://malziland.at" target="_blank" rel="noopener noreferrer" tabindex="0"
+            >malziland</a
+          ></span
         >
-        <span class="footer-sep" aria-hidden="true">&middot;</span>
-        <a href="/" tabindex="0">Startseite</a>
-        <span class="footer-sep" aria-hidden="true">&middot;</span>
-        <a class="footer-hervor" href="/kurzvorstellung" tabindex="0">Kurzvorstellung</a>
-        <span class="footer-sep" aria-hidden="true">&middot;</span>
-        <a href="/impressum" tabindex="0">Impressum</a>
-        <span class="footer-sep" aria-hidden="true">&middot;</span>
-        <a href="/datenschutz" tabindex="0">Datenschutz</a>
-        <span class="footer-sep" aria-hidden="true">&middot;</span>
-        <a href="/nutzungsbedingungen" tabindex="0">Nutzungsbedingungen</a>
-        <span class="footer-sep" aria-hidden="true">&middot;</span>
-        <a href="/barrierefreiheit" tabindex="0">Barrierefreiheit</a>
-        <span class="footer-sep" aria-hidden="true">&middot;</span>
-        <a href="/stats" tabindex="0">Stats</a>
+        <nav class="footer-links" aria-label="Weitere Seiten">
+          <a href="/kurzvorstellung" tabindex="0">Kurzvorstellung</a>
+          <a href="/impressum" tabindex="0">Impressum</a>
+          <a href="/datenschutz" tabindex="0">Datenschutz</a>
+          <a href="/nutzungsbedingungen" tabindex="0">AGB</a>
+          <a href="/barrierefreiheit" tabindex="0">Barrierefreiheit</a>
+          <a href="/stats" tabindex="0">Stats</a>
+        </nav>
+        <a
+          class="footer-github"
+          href="https://github.com/malziland/malzime"
+          target="_blank"
+          rel="noopener"
+          tabindex="0"
+          aria-label="Open Source auf GitHub"
+          title="Open Source auf GitHub"
+        >
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0016 8c0-4.42-3.58-8-8-8z" />
+          </svg>
+        </a>
       </div>
     </footer>
   </body>

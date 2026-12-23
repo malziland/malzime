@@ -189,6 +189,22 @@ describe("Beast-Lockruf", () => {
     expect(laeuft()).toBe(true);
   });
 
+  it.each(["pointerenter", "click"])("endet ganz, sobald jemand eine Info-Box oeffnet (%s)", (ereignis) => {
+    /* Sonst begaenne die Hebung nach dem Lesen von vorn und wuerde mitten in
+       der Bewegung abgeschnitten. */
+    pille().insertAdjacentHTML("afterbegin", '<span class="info-icon"></span>');
+    initBeastLockruf();
+    fertigMelden();
+    vi.advanceTimersByTime(WARTE_MS);
+    expect(laeuft()).toBe(true);
+
+    document.querySelector(".info-icon").dispatchEvent(new Event(ereignis));
+    expect(laeuft()).toBe(false);
+    expect(fuellung()).toBeNull();
+    vi.advanceTimersByTime(DAUER_MS);
+    expect(laeuft()).toBe(false);
+  });
+
   it("mehrfaches Anmelden bleibt folgenlos", () => {
     initBeastLockruf();
     initBeastLockruf();

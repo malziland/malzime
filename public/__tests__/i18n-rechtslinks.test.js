@@ -81,7 +81,7 @@ function baueFusszeilen() {
     </footer>
 
     <footer id="zahlenseite">
-      <a id="z-start" href="/" data-i18n="footer.startseite">Startseite</a>
+      <a id="z-start" href="/" data-i18n="nav.zurueck">Startseite</a>
       <a id="z-impressum" data-rechts="/impressum" href="/impressum" data-i18n="footer.impressum">Impressum</a>
       <a id="z-datenschutz" data-rechts="/datenschutz" href="/datenschutz" data-i18n="footer.datenschutz">Datenschutz</a>
       <a id="z-nutzung" data-rechts="/nutzungsbedingungen" href="/nutzungsbedingungen"

@@ -17,6 +17,9 @@ e2e/echtheit-pruefung.test.js
 e2e/fehlerbilder.test.js
 e2e/formularziele.test.js
 e2e/foto-hilfsdatei.test.js
+e2e/fusszeile.test.js
+e2e/info-box.test.js
+e2e/inhaltsuebersicht.test.js
 e2e/karte.test.js
 e2e/keyboard.test.js
 e2e/kopfbereich.test.js
@@ -29,6 +32,7 @@ e2e/problemfaelle.test.js
 e2e/realitaets-check.test.js
 e2e/sicherheitsrichtlinie.test.js
 e2e/smoke.test.js
+e2e/spendenzeile.test.js
 e2e/sprachumschalter-unterseiten.test.js
 e2e/sprachumschalter.test.js
 e2e/start-ohne-hinweis.test.js

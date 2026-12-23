@@ -18,6 +18,14 @@
     <meta property="og:title" content="Terms of Use &mdash; malziME" />
     <meta property="og:description" content="Terms of use for malziME by malziland." />
     <meta property="og:url" content="https://malzi.me/en/terms" />
+    <meta property="og:site_name" content="malziME" />
+    <meta property="og:locale" content="en_GB" />
+    <meta property="og:image" content="https://malzi.me/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:alt" content="malziME" />
+    <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="/favicon.ico?v=2026122301" sizes="32x32 16x16" />
     <link rel="icon" href="/favicon.svg?v=2026122301" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2026122301" />
@@ -33,10 +41,10 @@
       <img class="wm-dark" src="/img/brand/malziland-m-white.png" alt="" />
     </div>
 
-    <main id="main" class="container legal-page">
+    <header class="kopfleiste">
       <div class="seiten-kopfzeile">
         <a class="wortmarke seiten-wortmarke" href="/?lang=en" tabindex="0"
-          >malzi<span class="wortmarke-me">ME</span></a
+          >malziME</a
         >
         <div class="sprachwahl">
           <div class="sprach-pille rechts" role="group" aria-label="Sprache w&auml;hlen / Choose language">
@@ -55,15 +63,59 @@
           </div>
         </div>
       </div>
-      <span class="page-eyebrow">Legal</span>
+    </header>
+    <main id="main" class="container legal-page">
+      <a class="zurueck" href="/?lang=en" tabindex="0"
+        ><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7"></path><path d="M19 12H5"></path></svg>Back to start page</a
+      >
+      <div class="legal-raster-seite">
+        <!-- Zweimal dieselbe Liste: breit immer offen neben dem Text, schmal
+             zum Aufklappen darueber. Nur so geht es ohne Skript; sichtbar ist
+             stets genau eine (e2e/inhaltsuebersicht.test.js). -->
+        <nav class="inhalt" aria-label="Contents">
+          <div class="inhalt-breit">
+            <p class="inhalt-titel">Contents</p>
+            <ul>
+              <li><a href="#abschnitt-1" tabindex="0">1. Scope</a></li>
+              <li><a href="#abschnitt-2" tabindex="0">2. What malziME is &ndash; and what it is not</a></li>
+              <li><a href="#abschnitt-3" tabindex="0">3. Audience and age recommendation</a></li>
+              <li><a href="#abschnitt-4" tabindex="0">4. Permitted use</a></li>
+              <li><a href="#abschnitt-5" tabindex="0">5. Prohibited use</a></li>
+              <li><a href="#abschnitt-6" tabindex="0">6. Photos and data processing</a></li>
+              <li><a href="#abschnitt-7" tabindex="0">7. Disclaimer</a></li>
+              <li><a href="#abschnitt-8" tabindex="0">8. Intellectual property</a></li>
+              <li><a href="#abschnitt-9" tabindex="0">9. Workshops and educational use</a></li>
+              <li><a href="#abschnitt-10" tabindex="0">10. Changes to these terms of use</a></li>
+              <li><a href="#abschnitt-11" tabindex="0">11. Applicable law, place of jurisdiction and language</a></li>
+              <li><a href="#abschnitt-12" tabindex="0">12. Contact</a></li>
+            </ul>
+          </div>
+          <details class="inhalt-schmal">
+            <summary tabindex="0">Contents</summary>
+            <ul>
+              <li><a href="#abschnitt-1" tabindex="0">1. Scope</a></li>
+              <li><a href="#abschnitt-2" tabindex="0">2. What malziME is &ndash; and what it is not</a></li>
+              <li><a href="#abschnitt-3" tabindex="0">3. Audience and age recommendation</a></li>
+              <li><a href="#abschnitt-4" tabindex="0">4. Permitted use</a></li>
+              <li><a href="#abschnitt-5" tabindex="0">5. Prohibited use</a></li>
+              <li><a href="#abschnitt-6" tabindex="0">6. Photos and data processing</a></li>
+              <li><a href="#abschnitt-7" tabindex="0">7. Disclaimer</a></li>
+              <li><a href="#abschnitt-8" tabindex="0">8. Intellectual property</a></li>
+              <li><a href="#abschnitt-9" tabindex="0">9. Workshops and educational use</a></li>
+              <li><a href="#abschnitt-10" tabindex="0">10. Changes to these terms of use</a></li>
+              <li><a href="#abschnitt-11" tabindex="0">11. Applicable law, place of jurisdiction and language</a></li>
+              <li><a href="#abschnitt-12" tabindex="0">12. Contact</a></li>
+            </ul>
+          </details>
+        </nav>
+        <article class="legal-text">
       <h1>Terms of Use</h1>
       <p class="legal-subtitle">
         malziME by malziland &middot; English version: 22 December 2026 &middot; German original: 22 December 2026
       </p>
-      <div class="page-rule"></div>
 
       <section class="legal-section">
-        <h2><span class="sec-num">01</span> Scope</h2>
+        <h2 id="abschnitt-1">1. Scope</h2>
         <p>
           These terms of use apply to the use of malziME (available at
           <a href="https://malzi.me" tabindex="0">https://malzi.me</a>), a learning tool for media literacy and data
@@ -87,7 +139,7 @@
       </section>
 
       <section class="legal-section">
-        <h2><span class="sec-num">02</span> What malziME is &ndash; and what it is not</h2>
+        <h2 id="abschnitt-2">2. What malziME is &ndash; and what it is not</h2>
         <p>
           malziME is an educational and awareness tool. Based on an uploaded photo it shows what
           <abbr title="Artificial Intelligence">AI</abbr> algorithms and data brokers might claim about a person.
@@ -110,7 +162,7 @@
       </section>
 
       <section class="legal-section">
-        <h2><span class="sec-num">03</span> Audience and age recommendation</h2>
+        <h2 id="abschnitt-3">3. Audience and age recommendation</h2>
         <p>
           malziME is aimed at pupils, teachers, parents and anyone who wants to understand how algorithmic profiling
           works.
@@ -136,7 +188,7 @@
       </section>
 
       <section class="legal-section">
-        <h2><span class="sec-num">04</span> Permitted use</h2>
+        <h2 id="abschnitt-4">4. Permitted use</h2>
         <p>You may use malziME in order to:</p>
         <ul class="legal-list">
           <li>
@@ -151,7 +203,7 @@
       </section>
 
       <section class="legal-section">
-        <h2><span class="sec-num">05</span> Prohibited use</h2>
+        <h2 id="abschnitt-5">5. Prohibited use</h2>
         <p>The following uses are expressly prohibited:</p>
         <ul class="legal-list">
           <li>
@@ -185,7 +237,7 @@
       </section>
 
       <section class="legal-section">
-        <h2><span class="sec-num">06</span> Photos and data processing</h2>
+        <h2 id="abschnitt-6">6. Photos and data processing</h2>
         <p>
           The full description of the data processing is in our
           <a href="/en/privacy" tabindex="0">privacy policy</a>. In summary:
@@ -210,7 +262,7 @@
       </section>
 
       <section class="legal-section">
-        <h2><span class="sec-num">07</span> Disclaimer</h2>
+        <h2 id="abschnitt-7">7. Disclaimer</h2>
         <ul class="legal-list">
           <li>
             <strong>No warranty for results:</strong> the AI profiles are guesses. malziland accepts no liability for
@@ -233,7 +285,7 @@
       </section>
 
       <section class="legal-section">
-        <h2><span class="sec-num">08</span> Intellectual property</h2>
+        <h2 id="abschnitt-8">8. Intellectual property</h2>
         <ul class="legal-list">
           <li>
             The source code of malziME is open source and available on
@@ -249,7 +301,7 @@
       </section>
 
       <section class="legal-section">
-        <h2><span class="sec-num">09</span> Workshops and educational use</h2>
+        <h2 id="abschnitt-9">9. Workshops and educational use</h2>
         <p>malziME was designed for use in supervised workshops. For workshop organisers the following applies:</p>
         <ul class="legal-list">
           <li>
@@ -258,7 +310,7 @@
           </li>
           <li>
             If you use real photos of participants under 14, the consent of a person with parental responsibility is
-            required (see section 03).
+            required (see section 3).
           </li>
           <li>
             We recommend using the example photos provided in workshops in order to avoid data
@@ -272,7 +324,7 @@
       </section>
 
       <section class="legal-section">
-        <h2><span class="sec-num">10</span> Changes to these terms of use</h2>
+        <h2 id="abschnitt-10">10. Changes to these terms of use</h2>
         <p>
           malziland reserves the right to change these terms of use at any time. Changes will be published on this page.
           The version shown here at the time of your use applies.
@@ -280,7 +332,7 @@
       </section>
 
       <section class="legal-section">
-        <h2><span class="sec-num">11</span> Applicable law, place of jurisdiction and language</h2>
+        <h2 id="abschnitt-11">11. Applicable law, place of jurisdiction and language</h2>
         <p>
           Austrian law applies, excluding the UN Convention on Contracts for the International Sale of Goods. For
           consumers, the mandatory provisions of the Austrian Consumer Protection Act (<span lang="de"
@@ -310,60 +362,46 @@
       </section>
 
       <section class="legal-section">
-        <h2><span class="sec-num">12</span> Contact</h2>
+        <h2 id="abschnitt-12">12. Contact</h2>
         <p>If you have questions about these terms of use:</p>
         <div class="legal-block">
           <p>General: <a href="mailto:info@malzi.me" tabindex="0">info@malzi.me</a></p>
           <p>Data protection: <a href="mailto:datenschutz@malzi.me" tabindex="0">datenschutz@malzi.me</a></p>
         </div>
       </section>
+        </article>
+      </div>
     </main>
-
-    <div class="opensource-box">
-      <a
-        href="https://github.com/malziland/malzime"
-        target="_blank"
-        rel="noopener"
-        class="opensource-link"
-        tabindex="0"
-      >
-        <svg viewBox="0 0 16 16">
-          <path
-            d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0016 8c0-4.42-3.58-8-8-8z"
-          />
-        </svg>
-        Open Source on GitHub
-      </a>
-    </div>
-
-    <div class="support-box">
-      <p class="support-headline">No paywall. No nonsense.</p>
-      <p class="support-text">And you keep it running.</p>
-      <a href="https://buymeacoffee.com/malzime" target="_blank" rel="noopener" class="support-btn" tabindex="0"
-        >Support the project</a
-      >
-    </div>
 
     <footer class="site-footer">
       <div class="footer-inner">
-        <span class="footer-copy">&copy; 2026 malziME &bull; powered by</span>
-        <a class="footer-marke" href="https://malziland.at" target="_blank" rel="noopener noreferrer" tabindex="0"
-          >malziland</a
+        <span class="footer-marke-zeile"
+          ><span class="footer-copy">&copy; 2027 malziME, powered by</span>
+          <a class="footer-marke" href="https://malziland.at" target="_blank" rel="noopener noreferrer" tabindex="0"
+            >malziland</a
+          ></span
         >
-        <span class="footer-sep" aria-hidden="true">&middot;</span>
-        <a href="/?lang=en" tabindex="0">Home</a>
-        <span class="footer-sep" aria-hidden="true">&middot;</span>
-        <a class="footer-hervor" href="/en/introduction" tabindex="0">Introduction</a>
-        <span class="footer-sep" aria-hidden="true">&middot;</span>
-        <a href="/en/legal-notice" tabindex="0">Legal Notice</a>
-        <span class="footer-sep" aria-hidden="true">&middot;</span>
-        <a href="/en/privacy" tabindex="0">Privacy Policy</a>
-        <span class="footer-sep" aria-hidden="true">&middot;</span>
-        <a href="/en/terms" tabindex="0">Terms of Use</a>
-        <span class="footer-sep" aria-hidden="true">&middot;</span>
-        <a href="/en/accessibility" tabindex="0">Accessibility</a>
-        <span class="footer-sep" aria-hidden="true">&middot;</span>
-        <a href="/stats?lang=en" tabindex="0">Stats</a>
+        <nav class="footer-links" aria-label="More pages">
+          <a href="/en/introduction" tabindex="0">Introduction</a>
+          <a href="/en/legal-notice" tabindex="0">Legal Notice</a>
+          <a href="/en/privacy" tabindex="0">Privacy Policy</a>
+          <a href="/en/terms" tabindex="0">Terms</a>
+          <a href="/en/accessibility" tabindex="0">Accessibility</a>
+          <a href="/stats?lang=en" tabindex="0">Stats</a>
+        </nav>
+        <a
+          class="footer-github"
+          href="https://github.com/malziland/malzime"
+          target="_blank"
+          rel="noopener"
+          tabindex="0"
+          aria-label="Open Source on GitHub"
+          title="Open Source on GitHub"
+        >
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0016 8c0-4.42-3.58-8-8-8z" />
+          </svg>
+        </a>
       </div>
     </footer>
   </body>

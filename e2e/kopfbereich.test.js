@@ -108,11 +108,14 @@ test.describe("Kopfbereich", () => {
      gebaute Landeseite ist kein solcher Fall.
      Die Ausnahme wird bei JEDEM Lauf ausgegeben — eine Ausnahme, die niemand
      mehr sieht, ist nach zwei Monaten der Normalzustand. */
-  const HOEHEN_AUSNAHMEN = ["/kurzvorstellung.html", "/en/introduction.html"];
+  const LANDESEITEN = ["/kurzvorstellung.html", "/en/introduction.html"];
+  /* Zweite Ausnahme (23.12.2026): Die Unterseiten tragen über der Überschrift
+     die Zeile „Zur Startseite“, die Startseite selbst braucht keine. */
+  const HOEHEN_AUSNAHMEN = [...LANDESEITEN, "/index.html"];
 
-  test("alle Überschriften stehen auf derselben Höhe", async ({ page }) => {
+  test("alle Überschriften der Unterseiten stehen auf derselben Höhe", async ({ page }) => {
     await statsStellen(page);
-    console.log(`[kopfbereich] Höhenregel ausgenommen: ${HOEHEN_AUSNAHMEN.join(", ")} (Landeseiten mit Verlaufs-Kopf)`);
+    console.log(`[kopfbereich] Höhenregel ausgenommen: ${HOEHEN_AUSNAHMEN.join(", ")} `);
     const hoehen = {};
     for (const pfad of SEITEN.filter((p) => !HOEHEN_AUSNAHMEN.includes(p))) {
       await page.goto(pfad);
@@ -181,7 +184,7 @@ test.describe("Kopfbereich", () => {
     const mitFehler = await page.evaluate(() => Math.round(document.querySelector("h1").getBoundingClientRect().top));
 
     await page.unroute("**/api/stats");
-    await page.goto("/index.html");
+    await page.goto("/impressum.html");
     await page.evaluate(() => document.fonts.ready);
     const referenz = await page.evaluate(() => Math.round(document.querySelector("h1").getBoundingClientRect().top));
 
@@ -198,13 +201,12 @@ test.describe("Kopfbereich", () => {
     await statsStellen(page);
     await page.goto("/index.html");
     await page.evaluate(() => document.fonts.ready);
-    /* WARTEN, nicht sofort zaehlen: Die Kopfzeile entsteht erst, wenn
-       js/sprachumschalter.js gelaufen ist — nach dem Laden der Uebersetzung,
-       nicht zusammen mit dem HTML. Ein sofortiges `count()` traf die Luecke:
-       lokal nie, in der Pipeline sofort. (Genau derselbe Fehlertyp, den dieser
-       Test eigentlich pruefen soll: eine Aussage ueber etwas, das noch gar
-       nicht da ist.) */
-    await expect(page.locator(".seiten-kopfzeile"), "ohne Kopfzeile prüft der Vergleich nichts").toHaveCount(1);
+    /* Die Kopfleiste steht seit dem 23.12.2026 fertig im HTML; das Skript setzt
+       nur noch den Umschalter hinein. Gewartet wird deshalb auf ihn. */
+    await expect(
+      page.locator(".seiten-kopfzeile .sprach-pille"),
+      "ohne Umschalter prüft der Vergleich nichts"
+    ).toHaveCount(1);
     const mit = await page.evaluate(() => Math.round(document.querySelector("h1").getBoundingClientRect().top));
 
     const ohne = await page.context().newPage();
@@ -214,75 +216,22 @@ test.describe("Kopfbereich", () => {
     /* Hier ist die Abwesenheit die Aussage — kurz warten, damit ein verspaetetes
        Skript den Test nicht faelschlich bestehen laesst. */
     await ohne.waitForTimeout(600);
-    await expect(ohne.locator(".seiten-kopfzeile"), "Kopfzeile trotz blockiertem Skript da?").toHaveCount(0);
+    await expect(ohne.locator(".sprach-pille"), "Umschalter trotz blockiertem Skript da?").toHaveCount(0);
     const ohneWert = await ohne.evaluate(() => Math.round(document.querySelector("h1").getBoundingClientRect().top));
     await ohne.close();
 
     expect(ohneWert, `mit Skript ${mit} px, ohne ${ohneWert} px — der Abstand hängt am Skript`).toBe(mit);
   });
 
-  test("das Tab-Zeichen wird im Beast-Modus schwarz und kehrt zurück", async ({ page }) => {
-    /* Auch hier hatte ich zuerst nur das Attribut gelesen und „belegt" gemeldet.
-       Geprüft wird deshalb, was der Browser tatsächlich laden WÜRDE: die Datei
-       über die gesetzte Adresse abrufen und ihre Farben lesen. */
+  test("das Tab-Zeichen bleibt in beiden Modi dasselbe und wird ausgeliefert", async ({ page }) => {
     await statsStellen(page);
     await page.goto("/index.html");
-
-    const zeichen = () =>
-      page.evaluate(async () => {
-        const l = document.querySelector('link[rel="icon"][type="image/svg+xml"]');
-        const text = await (await fetch(l.href)).text();
-        return { adresse: new URL(l.href).pathname, inhalt: text };
-      });
-
+    const zeichen = () => page.locator("link[rel='icon']").evaluateAll((els) => els.map((e) => e.href));
     const vorher = await zeichen();
-    expect(vorher.adresse).toBe("/favicon.svg");
-    /* Positivkontrolle: Käme kein SVG zurück, sagten die Farbprüfungen nichts. */
-    expect(vorher.inhalt).toContain("<svg");
-
+    expect(vorher.length, "keine Zeichen verlinkt, der Vergleich prüft nichts").toBeGreaterThan(1);
+    for (const adresse of vorher) expect((await page.request.get(adresse)).status(), adresse).toBe(200);
     await page.locator("#biasSwitch").click({ force: true });
-    const beast = await zeichen();
-    expect(beast.adresse, "das Tab-Zeichen wechselt im Beast-Modus nicht").toBe("/favicon-beast.svg");
-
-    /* UND es darf kein zweites geben. BEFUND 2026-08-19: Die Seite nennt DREI
-       Zeichen (ico, svg, 192-px-png). Der Browser sucht sich EINES aus und
-       bevorzugt oft das .ico. Solange nur der SVG-Verweis getauscht wurde,
-       tauschten wir etwas, das gar nicht angezeigt wird — beim Nutzer blieb der
-       Tab unveraendert, in Safari wie in Brave. Im echten Chrome nachgemessen:
-       Erst als genau ein Verweis uebrig blieb, holte der Browser
-       favicon-beast.svg tatsaechlich (HTTP 200 im Netzwerk-Mitschnitt). */
-    const alleImBeast = await page
-      .locator("link[rel='icon']")
-      .evaluateAll((els) => els.map((e) => e.getAttribute("href")));
-    expect(alleImBeast, "im Beast-Modus darf nur EIN Zeichen angeboten werden").toHaveLength(1);
-
-    /* Und es muss WIRKLICH dunkel sein — nicht nur eine andere Datei. Die erste
-       Fassung war ein HELLER Kasten (die Vorlagen-Fassung für dunkle
-       Tab-Leisten); auf einer hellen Leiste blieb der Tab dadurch hell, und der
-       Nutzer sah keinen Unterschied. */
-    const kasten = /\.kasten\s*\{\s*fill:\s*(#[0-9a-f]{6})/i.exec(beast.inhalt);
-    expect(kasten, "keine Kastenfarbe in favicon-beast.svg gefunden").not.toBeNull();
-    const [r, g, b] = [1, 3, 5].map((i) => parseInt(kasten[1].slice(i, i + 2), 16));
-    const helligkeit = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
-    expect(helligkeit, `Beast-Kasten ist zu hell (${kasten[1]}) — im Tab nicht als Wechsel erkennbar`).toBeLessThan(
-      0.2
-    );
-
-    await page.locator("#biasSwitch").click({ force: true });
-    expect((await zeichen()).adresse, "kehrt nach dem Zurückschalten nicht zurück").toBe("/favicon.svg");
-    const alleZurueck = await page
-      .locator("link[rel='icon']")
-      .evaluateAll((els) => els.map((e) => e.getAttribute("href")));
-    expect(alleZurueck.length, "der urspruengliche Satz wird nicht wiederhergestellt").toBeGreaterThan(1);
-  });
-
-  test("beide Zeichen haben dieselbe Form — nur andere Farben", () => {
-    /* Sonst wäre es nicht dasselbe Logo, sondern ein zweites. */
-    const pfad = (d) => /<path class="zeichen" d="([^"]+)"/.exec(readFileSync(join(PUBLIC, d), "utf8"))[1];
-    const radius = (d) => /rx="([\d.]+)"/.exec(readFileSync(join(PUBLIC, d), "utf8"))[1];
-    expect(pfad("favicon-beast.svg")).toBe(pfad("favicon.svg"));
-    expect(radius("favicon-beast.svg")).toBe(radius("favicon.svg"));
-    /* Positivkontrolle für die Messung selbst. */
-    expect(pfad("favicon.svg").length).toBeGreaterThan(100);
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    expect(await zeichen()).toEqual(vorher);
   });
 });

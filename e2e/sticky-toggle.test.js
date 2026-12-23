@@ -140,6 +140,9 @@ test("Sticky: Umschalter klebt von Anfang an, auch ohne Ergebnis", async ({ page
 
      Diese Pruefung misst die WIRKUNG (klebt die Leiste beim Scrollen wirklich
      oben?), nicht die Einstellung im Stilblatt. */
+  /* Niedriges Fenster: In einem hohen passt die Startseite fast ganz ins Bild,
+     und die Leiste erreicht den oberen Rand nie. */
+  await page.setViewportSize({ width: 1280, height: 500 });
   await mockBackend(page);
   await page.goto("/");
   await expect(page.locator("h1")).toBeVisible();

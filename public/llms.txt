@@ -10,13 +10,28 @@ Datenschutz: Hochgeladene Fotos werden nur für die Dauer der Analyse verarbeite
 
 Sprachen: Deutsch (Standard) und Englisch (umschaltbar auf der Seite).
 
+Kosten: kostenlos, ohne Anmeldung, ohne Werbung. Läuft im Browser auf Handy, Tablet und Computer.
+
 ## Seiten
 
 - [Startseite / Analyse-Tool](https://malzi.me/): Foto hochladen, KI-Profil ansehen (seriöser Modus und „Beast Mode" mit maximaler Überspitzung)
+- [Kurzvorstellung](https://malzi.me/kurzvorstellung): was malziME ist, für wen es gedacht ist, häufige Fragen
 - [Auslastung](https://malzi.me/stats): aktuelle Nutzungsstatistik
 - [Impressum](https://malzi.me/impressum): Anbieter- und Kontaktdaten
 - [Datenschutzerklärung](https://malzi.me/datenschutz): was mit Fotos und Daten passiert
-- [Nutzungsbedingungen](https://malzi.me/nutzungsbedingungen)
+- [Nutzungsbedingungen](https://malzi.me/nutzungsbedingungen): erlaubte und verbotene Nutzung, Workshops, Haftung
+- [Barrierefreiheit](https://malzi.me/barrierefreiheit): Erklärung zur Barrierefreiheit
+
+## English
+
+malziME is a free workshop tool for media literacy: upload a photo and see what a real AI claims about age, income and interests. The profiles are guesses, none of it is true or proven.
+
+- [Tool](https://malzi.me/?lang=en)
+- [Introduction](https://malzi.me/en/introduction)
+- [Legal notice](https://malzi.me/en/legal-notice)
+- [Privacy policy](https://malzi.me/en/privacy)
+- [Terms of use](https://malzi.me/en/terms)
+- [Accessibility](https://malzi.me/en/accessibility)
 
 ## Quellcode
 

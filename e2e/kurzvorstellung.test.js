@@ -51,8 +51,7 @@ test.describe("Kurzvorstellung", () => {
       "kv-dunkel",
       "kv-abschluss",
       "kv-knopf",
-      "opensource-box",
-      'class="support-box"',
+      "footer-github",
       "sprach-pille",
     ];
     const de = datei(DE);

@@ -91,7 +91,7 @@ describe("Safari keyboard accessibility (index.html)", () => {
   });
 
   it("opensource link has explicit tabindex=0", () => {
-    const link = document.querySelector(".opensource-link");
+    const link = document.querySelector(".footer-github");
     expect(link).toBeTruthy();
     expect(link.getAttribute("tabindex")).toBe("0");
   });

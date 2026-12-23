@@ -22,6 +22,14 @@
       content="No permanent storage of profiles or user data. Photos are deleted immediately after the analysis."
     />
     <meta property="og:url" content="https://malzi.me/en/privacy" />
+    <meta property="og:site_name" content="malziME" />
+    <meta property="og:locale" content="en_GB" />
+    <meta property="og:image" content="https://malzi.me/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:alt" content="malziME" />
+    <meta name="twitter:card" content="summary_large_image" />
 
     <link rel="icon" href="/favicon.ico?v=2026122301" sizes="32x32 16x16" />
     <link rel="icon" href="/favicon.svg?v=2026122301" type="image/svg+xml" />
@@ -39,10 +47,10 @@
       <img class="wm-dark" src="/img/brand/malziland-m-white.png" alt="" />
     </div>
 
-    <main id="main" class="container legal-page">
+    <header class="kopfleiste">
       <div class="seiten-kopfzeile">
         <a class="wortmarke seiten-wortmarke" href="/?lang=en" tabindex="0"
-          >malzi<span class="wortmarke-me">ME</span></a
+          >malziME</a
         >
         <div class="sprachwahl">
           <div class="sprach-pille rechts" role="group" aria-label="Sprache w&auml;hlen / Choose language">
@@ -61,12 +69,54 @@
           </div>
         </div>
       </div>
-      <span class="page-eyebrow">Legal</span>
+    </header>
+    <main id="main" class="container legal-page">
+      <a class="zurueck" href="/?lang=en" tabindex="0"
+        ><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7"></path><path d="M19 12H5"></path></svg>Back to start page</a
+      >
+      <div class="legal-raster-seite">
+        <!-- Zweimal dieselbe Liste: breit immer offen neben dem Text, schmal
+             zum Aufklappen darueber. Nur so geht es ohne Skript; sichtbar ist
+             stets genau eine (e2e/inhaltsuebersicht.test.js). -->
+        <nav class="inhalt" aria-label="Contents">
+          <div class="inhalt-breit">
+            <p class="inhalt-titel">Contents</p>
+            <ul>
+              <li><a href="#abschnitt-1" tabindex="0">The most important points</a></li>
+              <li><a href="#abschnitt-2" tabindex="0">Are you under 14?</a></li>
+              <li><a href="#abschnitt-3" tabindex="0">Who is responsible?</a></li>
+              <li><a href="#abschnitt-4" tabindex="0">How an analysis works</a></li>
+              <li><a href="#abschnitt-5" tabindex="0">What we keep – and for how long</a></li>
+              <li><a href="#abschnitt-6" tabindex="0">In your browser</a></li>
+              <li><a href="#abschnitt-7" tabindex="0">What is an IP address?</a></li>
+              <li><a href="#abschnitt-8" tabindex="0">Who is involved</a></li>
+              <li><a href="#abschnitt-9" tabindex="0">Your rights</a></li>
+              <li><a href="#abschnitt-10" tabindex="0">Do you have to trust us? No.</a></li>
+              <li><a href="#abschnitt-11" tabindex="0">In detail: the legal particulars</a></li>
+            </ul>
+          </div>
+          <details class="inhalt-schmal">
+            <summary tabindex="0">Contents</summary>
+            <ul>
+              <li><a href="#abschnitt-1" tabindex="0">The most important points</a></li>
+              <li><a href="#abschnitt-2" tabindex="0">Are you under 14?</a></li>
+              <li><a href="#abschnitt-3" tabindex="0">Who is responsible?</a></li>
+              <li><a href="#abschnitt-4" tabindex="0">How an analysis works</a></li>
+              <li><a href="#abschnitt-5" tabindex="0">What we keep – and for how long</a></li>
+              <li><a href="#abschnitt-6" tabindex="0">In your browser</a></li>
+              <li><a href="#abschnitt-7" tabindex="0">What is an IP address?</a></li>
+              <li><a href="#abschnitt-8" tabindex="0">Who is involved</a></li>
+              <li><a href="#abschnitt-9" tabindex="0">Your rights</a></li>
+              <li><a href="#abschnitt-10" tabindex="0">Do you have to trust us? No.</a></li>
+              <li><a href="#abschnitt-11" tabindex="0">In detail: the legal particulars</a></li>
+            </ul>
+          </details>
+        </nav>
+        <article class="legal-text">
       <h1>Privacy</h1>
       <p class="legal-subtitle">
         Explained plainly &middot; English version: 22 December 2026 &middot; German original: 22 December 2026
       </p>
-      <div class="page-rule"></div>
 
       <div class="disclaimer disclaimer--flush">
         <p>
@@ -84,7 +134,7 @@
       </div>
       <!-- Kurzfassung -->
       <section class="legal-section">
-        <h2>The most important points</h2>
+        <h2 id="abschnitt-1">The most important points</h2>
         <div class="legal-block legal-block--highlight">
           <ul class="legal-list legal-list--kurz">
             <li><strong>Your photo</strong> is deleted immediately after the analysis – usually about a minute after you upload it.</li>
@@ -110,7 +160,7 @@
       </section>
       <!-- Kinder unter 14 -->
       <section class="legal-section">
-        <h2>Are you under 14?</h2>
+        <h2 id="abschnitt-2">Are you under 14?</h2>
         <div class="legal-block legal-block--highlight">
           <p>
             Then you need permission from your parents or guardians to use a <strong>photo of your own</strong>.
@@ -125,7 +175,7 @@
       </section>
       <!-- Verantwortlicher -->
       <section class="legal-section">
-        <h2>Who is responsible?</h2>
+        <h2 id="abschnitt-3">Who is responsible?</h2>
         <p>
           malziland - learning | training | consulting e.U., owner Christoph Krieger. You'll find all contact details in
           the <a href="/en/legal-notice" tabindex="0">legal notice</a>.
@@ -134,7 +184,7 @@
       </section>
       <!-- Ablauf -->
       <section class="legal-section">
-        <h2>How an analysis works</h2>
+        <h2 id="abschnitt-4">How an analysis works</h2>
         <ol class="legal-list">
           <li>
             <strong>Your browser prepares the photo.</strong> It makes it smaller (at most 1280&nbsp;pixels) and sends
@@ -173,7 +223,7 @@
       </section>
       <!-- Aufbewahrung -->
       <section class="legal-section">
-        <h2>What we keep – and for how long</h2>
+        <h2 id="abschnitt-5">What we keep – and for how long</h2>
         <div class="legal-raster">
         <div class="legal-block legal-block--eintrag">
           <h3>Your photo <span class="dauer-plakette">about 1&nbsp;min</span></h3>
@@ -234,7 +284,7 @@
       </section>
       <!-- Browser -->
       <section class="legal-section">
-        <h2>In your browser</h2>
+        <h2 id="abschnitt-6">In your browser</h2>
         <p>
           No cookies, no permanent storage, no analytics tools. Only while the tab is open, the page remembers a few
           technical things: the ticket for collecting your result and when it arrived, your choice of “Serious” or
@@ -247,7 +297,7 @@
       </section>
       <!-- IP-Adresse erklaert -->
       <section class="legal-section">
-        <h2>What is an IP address?</h2>
+        <h2 id="abschnitt-7">What is an IP address?</h2>
         <div class="legal-block">
           <p>
             Every device on the internet has an address, the IP address – just as a house has a postal address. Every
@@ -258,7 +308,7 @@
       </section>
       <!-- Beteiligte -->
       <section class="legal-section">
-        <h2>Who is involved</h2>
+        <h2 id="abschnitt-8">Who is involved</h2>
         <div class="legal-raster">
         <div class="legal-block legal-block--eintrag">
           <h3>Mistral AI <span class="ort-plakette">France · EU</span></h3>
@@ -284,7 +334,7 @@
       </section>
       <!-- Rechte -->
       <section class="legal-section">
-        <h2>Your rights</h2>
+        <h2 id="abschnitt-9">Your rights</h2>
         <div class="legal-raster">
           <div class="legal-block legal-block--eintrag">
             <h3>Access</h3>
@@ -316,7 +366,7 @@
 
       <!-- Nachpruefbarkeit -->
       <section class="legal-section">
-        <h2>Do you have to trust us? No.</h2>
+        <h2 id="abschnitt-10">Do you have to trust us? No.</h2>
         <p>
           With most websites you have no other option. You read what the provider writes about itself &ndash; and you
           have no way of checking whether it is true.
@@ -402,7 +452,7 @@ sh scripts/pruefe-live.sh</code></pre>
 
       <!-- Rechtliche Einzelheiten -->
       <section class="legal-section">
-        <h2>In detail: the legal particulars</h2>
+        <h2 id="abschnitt-11">In detail: the legal particulars</h2>
         <p class="legal-fein">For parents, teachers and anyone who wants to know exactly.</p>
         <h3>Legal bases</h3>
         <p>
@@ -495,53 +545,39 @@ sh scripts/pruefe-live.sh</code></pre>
         Names of Austrian institutions, courts and registers are given in the original &mdash; a translated name cannot
         be looked up anywhere.
       </p>
+        </article>
+      </div>
     </main>
-
-    <div class="opensource-box">
-      <a
-        href="https://github.com/malziland/malzime"
-        target="_blank"
-        rel="noopener"
-        class="opensource-link"
-        tabindex="0"
-      >
-        <svg viewBox="0 0 16 16">
-          <path
-            d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0016 8c0-4.42-3.58-8-8-8z"
-          />
-        </svg>
-        Open Source on GitHub
-      </a>
-    </div>
-
-    <div class="support-box">
-      <p class="support-headline">No paywall. No nonsense.</p>
-      <p class="support-text">And you keep it running.</p>
-      <a href="https://buymeacoffee.com/malzime" target="_blank" rel="noopener" class="support-btn" tabindex="0"
-        >Support the project</a
-      >
-    </div>
 
     <footer class="site-footer">
       <div class="footer-inner">
-        <span class="footer-copy">&copy; 2026 malziME &bull; powered by</span>
-        <a class="footer-marke" href="https://malziland.at" target="_blank" rel="noopener noreferrer" tabindex="0"
-          >malziland</a
+        <span class="footer-marke-zeile"
+          ><span class="footer-copy">&copy; 2027 malziME, powered by</span>
+          <a class="footer-marke" href="https://malziland.at" target="_blank" rel="noopener noreferrer" tabindex="0"
+            >malziland</a
+          ></span
         >
-        <span class="footer-sep" aria-hidden="true">&middot;</span>
-        <a href="/?lang=en" tabindex="0">Home</a>
-        <span class="footer-sep" aria-hidden="true">&middot;</span>
-        <a class="footer-hervor" href="/en/introduction" tabindex="0">Introduction</a>
-        <span class="footer-sep" aria-hidden="true">&middot;</span>
-        <a href="/en/legal-notice" tabindex="0">Legal Notice</a>
-        <span class="footer-sep" aria-hidden="true">&middot;</span>
-        <a href="/en/privacy" tabindex="0">Privacy Policy</a>
-        <span class="footer-sep" aria-hidden="true">&middot;</span>
-        <a href="/en/terms" tabindex="0">Terms of Use</a>
-        <span class="footer-sep" aria-hidden="true">&middot;</span>
-        <a href="/en/accessibility" tabindex="0">Accessibility</a>
-        <span class="footer-sep" aria-hidden="true">&middot;</span>
-        <a href="/stats?lang=en" tabindex="0">Stats</a>
+        <nav class="footer-links" aria-label="More pages">
+          <a href="/en/introduction" tabindex="0">Introduction</a>
+          <a href="/en/legal-notice" tabindex="0">Legal Notice</a>
+          <a href="/en/privacy" tabindex="0">Privacy Policy</a>
+          <a href="/en/terms" tabindex="0">Terms</a>
+          <a href="/en/accessibility" tabindex="0">Accessibility</a>
+          <a href="/stats?lang=en" tabindex="0">Stats</a>
+        </nav>
+        <a
+          class="footer-github"
+          href="https://github.com/malziland/malzime"
+          target="_blank"
+          rel="noopener"
+          tabindex="0"
+          aria-label="Open Source on GitHub"
+          title="Open Source on GitHub"
+        >
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0016 8c0-4.42-3.58-8-8-8z" />
+          </svg>
+        </a>
       </div>
     </footer>
     <script type="module" src="/js/echtheit-pruefen.js?v=2026122301"></script>

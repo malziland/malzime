@@ -23,15 +23,17 @@ async function lage(icon) {
   });
 }
 
-async function amPunkt(icon) {
+/** Was an der Lage der Box nicht stimmt; leer heißt: sie steht am Punkt. */
+async function maengel(icon) {
   await expect(icon.locator(".tooltip")).toBeVisible();
   await icon.locator(".tooltip").evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
   const l = await lage(icon);
-  expect(l.hoehe, "leere Box, die Messung sagt nichts").toBeGreaterThan(40);
-  expect(l.abstand).toBeGreaterThanOrEqual(6);
-  expect(l.abstand).toBeLessThanOrEqual(12);
-  expect(Math.abs(l.pfeilVersatz), "der Pfeil zeigt nicht auf den Punkt").toBeLessThanOrEqual(2);
-  expect(Math.min(l.links, l.rechts), "die Box ragt aus dem Fenster").toBeGreaterThanOrEqual(8);
+  const liste = [];
+  if (l.hoehe <= 40) liste.push(`leere Box, die Messung sagt nichts (${l.hoehe} px hoch)`);
+  if (l.abstand < 6 || l.abstand > 12) liste.push(`Abstand zum Punkt ${l.abstand} px`);
+  if (Math.abs(l.pfeilVersatz) > 2) liste.push(`der Pfeil zeigt ${l.pfeilVersatz} px daneben`);
+  if (Math.min(l.links, l.rechts) < 8) liste.push("die Box ragt aus dem Fenster");
+  return liste;
 }
 
 for (const nr of [0, 1]) {
@@ -40,15 +42,15 @@ for (const nr of [0, 1]) {
     await page.goto("/");
     const icon = page.locator(".bias-toggle .info-icon").nth(nr);
     await icon.hover();
-    await amPunkt(icon);
+    expect(await maengel(icon)).toEqual([]);
 
     await icon.click();
-    await amPunkt(icon);
+    expect(await maengel(icon)).toEqual([]);
     await icon.click();
     await page.mouse.move(5, 5);
     await page.evaluate(() => window.scrollBy(0, 150));
     await icon.hover();
-    await amPunkt(icon);
+    expect(await maengel(icon)).toEqual([]);
   });
 
   test(`Info-Box ${nr + 1}: am Handy nach dem Antippen am Punkt und ganz im Bild`, async ({ page }) => {
@@ -56,7 +58,7 @@ for (const nr of [0, 1]) {
     await page.goto("/");
     const icon = page.locator(".bias-toggle .info-icon").nth(nr);
     await icon.click();
-    await amPunkt(icon);
+    expect(await maengel(icon)).toEqual([]);
   });
 }
 
@@ -69,5 +71,24 @@ test("Info-Box: bleibt am Punkt, während der Schalter auf sich aufmerksam macht
   expect(bewegt, "die Pille bewegt sich nicht, der Test prüft nichts").not.toBe("none");
   const icon = page.locator(".bias-toggle .info-icon").first();
   await icon.hover({ force: true });
-  await amPunkt(icon);
+  expect(await maengel(icon)).toEqual([]);
 });
+
+for (const breite of [320, 340, 360, 390]) {
+  test(`Schalter: bei ${breite} px steht jede Beschriftung in einer Zeile`, async ({ page }) => {
+    await page.setViewportSize({ width: breite, height: 700 });
+    for (const sprache of ["de", "en"]) {
+      await page.goto(`/?lang=${sprache}`);
+      await page.evaluate(() => document.fonts.ready);
+      const m = await page.locator(".bias-toggle").evaluate((pille) => {
+        const p = pille.getBoundingClientRect();
+        return {
+          hoehen: [...pille.querySelectorAll(".bias-opt")].map((o) => o.getBoundingClientRect().height),
+          rand: Math.min(p.left, document.documentElement.clientWidth - p.right),
+        };
+      });
+      expect(Math.max(...m.hoehen), `${sprache}: Beschriftung bricht um`).toBeLessThan(30);
+      expect(m.rand, `${sprache}: Schalter ragt hinaus`).toBeGreaterThanOrEqual(4);
+    }
+  });
+}

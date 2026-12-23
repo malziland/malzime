@@ -359,12 +359,12 @@ function toggleTooltip(icon, e) {
     el.classList.toggle("tooltip-suppress", el !== icon && !wasOpen);
   });
 }
-/* Die Box steht fest im Fenster, der Punkt wandert beim Scrollen mit. */
-for (const art of ["scroll", "resize"]) {
-  window.addEventListener(art, () => document.querySelectorAll(".info-icon").forEach(tooltipAnlegen), {
-    passive: true,
-  });
-}
+/* Die Box steht fest im Fenster, der Punkt wandert beim Scrollen mit. Auch die
+   klebende Leiste verschiebt ihn: Sie wird beim Festkleben langsam flacher. */
+const alleTooltipsAnlegen = () => document.querySelectorAll(".info-icon").forEach(tooltipAnlegen);
+for (const art of ["scroll", "resize"]) window.addEventListener(art, alleTooltipsAnlegen, { passive: true });
+const umschalter = document.querySelector(".bias-toggle");
+if (umschalter && window.ResizeObserver) new window.ResizeObserver(alleTooltipsAnlegen).observe(umschalter);
 document.querySelectorAll(".info-icon").forEach((icon) => {
   icon.addEventListener("click", (e) => toggleTooltip(icon, e));
   icon.addEventListener("mouseenter", () => tooltipAnlegen(icon));

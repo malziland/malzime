@@ -1878,7 +1878,9 @@ html {
   font-weight: 700;
 }
 
-/* ── Fusszeile: links die Marke, rechts die Seiten (Aufbau wie malziMAIL) ── */
+/* ── Fusszeile: je Breite eine feste Anordnung statt zufaelligem Umbruch ──
+   Handy: Links in zwei Spalten. Tablet: Links in einer Reihe. Darunter jeweils
+   eine Linie mit Marke und GitHub-Zeichen. Computer: alles in einer Zeile. */
 
 .site-footer {
   position: relative;
@@ -1889,19 +1891,26 @@ html {
 }
 
 .footer-inner {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 12px 20px;
+  display: grid;
+  grid-template: "links links" "marke github" / 1fr auto;
+  align-items: center;
+  gap: 16px;
   max-width: var(--rahmen-breite);
   margin: 0 auto;
   padding: 24px var(--rahmen-rand) 32px;
 }
 
 .footer-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 20px;
+  grid-area: links;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px 16px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.footer-marke-zeile {
+  grid-area: marke;
 }
 
 .site-footer a {
@@ -1914,51 +1923,50 @@ html {
   text-decoration: underline;
 }
 
-/* ── Open Source Box ── */
-
-.opensource-box {
-  position: relative;
-  z-index: 1;
-  max-width: 680px;
-  margin: 0 auto 24px;
-  padding: 0 20px;
-  text-align: center;
-}
-
-.opensource-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 22px;
-  font-size: 0.844rem;
-  font-weight: 700;
-  color: var(--muted);
-  text-decoration: none;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-  transition:
-    color 0.2s var(--ease),
-    border-color 0.2s var(--ease),
-    transform 0.2s var(--ease);
-  min-height: 44px;
-}
-
-.opensource-link:hover {
+/* Farbe allein genuegt nicht, um einen Link im Satz zu erkennen: deshalb fett. */
+.site-footer .footer-marke {
   color: var(--teal-text);
-  border-color: var(--ml-teal);
-  transform: translateY(-1px);
+  font-weight: 700;
 }
 
-.opensource-link:active {
-  transform: translateY(0);
+.footer-github {
+  grid-area: github;
+  display: flex;
+  /* Trefferflaeche groesser als das Zeichen, ohne den Rand zu verschieben. */
+  margin: -8px;
+  padding: 8px;
 }
 
-.opensource-link svg {
-  width: 18px;
-  height: 18px;
+.footer-github svg {
+  width: 20px;
+  height: 20px;
   fill: currentColor;
-  flex-shrink: 0;
+}
+
+@media (max-width: 359px) {
+  .footer-marke-zeile {
+    font-size: 0.75rem;
+  }
+}
+
+@media (min-width: 600px) {
+  .footer-links {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+}
+
+@media (min-width: 960px) {
+  .footer-inner {
+    grid-template: "marke links github" / 1fr auto auto;
+    gap: 20px;
+  }
+  .footer-links {
+    gap: 8px 20px;
+    padding-bottom: 0;
+    border-bottom: 0;
+  }
 }
 
 /* ── Support Box ── */
@@ -3760,7 +3768,6 @@ html[lang="en"] .rc-zitat::after {
   .export-btn,
   .export-wrap,
   .disclaimer,
-  .opensource-box,
   .support-box,
   .spenden-zeile,
   .site-footer,
@@ -4187,6 +4194,27 @@ a.sprach-knopf:hover {
   .sw-knopf,
   .sw-schliessen {
     transition: none;
+  }
+}
+
+/* Ganz schmale Handys: enger gesetzt, damit Beschriftung und Info-Zeichen in
+   einer Zeile bleiben. */
+@media (max-width: 379px) {
+  .bias-toggle-wrap {
+    padding-left: 6px;
+    padding-right: 6px;
+  }
+  .bias-toggle-wrap .bias-toggle {
+    gap: 6px;
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+  .bias-toggle-wrap .bias-opt {
+    font-size: 0.75rem;
+    letter-spacing: -0.01em;
+  }
+  .bias-toggle-wrap .info-icon {
+    margin: 0 2px;
   }
 }
 

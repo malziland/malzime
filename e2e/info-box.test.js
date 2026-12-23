@@ -74,9 +74,9 @@ test("Info-Box: bleibt am Punkt, während der Schalter auf sich aufmerksam macht
   expect(await maengel(icon)).toEqual([]);
 });
 
-for (const breite of [320, 340, 360, 375, 380, 389, 390]) {
+for (const breite of [320, 340, 360, 375, 380, 389, 390, 412, 429, 430]) {
   test(`Schalter: bei ${breite} px steht jede Beschriftung in einer Zeile`, async ({ page }) => {
-    await page.setViewportSize({ width: breite, height: 700 });
+    await page.setViewportSize({ width: breite, height: 500 });
     for (const sprache of ["de", "en"]) {
       await page.goto(`/?lang=${sprache}`);
       await page.evaluate(() => document.fonts.ready);
@@ -84,6 +84,14 @@ for (const breite of [320, 340, 360, 375, 380, 389, 390]) {
         const p = pille.getBoundingClientRect();
         return {
           breite: p.width,
+          /* Ein sichtbarer Scrollbalken nimmt rund 15 px weg (Auslieferung 5.11.0:
+             auf GitHub brach die Beschriftung deshalb um, hier nicht). */
+          reserve: (() => {
+            const rahmen = getComputedStyle(pille.parentElement);
+            const platz =
+              pille.parentElement.clientWidth - parseFloat(rahmen.paddingLeft) - parseFloat(rahmen.paddingRight);
+            return platz - p.width;
+          })(),
           hoehen: [...pille.querySelectorAll(".bias-opt")].map((o) => o.getBoundingClientRect().height),
           rand: Math.min(p.left, document.documentElement.clientWidth - p.right),
         };
@@ -93,8 +101,12 @@ for (const breite of [320, 340, 360, 375, 380, 389, 390]) {
       /* Oben festgeklebt gelten eigene Abstände, deshalb auch dort messen. */
       await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
       await expect(page.locator(".bias-toggle-wrap")).toHaveClass(/is-stuck/);
-      await pille.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+      /* allSettled: Eine abgelöste Bewegung meldet sich als Abbruch, nicht als Ende. */
+      await pille.evaluate((el) => Promise.allSettled(el.getAnimations().map((a) => a.finished)));
       const geklebt = await pille.evaluate(messen);
+      expect(frei.reserve, `${sprache}: kein Platz für einen Scrollbalken`).toBeGreaterThanOrEqual(
+        page.viewportSize().width - (await page.evaluate(() => document.documentElement.clientWidth)) > 0 ? 0 : 16
+      );
       for (const [wo, m] of Object.entries({ frei, geklebt })) {
         expect(Math.max(...m.hoehen), `${sprache}, ${wo}: Beschriftung bricht um`).toBeLessThan(30);
         expect(m.rand, `${sprache}, ${wo}: Schalter ragt hinaus`).toBeGreaterThanOrEqual(4);

@@ -4216,11 +4216,13 @@ a.sprach-knopf:hover {
 
 /* Ganz schmale Handys: enger gesetzt, damit Beschriftung und Info-Zeichen in
    einer Zeile bleiben. */
-@media (max-width: 389px) {
+@media (max-width: 429px) {
   .bias-toggle-wrap {
     padding-left: 6px;
     padding-right: 6px;
   }
+}
+@media (max-width: 389px) {
   .bias-toggle-wrap .bias-toggle,
   .bias-toggle-wrap.is-stuck > .bias-toggle {
     gap: 6px;
